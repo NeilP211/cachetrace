@@ -3,10 +3,12 @@
 A trace-driven measurement study of prompt-prefix (KV cache) reuse in LLM agent workloads, built
 only from public agent trajectories.
 
-Status: data layer. The repository currently holds the canonical trajectory schema, a
-listing-planned downloader with byte caps, the denominator ledger, the loader for
-mini-swe-agent v2 runs from the SWE-bench bash-only leaderboard, and the pre-registered analysis
-plan (`docs/preregistration.md`). No results exist yet.
+Status: data layer and tokenization. The repository holds the canonical trajectory schema, a
+listing-planned downloader with byte caps, the denominator ledger, loaders for mini-swe-agent v2
+runs from the SWE-bench bash-only leaderboard and for the Exgentic v2 spans, the pre-registered
+analysis plan (`docs/preregistration.md`), and the rendering and tokenization layer: a generic
+ChatML renderer and a memoized chunk tokenizer for two tokenizers (`qwen3`, `o200k`). The only
+result file so far is the tokenization check on the dev split.
 
 ## Quick start
 
@@ -18,7 +20,21 @@ uv run cachetrace fetch mini_v2            # download into ~/.cache/cachetrace/r
 uv run cachetrace normalize mini_v2 --split all
 uv run cachetrace ledger
 uv run cachetrace split-check
+uv run cachetrace fetch-tokenizer all      # pinned tokenizer files, sha256 checked
+make verify-tokens SPLIT=dev DATASETS=mini_v2
+uv run cachetrace tokens --dataset mini_v2 --split dev --tokenizer qwen3 --stats
 ```
+
+## Rendering and tokenization
+
+`render.py` turns each call into chunks: one text chunk per message (`role\n` + body) between
+`<|im_start|>` and `<|im_end|>` framing tokens. `tokens.py` tokenizes each chunk once and memoizes
+it by message hash, so a trajectory whose calls resend the same history costs one tokenization per
+distinct message. For `qwen3` the framing tokens are real special tokens, and `verify-tokens`
+checks on every call of a split that the chunk-wise ids equal tokenizing the whole rendered string
+(the result goes to `results/<split>/verify_tokens.json`; on a mismatch the fallback is
+`--whole-call`). For `o200k` a message start is `<|endoftext|>`, a message end is no token, and
+text is encoded with `encode_ordinary`.
 
 Data never enters the repository. Downloads, the manifest (url, ETag, bytes, sha256), the
 normalized store and the ledger live under `~/.cache/cachetrace/` (override with

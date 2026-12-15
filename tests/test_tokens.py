@@ -173,3 +173,19 @@ def test_qwen3_chunkwise_equals_whole_string(qwen3, picks, extra, gen, reasoning
     t = Trajectory("t", "d", "s", None, None, None, None, "exact", table.msgs, [Call(0, idx)])
     chunks = ChatMLGeneric(keep_reasoning=reasoning).chunks(t, t.calls[0], generation_prompt=gen)
     assert qwen3.chunkwise_ids(chunks).tolist() == qwen3.whole_ids(chunks).tolist()
+
+
+def test_token_commands_refuse_main_without_freeze(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from cachetrace import cli
+    from cachetrace.cli import app
+
+    monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path)
+
+    for args in (
+        ["tokens", "--dataset", "mini_v2", "--split", "main"],
+        ["verify-tokens", "--split", "main"],
+    ):
+        r = CliRunner().invoke(app, args)
+        assert r.exit_code == 2

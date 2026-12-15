@@ -113,3 +113,22 @@ message, if present, is last. Failing trajectories are dropped with reason `not_
   by the reconstruction step.
 - Memory: rows are read one at a time with `iter_batches(batch_size=1, use_threads=False)`;
   normalize peaked at 1,737,670,656 bytes RSS (whole 10-row groups peaked at 2,927,378,432).
+
+## Tokenizers
+
+Fetched by `cachetrace fetch-tokenizer all` into `~/.cache/cachetrace/tok/<name>/`; each file gets
+a manifest row, and every load re-checks the pinned sha256.
+
+| Name | Source | Revision | Files | sha256 | License |
+|---|---|---|---|---|---|
+| `qwen3` | Hugging Face `Qwen/Qwen3-8B` | `b968826d9c46dd6066d109eabc6255188de91218` | `tokenizer.json` (11,422,654 bytes), `tokenizer_config.json` | `tokenizer.json`: `aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4` | Apache-2.0 |
+| `o200k` | tiktoken `o200k_base`, `https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken` | ETag at fetch time | the BPE file, stored under tiktoken's cache name so `TIKTOKEN_CACHE_DIR` finds it offline | `446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d` (the hash tiktoken pins) | MIT |
+
+The `qwen3` `tokenizer.json` has the same sha256 as the one in `mlx-community/Qwen3-0.6B-4bit`,
+the replay model, so analysis token ids are the ids that model sees.
+
+Rendering choices that touch the datasets:
+- D1 (`mini_v2`, `mini_v2_retest`) sets `render_tools = false`: only the two GPT entries record
+  tool definitions, so every D1 render leaves them out and renders stay comparable across the
+  twelve entries. The static tool-definition prefix is therefore not part of D1 token counts.
+- D2 renders its tool definitions (they are recorded per call).
