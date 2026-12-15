@@ -1,0 +1,1655 @@
+{
+  "commit": "25de7cffe07966f2ca02fe52f87da826e368c0c3",
+  "dataset_revision": "S3 ETag per file, recorded in manifest.jsonl",
+  "datasets": [
+    "mini_v2",
+    "mini_v2_retest"
+  ],
+  "elapsed_s": 5.79,
+  "entries": {
+    "20260217_mini-v2.0.0_claude-4-5-haiku-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 0
+      },
+      "anomaly_share": 0.0,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": true,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.9915805049442992,
+          0.9968843791258443
+        ],
+        "delivered": 50402515,
+        "ideal": 50657626,
+        "value": 0.9949640158818338
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.9994424929316297,
+          0.9999682427804465
+        ],
+        "delivered": 50402515,
+        "ideal": 50412682,
+        "value": 0.9997983245565074
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.9789913734604304,
+          0.9885638071795578
+        ],
+        "delivered": 50402515,
+        "ideal": 51169732,
+        "value": 0.9850064291913821
+      },
+      "documented_rule_share": 0.9678296898212935,
+      "entry": "20260217_mini-v2.0.0_claude-4-5-haiku-high",
+      "explicit_breakpoints": true,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 67143,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.9601467596458012,
+        "full_miss": 0.03217031017870652,
+        "partial_other": 0.0,
+        "rounding": 0.007682930175492236,
+        "route_change": 0.0,
+        "stale_prefix": 0.0,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 244944,
+        "full_miss": 8207,
+        "partial_other": 0,
+        "rounding": 1960,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "lost_total": 255111,
+      "lost_transitions": {
+        "below_min": 81,
+        "full_miss": 2,
+        "partial_other": 0,
+        "rounding": 301,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "model": "anthropic/claude-haiku-4-5-20251001",
+      "no_loss_transitions": 1271,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "fetched": "2026-12-15",
+          "note": "cache_read_input_tokens counts the tokens before the cache_control breakpoint; the page states no rounding",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 1
+        },
+        "label": "documented",
+        "m": {
+          "fetched": "2026-12-15",
+          "note": "4,096 tokens for Claude Haiku 4.5",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 4096
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "default 5-minute lifetime, refreshed on each use, measured from request start",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 300
+        }
+      },
+      "provider": "anthropic",
+      "stale_prefix_k": {},
+      "surplus": {
+        "tokens": 0,
+        "transitions": 0
+      },
+      "trajectories": 25,
+      "transitions": 1655,
+      "transitions_eligible": 1574,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1655,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_claude-4-5-opus-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 0
+      },
+      "anomaly_share": 0.0,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": true,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.9880752284925798,
+          0.9950214911881458
+        ],
+        "delivered": 18106715,
+        "ideal": 18244287,
+        "value": 0.9924594477164276
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.9995560882597281,
+          0.9996848744451754
+        ],
+        "delivered": 18106715,
+        "ideal": 18113253,
+        "value": 0.9996390488224285
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.9719098437352875,
+          0.9824776433325543
+        ],
+        "delivered": 18106715,
+        "ideal": 18507850,
+        "value": 0.9783262237374952
+      },
+      "documented_rule_share": 1.0,
+      "entry": "20260217_mini-v2.0.0_claude-4-5-opus-high",
+      "explicit_breakpoints": true,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 67143,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.9524757944930654,
+        "full_miss": 0.0,
+        "partial_other": 0.0,
+        "rounding": 0.04752420550693455,
+        "route_change": 0.0,
+        "stale_prefix": 0.0,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 131034,
+        "full_miss": 0,
+        "partial_other": 0,
+        "rounding": 6538,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "lost_total": 137572,
+      "lost_transitions": {
+        "below_min": 46,
+        "full_miss": 0,
+        "partial_other": 0,
+        "rounding": 817,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "model": "anthropic/claude-opus-4-5-20251101",
+      "no_loss_transitions": 0,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "fetched": "2026-12-15",
+          "note": "cache_read_input_tokens counts the tokens before the cache_control breakpoint; the page states no rounding",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 1
+        },
+        "label": "documented",
+        "m": {
+          "fetched": "2026-12-15",
+          "note": "4,096 tokens for Claude Opus 4.5",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 4096
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "default 5-minute lifetime, refreshed on each use, measured from request start",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 300
+        }
+      },
+      "provider": "anthropic",
+      "stale_prefix_k": {},
+      "surplus": {
+        "tokens": 0,
+        "transitions": 0
+      },
+      "trajectories": 25,
+      "transitions": 863,
+      "transitions_eligible": 817,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 863,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_claude-4-5-sonnet-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 2,
+        "over": 0
+      },
+      "anomaly_share": 0.0013651877133105802,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.9998775857408485,
+          0.9999391237906803
+        ],
+        "delivered": 36390599,
+        "ideal": 36393596,
+        "value": 0.9999176503470556
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.9998775857408485,
+          0.9999391237906803
+        ],
+        "delivered": 36390599,
+        "ideal": 36393596,
+        "value": 0.9999176503470556
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.9857981220107369,
+          0.9898282932522288
+        ],
+        "delivered": 36390599,
+        "ideal": 36823480,
+        "value": 0.9882444299126536
+      },
+      "documented_rule_share": 1.0,
+      "entry": "20260217_mini-v2.0.0_claude-4-5-sonnet-high",
+      "explicit_breakpoints": true,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 67143,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.0,
+        "full_miss": 0.0,
+        "partial_other": 0.0,
+        "rounding": 1.0,
+        "route_change": 0.0,
+        "stale_prefix": 0.0,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 0,
+        "full_miss": 0,
+        "partial_other": 0,
+        "rounding": 2997,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "lost_total": 2997,
+      "lost_transitions": {
+        "below_min": 0,
+        "full_miss": 0,
+        "partial_other": 0,
+        "rounding": 419,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "model": "anthropic/claude-sonnet-4-5-20250929",
+      "no_loss_transitions": 1044,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "fetched": "2026-12-15",
+          "note": "cache_read_input_tokens counts the tokens before the cache_control breakpoint; the page states no rounding",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1889
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "default 5-minute lifetime, refreshed on each use, measured from request start",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 300
+        }
+      },
+      "provider": "anthropic",
+      "stale_prefix_k": {},
+      "surplus": {
+        "tokens": 0,
+        "transitions": 0
+      },
+      "trajectories": 25,
+      "transitions": 1465,
+      "transitions_eligible": 1463,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1463,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_claude-4-6-opus": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 0
+      },
+      "anomaly_share": 0.0,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": true,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.9514072968307176,
+          0.9845991466823316
+        ],
+        "delivered": 14976049,
+        "ideal": 15357448,
+        "value": 0.9751652097405767
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.9988537582465427,
+          0.9999617428561167
+        ],
+        "delivered": 14976049,
+        "ideal": 14980831,
+        "value": 0.9996807920735505
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.9341051942982267,
+          0.9689540912577129
+        ],
+        "delivered": 14976049,
+        "ideal": 15626304,
+        "value": 0.9583871528417724
+      },
+      "documented_rule_share": 0.9892605906150777,
+      "entry": "20260217_mini-v2.0.0_claude-4-6-opus",
+      "explicit_breakpoints": true,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 63143,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.9874619492971927,
+        "full_miss": 0.010739409384922351,
+        "partial_other": 0.0,
+        "rounding": 0.0017986413178849446,
+        "route_change": 0.0,
+        "stale_prefix": 0.0,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 376617,
+        "full_miss": 4096,
+        "partial_other": 0,
+        "rounding": 686,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "lost_total": 381399,
+      "lost_transitions": {
+        "below_min": 125,
+        "full_miss": 1,
+        "partial_other": 0,
+        "rounding": 684,
+        "route_change": 0,
+        "stale_prefix": 0,
+        "ttl": 0
+      },
+      "model": "anthropic/claude-opus-4-6",
+      "no_loss_transitions": 0,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "fetched": "2026-12-15",
+          "note": "cache_read_input_tokens counts the tokens before the cache_control breakpoint; the page states no rounding",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 1
+        },
+        "label": "documented",
+        "m": {
+          "fetched": "2026-12-15",
+          "note": "4,096 tokens for Claude Opus 4.6",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 4096
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "default 5-minute lifetime, refreshed on each use, measured from request start",
+          "status": "documented",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "value": 300
+        }
+      },
+      "provider": "anthropic",
+      "stale_prefix_k": {},
+      "surplus": {
+        "tokens": 0,
+        "transitions": 0
+      },
+      "trajectories": 25,
+      "transitions": 810,
+      "transitions_eligible": 685,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 810,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_deepseek-3-2-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 295,
+        "over": 207
+      },
+      "anomaly_share": 0.24680432645034414,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.7397213705409018,
+          0.807019579542272
+        ],
+        "delivered": 31304979,
+        "ideal": 40299429,
+        "value": 0.7768094927598106
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.7397852338887844,
+          0.8070920134828226
+        ],
+        "delivered": 31304979,
+        "ideal": 40298063,
+        "value": 0.7768358245903779
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.729958158048698,
+          0.7978382200046507
+        ],
+        "delivered": 31304979,
+        "ideal": 40778466,
+        "value": 0.7676840761984524
+      },
+      "documented_rule_share": 0.0002790549886193371,
+      "entry": "20260217_mini-v2.0.0_deepseek-3-2-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 4149,
+        "cross_session_read_trajectories": 13,
+        "first_prompt_tokens": 53609,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.0001518681730892488,
+        "full_miss": 0.3298500007170935,
+        "partial_other": 0.6318831108694364,
+        "rounding": 0.0001271868155300883,
+        "route_change": 0.02684520108246653,
+        "stale_prefix": 0.011142632342384239,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 1366,
+        "full_miss": 2966883,
+        "partial_other": 5683563,
+        "rounding": 1144,
+        "route_change": 241463,
+        "stale_prefix": 100224,
+        "ttl": 0
+      },
+      "lost_total": 8994643,
+      "lost_transitions": {
+        "below_min": 1,
+        "full_miss": 167,
+        "partial_other": 1119,
+        "rounding": 141,
+        "route_change": 36,
+        "stale_prefix": 66,
+        "ttl": 0
+      },
+      "model": "deepseek/deepseek-v3.2",
+      "no_loss_transitions": 2,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1367
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "note": "routed upstream providers; no documented TTL",
+          "status": "unknown"
+        }
+      },
+      "provider": "routed",
+      "stale_prefix_k": {
+        "1": 26,
+        "2": 9,
+        "3+": 31
+      },
+      "surplus": {
+        "tokens": 193,
+        "transitions": 2
+      },
+      "trajectories": 25,
+      "transitions": 2034,
+      "transitions_eligible": 1531,
+      "transitions_spanning_hidden_call": 4,
+      "transitions_used": 1532,
+      "transitions_with_route": 2034,
+      "usage_unreliable": true
+    },
+    "20260217_mini-v2.0.0_gemini-3-flash-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 1,
+        "over": 5
+      },
+      "anomaly_share": 0.004172461752433936,
+      "cached_null_read_as_zero_calls": 433,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.6999482099502937,
+          0.8016854244947431
+        ],
+        "delivered": 34153126,
+        "ideal": 45053427,
+        "value": 0.7580583381592704
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.7017519904477311,
+          0.8029563020424227
+        ],
+        "delivered": 34042008,
+        "ideal": 44799914,
+        "value": 0.7598677086746193
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.6905048559155768,
+          0.7935152857080963
+        ],
+        "delivered": 34153126,
+        "ideal": 45589033,
+        "value": 0.7491522358019745
+      },
+      "documented_rule_share": 0.013088251468200703,
+      "entry": "20260217_mini-v2.0.0_gemini-3-flash-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 50177,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.013088251468200703,
+        "full_miss": 0.5301351387671306,
+        "partial_other": 0.4437511930578321,
+        "rounding": 0.0,
+        "route_change": 0.0,
+        "stale_prefix": 0.013025416706836579,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 142683,
+        "full_miss": 5779326,
+        "partial_other": 4837602,
+        "rounding": 0,
+        "route_change": 0,
+        "stale_prefix": 141998,
+        "ttl": 0
+      },
+      "lost_total": 10901609,
+      "lost_transitions": {
+        "below_min": 93,
+        "full_miss": 354,
+        "partial_other": 939,
+        "rounding": 0,
+        "route_change": 0,
+        "stale_prefix": 34,
+        "ttl": 0
+      },
+      "model": "gemini/gemini-3-flash-preview",
+      "no_loss_transitions": 12,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "fetched": "2026-12-15",
+          "note": "at least 4,096 input tokens on Gemini 3 models (prose); this preview model is not in the table",
+          "status": "documented",
+          "url": "https://aistudio.google.com/docs/caching",
+          "value": 4096
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "best-effort implicit cache TTL of up to 24 hours (upper bound)",
+          "status": "documented",
+          "url": "https://aistudio.google.com/docs/caching",
+          "value": 86400
+        }
+      },
+      "provider": "google",
+      "stale_prefix_k": {
+        "1": 1,
+        "2": 7,
+        "3+": 26
+      },
+      "surplus": {
+        "tokens": 1308,
+        "transitions": 12
+      },
+      "trajectories": 25,
+      "transitions": 1438,
+      "transitions_eligible": 1335,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1432,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_gemini-3-pro-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 6
+      },
+      "anomaly_share": 0.004335260115606936,
+      "cached_null_read_as_zero_calls": 302,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.8749739134591317,
+          0.9210652867839735
+        ],
+        "delivered": 43891633,
+        "ideal": 48588859,
+        "value": 0.9033270980905315
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.8811465455354609,
+          0.9246122701337993
+        ],
+        "delivered": 43891633,
+        "ideal": 48353218,
+        "value": 0.9077293056276007
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.8639205228890702,
+          0.9123438283402676
+        ],
+        "delivered": 43891633,
+        "ideal": 49117233,
+        "value": 0.8936096420578089
+      },
+      "documented_rule_share": 0.0501407064985423,
+      "entry": "20260217_mini-v2.0.0_gemini-3-pro-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 50177,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.05013794045517159,
+        "full_miss": 0.32427007307035494,
+        "partial_other": 0.6125488153461789,
+        "rounding": 2.7660433707089626e-06,
+        "route_change": 0.0,
+        "stale_prefix": 0.013040405084923915,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 235641,
+        "full_miss": 1524022,
+        "partial_other": 2878890,
+        "rounding": 13,
+        "route_change": 0,
+        "stale_prefix": 61288,
+        "ttl": 0
+      },
+      "lost_total": 4699854,
+      "lost_transitions": {
+        "below_min": 92,
+        "full_miss": 185,
+        "partial_other": 1057,
+        "rounding": 1,
+        "route_change": 0,
+        "stale_prefix": 24,
+        "ttl": 0
+      },
+      "model": "gemini/gemini-3-pro-preview",
+      "no_loss_transitions": 19,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "fetched": "2026-12-15",
+          "note": "at least 4,096 input tokens on Gemini 3 models (prose); this preview model is not in the table",
+          "status": "documented",
+          "url": "https://aistudio.google.com/docs/caching",
+          "value": 4096
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "best-effort implicit cache TTL of up to 24 hours (upper bound)",
+          "status": "documented",
+          "url": "https://aistudio.google.com/docs/caching",
+          "value": 86400
+        }
+      },
+      "provider": "google",
+      "stale_prefix_k": {
+        "1": 6,
+        "2": 2,
+        "3+": 16
+      },
+      "surplus": {
+        "tokens": 2628,
+        "transitions": 19
+      },
+      "trajectories": 25,
+      "transitions": 1384,
+      "transitions_eligible": 1286,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1378,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_glm-5-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 3,
+        "over": 1
+      },
+      "anomaly_share": 0.002066115702479339,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.8769576461019543,
+          0.955334986977961
+        ],
+        "delivered": 45881536,
+        "ideal": 49600072,
+        "value": 0.925029624956996
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.8769576461019543,
+          0.955334986977961
+        ],
+        "delivered": 45881536,
+        "ideal": 49600072,
+        "value": 0.925029624956996
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.8691563321368351,
+          0.9476910943838895
+        ],
+        "delivered": 45881536,
+        "ideal": 50020888,
+        "value": 0.9172475306715866
+      },
+      "documented_rule_share": 0.007654713252735378,
+      "entry": "20260217_mini-v2.0.0_glm-5-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 3392,
+        "cross_session_read_trajectories": 12,
+        "first_prompt_tokens": 46583,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.0,
+        "full_miss": 0.016582887072188877,
+        "partial_other": 0.31257353852493186,
+        "rounding": 0.007654713252735378,
+        "route_change": 0.43221176519823007,
+        "stale_prefix": 0.2309770959519138,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 0,
+        "full_miss": 61815,
+        "partial_other": 1165161,
+        "rounding": 28534,
+        "route_change": 1611129,
+        "stale_prefix": 860999,
+        "ttl": 0
+      },
+      "lost_total": 3727638,
+      "lost_transitions": {
+        "below_min": 0,
+        "full_miss": 4,
+        "partial_other": 119,
+        "rounding": 870,
+        "route_change": 149,
+        "stale_prefix": 740,
+        "ttl": 0
+      },
+      "model": "z-ai/glm-5",
+      "no_loss_transitions": 50,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 64
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1186
+        },
+        "tolerance": 64,
+        "ttl_s": {
+          "note": "routed upstream providers; no documented TTL",
+          "status": "unknown"
+        }
+      },
+      "provider": "routed",
+      "stale_prefix_k": {
+        "1": 352,
+        "2": 143,
+        "3+": 245
+      },
+      "surplus": {
+        "tokens": 9102,
+        "transitions": 50
+      },
+      "trajectories": 25,
+      "transitions": 1936,
+      "transitions_eligible": 1932,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1932,
+      "transitions_with_route": 1936,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_gpt-5-2-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 0
+      },
+      "anomaly_share": 0.0,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.8228191322438421,
+          0.9130171516618861
+        ],
+        "delivered": 18969728,
+        "ideal": 21472765,
+        "value": 0.8834320125982844
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.8233998968949968,
+          0.9132575988971134
+        ],
+        "delivered": 18969728,
+        "ideal": 21465966,
+        "value": 0.8837118255008882
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.8042592917371253,
+          0.8985598075689522
+        ],
+        "delivered": 18969728,
+        "ideal": 21877063,
+        "value": 0.8671057902059339
+      },
+      "documented_rule_share": 0.022343391676688907,
+      "entry": "20260217_mini-v2.0.0_gpt-5-2-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 43270,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.00255689360930786,
+        "full_miss": 0.6026322578510059,
+        "partial_other": 0.12738926082119947,
+        "rounding": 0.005475565664292166,
+        "route_change": 0.0,
+        "stale_prefix": 0.24763508965110567,
+        "ttl": 0.01431093240308888
+      },
+      "lost_tokens": {
+        "below_min": 6799,
+        "full_miss": 1602451,
+        "partial_other": 338739,
+        "rounding": 14560,
+        "route_change": 0,
+        "stale_prefix": 658483,
+        "ttl": 38054
+      },
+      "lost_total": 2659086,
+      "lost_transitions": {
+        "below_min": 6,
+        "full_miss": 131,
+        "partial_other": 143,
+        "rounding": 208,
+        "route_change": 0,
+        "stale_prefix": 226,
+        "ttl": 1
+      },
+      "model": "openai/gpt-5.2-2025-12-11",
+      "no_loss_transitions": 216,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "fetched": "2026-12-15",
+          "note": "cached_tokens rounded down to a multiple of 128 for GPT-5.5 and other earlier models; this model is not named",
+          "status": "documented",
+          "url": "https://developers.openai.com/api/docs/guides/prompt-caching",
+          "value": 128
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1244
+        },
+        "tolerance": 128,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "in_memory entries remain about 5 to 10 minutes of inactivity, up to one hour; lower bound used",
+          "status": "documented",
+          "url": "https://developers.openai.com/api/docs/guides/prompt-caching",
+          "value": 300
+        }
+      },
+      "provider": "openai",
+      "stale_prefix_k": {
+        "1": 92,
+        "2": 34,
+        "3+": 100
+      },
+      "surplus": {
+        "tokens": 156049,
+        "transitions": 215
+      },
+      "trajectories": 25,
+      "transitions": 931,
+      "transitions_eligible": 925,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 931,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_gpt-5-mini": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 4,
+        "over": 0
+      },
+      "anomaly_share": 0.009302325581395349,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.4209181647021007,
+          0.524290569859633
+        ],
+        "delivered": 2391552,
+        "ideal": 5020206,
+        "value": 0.4763852320004398
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.4232643054884776,
+          0.5258717641940758
+        ],
+        "delivered": 2391552,
+        "ideal": 5002825,
+        "value": 0.47804030722641705
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.4106808536867245,
+          0.5137641169978683
+        ],
+        "delivered": 2391552,
+        "ideal": 5121986,
+        "value": 0.4669188865412752
+      },
+      "documented_rule_share": 0.007119111419593297,
+      "entry": "20260217_mini-v2.0.0_gpt-5-mini",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 43270,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.006592289588915881,
+        "full_miss": 0.7647628638019545,
+        "partial_other": 0.030128974631765195,
+        "rounding": 0.0005268218306774155,
+        "route_change": 0.0,
+        "stale_prefix": 0.19798905014668708,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 17381,
+        "full_miss": 2016347,
+        "partial_other": 79437,
+        "rounding": 1389,
+        "route_change": 0,
+        "stale_prefix": 522011,
+        "ttl": 0
+      },
+      "lost_total": 2636565,
+      "lost_transitions": {
+        "below_min": 14,
+        "full_miss": 202,
+        "partial_other": 30,
+        "rounding": 26,
+        "route_change": 0,
+        "stale_prefix": 120,
+        "ttl": 0
+      },
+      "model": "openai/gpt-5-mini",
+      "no_loss_transitions": 34,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "fetched": "2026-12-15",
+          "note": "cached_tokens rounded down to a multiple of 128 for GPT-5.5 and other earlier models; this model is not named",
+          "status": "documented",
+          "url": "https://developers.openai.com/api/docs/guides/prompt-caching",
+          "value": 128
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1441
+        },
+        "tolerance": 128,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "in_memory entries remain about 5 to 10 minutes of inactivity, up to one hour; lower bound used",
+          "status": "documented",
+          "url": "https://developers.openai.com/api/docs/guides/prompt-caching",
+          "value": 300
+        }
+      },
+      "provider": "openai",
+      "stale_prefix_k": {
+        "1": 22,
+        "2": 23,
+        "3+": 75
+      },
+      "surplus": {
+        "tokens": 7911,
+        "transitions": 34
+      },
+      "trajectories": 25,
+      "transitions": 430,
+      "transitions_eligible": 412,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 426,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "20260217_mini-v2.0.0_kimi-k2-5-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 44,
+        "over": 34
+      },
+      "anomaly_share": 0.055714285714285716,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.9410380878988797,
+          0.9774668453823718
+        ],
+        "delivered": 28400826,
+        "ideal": 29447401,
+        "value": 0.9644595120635604
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.9410857789169107,
+          0.9775860792675435
+        ],
+        "delivered": 28400826,
+        "ideal": 29446332,
+        "value": 0.9644945251585155
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.9319715386397076,
+          0.969536829810793
+        ],
+        "delivered": 28400826,
+        "ideal": 29705562,
+        "value": 0.9560777203945847
+      },
+      "documented_rule_share": 0.0015439146261070613,
+      "entry": "20260217_mini-v2.0.0_kimi-k2-5-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 557,
+        "cross_session_read_trajectories": 8,
+        "first_prompt_tokens": 43134,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.0010213148114532479,
+        "full_miss": 0.16405717070001624,
+        "partial_other": 0.1712407685178993,
+        "rounding": 0.0005225998146538135,
+        "route_change": 0.6444095195330041,
+        "stale_prefix": 0.01874862662297337,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 1069,
+        "full_miss": 171717,
+        "partial_other": 179236,
+        "rounding": 547,
+        "route_change": 674497,
+        "stale_prefix": 19624,
+        "ttl": 0
+      },
+      "lost_total": 1046690,
+      "lost_transitions": {
+        "below_min": 1,
+        "full_miss": 18,
+        "partial_other": 1018,
+        "rounding": 79,
+        "route_change": 149,
+        "stale_prefix": 45,
+        "ttl": 0
+      },
+      "model": "moonshotai/kimi-k2.5",
+      "no_loss_transitions": 12,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1071
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "note": "routed upstream providers; no documented TTL",
+          "status": "unknown"
+        }
+      },
+      "provider": "routed",
+      "stale_prefix_k": {
+        "1": 41,
+        "2": 2,
+        "3+": 2
+      },
+      "surplus": {
+        "tokens": 115,
+        "transitions": 6
+      },
+      "trajectories": 25,
+      "transitions": 1400,
+      "transitions_eligible": 1321,
+      "transitions_spanning_hidden_call": 13,
+      "transitions_used": 1322,
+      "transitions_with_route": 1400,
+      "usage_unreliable": true
+    },
+    "20260217_mini-v2.0.0_minimax-2-5-high": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 0
+      },
+      "anomaly_share": 0.0,
+      "cached_null_read_as_zero_calls": 0,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.9541993362719658,
+          0.9818401446068785
+        ],
+        "delivered": 27774065,
+        "ideal": 28583969,
+        "value": 0.9716657963070139
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.9541993362719658,
+          0.9818401446068785
+        ],
+        "delivered": 27774065,
+        "ideal": 28583969,
+        "value": 0.9716657963070139
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.9423505007148381,
+          0.9734595339535351
+        ],
+        "delivered": 27774065,
+        "ideal": 28874448,
+        "value": 0.961890769305789
+      },
+      "documented_rule_share": 4.2680075970535226e-05,
+      "entry": "20260217_mini-v2.0.0_minimax-2-5-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 2624,
+        "cross_session_read_trajectories": 15,
+        "first_prompt_tokens": 46467,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.0,
+        "full_miss": 0.3459491757895329,
+        "partial_other": 0.15329325286199008,
+        "rounding": 4.2680075970535226e-05,
+        "route_change": 0.45608414182977247,
+        "stale_prefix": 0.044630749442734007,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 0,
+        "full_miss": 356648,
+        "partial_other": 158034,
+        "rounding": 44,
+        "route_change": 470189,
+        "stale_prefix": 46011,
+        "ttl": 0
+      },
+      "lost_total": 1030926,
+      "lost_transitions": {
+        "below_min": 0,
+        "full_miss": 27,
+        "partial_other": 288,
+        "rounding": 5,
+        "route_change": 163,
+        "stale_prefix": 18,
+        "ttl": 0
+      },
+      "model": "minimax/minimax-m2.5",
+      "no_loss_transitions": 1002,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1187
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "note": "routed upstream providers; no documented TTL",
+          "status": "unknown"
+        }
+      },
+      "provider": "routed",
+      "stale_prefix_k": {
+        "1": 6,
+        "2": 3,
+        "3+": 9
+      },
+      "surplus": {
+        "tokens": 221022,
+        "transitions": 999
+      },
+      "trajectories": 25,
+      "transitions": 1503,
+      "transitions_eligible": 1503,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1503,
+      "transitions_with_route": 1503,
+      "usage_unreliable": false
+    }
+  },
+  "experiment": "e5_provider",
+  "flags": {
+    "prefix_check_under_95": [],
+    "usage_unreliable": [
+      "20260217_mini-v2.0.0_deepseek-3-2-high",
+      "20260217_mini-v2.0.0_kimi-k2-5-high"
+    ]
+  },
+  "group_contrast": {
+    "available": true,
+    "ci_reportable": false,
+    "delivery_explicit": 0.9935593870277046,
+    "delivery_other": 0.872641451161248,
+    "difference": 0.1209179358664566,
+    "difference_ci95": [
+      0.10243649514873757,
+      0.14644181972025233
+    ],
+    "excluded_unreliable": [
+      "20260217_mini-v2.0.0_deepseek-3-2-high",
+      "20260217_mini-v2.0.0_kimi-k2-5-high"
+    ],
+    "explicit_entries": [
+      "20260217_mini-v2.0.0_claude-4-5-haiku-high",
+      "20260217_mini-v2.0.0_claude-4-5-opus-high",
+      "20260217_mini-v2.0.0_claude-4-5-sonnet-high",
+      "20260217_mini-v2.0.0_claude-4-6-opus"
+    ],
+    "other_entries": [
+      "20260217_mini-v2.0.0_gemini-3-flash-high",
+      "20260217_mini-v2.0.0_gemini-3-pro-high",
+      "20260217_mini-v2.0.0_glm-5-high",
+      "20260217_mini-v2.0.0_gpt-5-2-high",
+      "20260217_mini-v2.0.0_gpt-5-mini",
+      "20260217_mini-v2.0.0_minimax-2-5-high"
+    ],
+    "seed": 20261214,
+    "tasks": 25,
+    "unit": "task"
+  },
+  "n_boot": 2000,
+  "profiles_sha256": "59baf5be76fb060efe14c1713809c68e08f86734be39275c664c3d4c09d90799",
+  "provisional_timing": true,
+  "retest": {
+    "available": true,
+    "delivery_reference": 0.9033270980905315,
+    "delivery_retest": 0.9033270980905315,
+    "difference": 0.0,
+    "difference_ci95": [
+      0.0,
+      0.0
+    ],
+    "exploratory": true,
+    "reference_entry": "20260217_mini-v2.0.0_gemini-3-pro-high",
+    "retest_entry": "20260226_mini-v2.0.0_gemini-3-pro-high",
+    "retest_summary": {
+      "anomalies": {
+        "missing": 0,
+        "nonmonotone": 0,
+        "over": 6
+      },
+      "anomaly_share": 0.004335260115606936,
+      "cached_null_read_as_zero_calls": 302,
+      "cause_claims_allowed": false,
+      "ci_reportable": false,
+      "delivery_all": {
+        "ci95": [
+          0.8749739134591317,
+          0.9210652867839735
+        ],
+        "delivered": 43891633,
+        "ideal": 48588859,
+        "value": 0.9033270980905315
+      },
+      "delivery_eligible": {
+        "ci95": [
+          0.8811465455354609,
+          0.9246122701337993
+        ],
+        "delivered": 43891633,
+        "ideal": 48353218,
+        "value": 0.9077293056276007
+      },
+      "delivery_vs_ideal_hi": {
+        "ci95": [
+          0.8639205228890702,
+          0.9123438283402676
+        ],
+        "delivered": 43891633,
+        "ideal": 49117233,
+        "value": 0.8936096420578089
+      },
+      "documented_rule_share": 0.0501407064985423,
+      "entry": "20260226_mini-v2.0.0_gemini-3-pro-high",
+      "explicit_breakpoints": false,
+      "first_call": {
+        "cross_session_read_tokens": 0,
+        "cross_session_read_trajectories": 0,
+        "first_prompt_tokens": 50177,
+        "missing": 0,
+        "trajectories": 25
+      },
+      "lost_share": {
+        "below_min": 0.05013794045517159,
+        "full_miss": 0.32427007307035494,
+        "partial_other": 0.6125488153461789,
+        "rounding": 2.7660433707089626e-06,
+        "route_change": 0.0,
+        "stale_prefix": 0.013040405084923915,
+        "ttl": 0.0
+      },
+      "lost_tokens": {
+        "below_min": 235641,
+        "full_miss": 1524022,
+        "partial_other": 2878890,
+        "rounding": 13,
+        "route_change": 0,
+        "stale_prefix": 61288,
+        "ttl": 0
+      },
+      "lost_total": 4699854,
+      "lost_transitions": {
+        "below_min": 92,
+        "full_miss": 185,
+        "partial_other": 1057,
+        "rounding": 1,
+        "route_change": 0,
+        "stale_prefix": 24,
+        "ttl": 0
+      },
+      "model": "gemini/gemini-3-pro-preview",
+      "no_loss_transitions": 19,
+      "prefix_check": {
+        "flag_under_95": false,
+        "parsed": 200,
+        "passed": 200,
+        "share": 1.0
+      },
+      "profile": {
+        "g": {
+          "note": "inferred on the dev split on 2026-12-15",
+          "status": "inferred-dev",
+          "value": 1
+        },
+        "label": "descriptive",
+        "m": {
+          "fetched": "2026-12-15",
+          "note": "at least 4,096 input tokens on Gemini 3 models (prose); this preview model is not in the table",
+          "status": "documented",
+          "url": "https://aistudio.google.com/docs/caching",
+          "value": 4096
+        },
+        "tolerance": 16,
+        "ttl_s": {
+          "fetched": "2026-12-15",
+          "note": "best-effort implicit cache TTL of up to 24 hours (upper bound)",
+          "status": "documented",
+          "url": "https://aistudio.google.com/docs/caching",
+          "value": 86400
+        }
+      },
+      "provider": "google",
+      "stale_prefix_k": {
+        "1": 6,
+        "2": 2,
+        "3+": 16
+      },
+      "surplus": {
+        "tokens": 2628,
+        "transitions": 19
+      },
+      "trajectories": 25,
+      "transitions": 1384,
+      "transitions_eligible": 1286,
+      "transitions_spanning_hidden_call": 0,
+      "transitions_used": 1378,
+      "transitions_with_route": 0,
+      "usage_unreliable": false
+    },
+    "tasks": 25,
+    "tasks_with_identical_usage_sequence": 25
+  },
+  "seed": 20261214,
+  "split": "dev",
+  "transitions_used_total": 16625,
+  "units": "provider-reported tokens"
+}

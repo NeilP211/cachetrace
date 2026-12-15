@@ -110,6 +110,12 @@ reason and the before and after numbers.
   of transitions flags the entry `usage_unreliable`.
 - Attribution, first match: `below_min`, `ttl`, `route_change`, `rounding`, `stale_prefix(k)`,
   `full_miss`, `partial_other`. First-call reads are a separate `cross_session_read` row.
+- Added during dev development (2026-12-15, before any main-split number): a transition that spans
+  a hidden call (a response the scaffold discarded after a tool-call format error) uses
+  `ideal_hi = prompt_{t+1}`, because the hidden call sent the same prefix and may have written it;
+  a null read whose provider split puts every prompt token in uncached text is read as 0 (loader
+  rule, see `docs/datasets.md`); anomalies are checked in the order missing, over, nonmonotone;
+  per-entry CIs are computed on dev but marked not reportable below 30 trajectories.
 
 ## Statistics
 

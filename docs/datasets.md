@@ -32,6 +32,10 @@ User-Agent. Plans are built from public listings before anything is downloaded
   `extra.response.usage`. Cached tokens are `cache_read_input_tokens` when present, else
   `prompt_tokens_details.cached_tokens`; cache writes are `cache_creation_input_tokens`. Routed
   entries record the upstream provider as `extra.response.provider` (kept as `Usage.route`).
+  When both read fields are null but `prompt_tokens_details.text_tokens == prompt_tokens`
+  (the Gemini entries write null when nothing was read), the read count is stored as 0: the
+  provider's own split says every prompt token was uncached. Such calls are counted per
+  trajectory in `flags.cached_null_text_split`; a null read with any other split stays null.
 - Responses API (gpt-5-2-high, gpt-5-mini): model turns are items with `object == "response"`
   (usage `input_tokens`, `output_tokens`, `input_tokens_details.cached_tokens`), observations are
   `function_call_output` items, and format-error feedback is a `type == "message"` user item.

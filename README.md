@@ -7,8 +7,8 @@ Status: data layer and tokenization. The repository holds the canonical trajecto
 listing-planned downloader with byte caps, the denominator ledger, loaders for mini-swe-agent v2
 runs from the SWE-bench bash-only leaderboard and for the Exgentic v2 spans, the pre-registered
 analysis plan (`docs/preregistration.md`), and the rendering and tokenization layer: a generic
-ChatML renderer and a memoized chunk tokenizer for two tokenizers (`qwen3`, `o200k`). The only
-result file so far is the tokenization check on the dev split.
+ChatML renderer and a memoized chunk tokenizer for two tokenizers (`qwen3`, `o200k`). Result files
+so far: the tokenization check and the provider delivery analysis (E5), both on the dev split.
 
 ## Quick start
 
@@ -23,6 +23,24 @@ uv run cachetrace split-check
 uv run cachetrace fetch-tokenizer all      # pinned tokenizer files, sha256 checked
 make verify-tokens SPLIT=dev DATASETS=mini_v2
 uv run cachetrace tokens --dataset mini_v2 --split dev --tokenizer qwen3 --stats
+```
+
+## Provider delivery (E5)
+
+`provider.py` compares, for consecutive calls t and t+1 of a mini-swe-agent run, the cache read the
+provider reported for call t+1 with the reusable prefix (`prompt_t`, up to `prompt_t + completion_t`),
+all in the provider's own reported tokens, so no tokenizer is involved. Transitions with missing
+fields, reads above the upper bound, or a shrinking prompt are counted as anomalies and left out;
+an entry with anomalies on more than 5% of transitions is flagged `usage_unreliable`. Lost tokens
+get the first matching cause: `below_min`, `ttl`, `route_change`, `rounding`, `stale_prefix`,
+`full_miss`, `partial_other`. Profile values (minimum cacheable length, read granularity, TTL) live
+in `config/provider_profiles.toml`: documented values carry the provider page and fetch date,
+the rest are inferred on the dev split only (`--infer-profiles`) and labeled `inferred-dev`.
+
+```
+uv run cachetrace provider --infer-profiles --split dev   # writes inferred values
+uv run cachetrace provider --split dev                    # results/dev/e5_provider.json
+uv run python figures/f5_provider.py --split dev          # results/dev/fig/f5_provider.{pdf,png}
 ```
 
 ## Rendering and tokenization

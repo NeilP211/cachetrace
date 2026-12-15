@@ -307,3 +307,25 @@ def test_bootstrap_is_seeded_and_covers_ratio():
     a = cluster_bootstrap([den], lambda s: s, n_boot=10)
     b = cluster_bootstrap([den], lambda s: s, n_boot=10)
     assert (a == b).all()
+
+
+def test_provider_command_refuses_main_and_bad_profiles(tmp_path, monkeypatch, cache_home):
+    from typer.testing import CliRunner
+
+    from cachetrace import cli
+
+    monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path)
+    r = CliRunner().invoke(cli.app, ["provider", "--split", "main"])
+    assert r.exit_code != 0 and "FREEZE" in r.output
+    bad = tmp_path / "p.toml"
+    bad.write_text(
+        '[entries.E]\nprovider = "x"\nm = { value = 1, status = "documented", '
+        'fetched = "2026-12-15" }\ng = { status = "unknown" }\nttl_s = { status = "unknown" }\n'
+    )
+    for extra in ([], ["--infer-profiles"]):
+        r = CliRunner().invoke(
+            cli.app, ["provider", "--split", "dev", "--profiles", str(bad), *extra]
+        )
+        assert r.exit_code == 1 and "URL or fetch date" in r.output
+    r = CliRunner().invoke(cli.app, ["provider", "--split", "main", "--infer-profiles"])
+    assert r.exit_code != 0

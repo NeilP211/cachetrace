@@ -324,6 +324,131 @@ def verify_tokens(
         raise typer.Exit(1)
 
 
+@app.command()
+def provider(
+    split: str = typer.Option("dev", "--split"),
+    infer_profiles: bool = typer.Option(
+        False, "--infer-profiles", help="infer undocumented profile values on dev and write them"
+    ),
+    profiles_path: str = typer.Option("", "--profiles", help="provider_profiles.toml"),
+) -> None:
+    """E5: provider-reported cache delivery per D1 model entry (tokenizer-free)."""
+    import datetime
+    import hashlib
+    import math
+
+    from . import ledger as ledger_mod
+    from . import provider as pv
+    from .config import CONFIG_DIR
+    from .experiments import e5_provider as e5
+    from .stats import N_BOOT, SEED
+
+    _guarded(split)
+    path = Path(profiles_path) if profiles_path else CONFIG_DIR / "provider_profiles.toml"
+    try:
+        profiles = pv.load_profiles(path)
+    except (pv.ProfileError, OSError) as e:
+        typer.echo(f"provider profiles invalid: {e}", err=True)
+        raise typer.Exit(1) from e
+
+    if infer_profiles:
+        if split != "dev":
+            typer.echo("--infer-profiles runs on the dev split only", err=True)
+            raise typer.Exit(2)
+        if (RESULTS_DIR / "FREEZE").exists():
+            typer.echo("--infer-profiles is refused after the freeze", err=True)
+            raise typer.Exit(2)
+        found: dict[str, dict] = {}
+        for ds in e5.DATASETS:
+            for t in iter_dataset(ds, "dev"):
+                v = pv.infer_values([t])
+                acc = found.setdefault(t.flags["entry"], {"g": 0, "m": None})
+                acc["g"] = math.gcd(acc["g"], v["g"] or 0)
+                if v["m"] is not None:
+                    acc["m"] = v["m"] if acc["m"] is None else min(acc["m"], v["m"])
+        today = datetime.date.today().isoformat()
+        for e in sorted(profiles):
+            if e not in found:
+                typer.echo(f"{e}: no dev trajectories; inferred values left as they are")
+                continue
+            inf = {"g": found[e]["g"] or None, "m": found[e]["m"]}
+            profiles[e] = pv.apply_inferred(profiles[e], inf, "dev", today)
+            p = profiles[e]
+            typer.echo(
+                f"{e}: m={p.m.value} ({p.m.status}) g={p.g.value} ({p.g.status}) "
+                f"ttl_s={p.ttl_s.value} ({p.ttl_s.status}) -> {p.label()}"
+            )
+        path.write_text(pv.dump_profiles(profiles, pv.PROFILES_HEADER), encoding="utf-8")
+        pv.load_profiles(path)
+        typer.echo(f"written: {path}")
+        return
+
+    try:
+        pv.require_inferred(profiles)
+    except pv.ProfileError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    t0 = time.perf_counter()
+    body = e5.run(split, profiles, iter_dataset)
+    elapsed = time.perf_counter() - t0
+    calls_all = sum(e.calls for e in ledger_mod.load("mini_v2").entries.values())
+    calls_split = (
+        sum(len(t.calls) for t in iter_dataset("mini_v2", split)) if split != "all" else calls_all
+    )
+    est_main = elapsed * (calls_all - calls_split) / calls_split if calls_split else None
+    doc = {
+        "experiment": "e5_provider",
+        "split": split,
+        "commit": _git_commit(),
+        "seed": SEED,
+        "n_boot": N_BOOT,
+        "datasets": list(e5.DATASETS),
+        "dataset_revision": "S3 ETag per file, recorded in manifest.jsonl",
+        "profiles_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "units": "provider-reported tokens",
+        **body,
+        "elapsed_s": round(elapsed, 2),
+        "provisional_timing": True,
+    }
+    out = RESULTS_DIR / split / "e5_provider.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def f(x):
+        return "n/a" if x is None else f"{x:.3f}"
+
+    for e, s in body["entries"].items():
+        da, de = s["delivery_all"], s["delivery_eligible"]
+        ci = da["ci95"]
+        typer.echo(
+            f"{e}: n {s['trajectories']} transitions {s['transitions']} used "
+            f"{s['transitions_used']} anomalies {s['anomalies']} "
+            f"unreliable {s['usage_unreliable']} delivery all {f(da['value'])} "
+            f"[{f(ci[0]) if ci else 'n/a'}, {f(ci[1]) if ci else 'n/a'}] eligible "
+            f"{f(de['value'])} profile {s['profile']['label']} documented-rule share "
+            f"{f(s['documented_rule_share'])} prefix-check {f(s['prefix_check']['share'])}"
+            + (" FLAG<95%" if s["prefix_check"]["flag_under_95"] else "")
+        )
+    g = body["group_contrast"]
+    if g.get("available"):
+        typer.echo(
+            f"group contrast (explicit - other, {g['tasks']} tasks): {f(g['difference'])} "
+            f"CI {g['difference_ci95']}"
+        )
+    r = body["retest"]
+    if r.get("available"):
+        typer.echo(
+            f"retest ({r['tasks']} tasks, identical usage sequences "
+            f"{r['tasks_with_identical_usage_sequence']}): difference {f(r['difference'])}"
+        )
+    typer.echo(f"usage_unreliable: {body['flags']['usage_unreliable']}")
+    typer.echo(f"prefix check under 95%: {body['flags']['prefix_check_under_95']}")
+    typer.echo(f"elapsed_s: {elapsed:.1f} PROVISIONAL")
+    if est_main is not None:
+        typer.echo(f"est_main_s: {est_main:.1f} PROVISIONAL")
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+
+
 def main() -> None:
     app()
 

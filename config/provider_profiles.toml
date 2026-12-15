@@ -22,7 +22,7 @@ ttl_s = { value = 300, status = "documented", url = "https://platform.claude.com
 
 [entries."20260217_mini-v2.0.0_claude-4-5-sonnet-high"]
 provider = "anthropic"
-m = { status = "inferred-dev", note = "Claude Sonnet 4.5 is not listed on the page" }
+m = { value = 1889, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 g = { value = 1, status = "documented", url = "https://platform.claude.com/docs/en/build-with-claude/prompt-caching", fetched = "2026-12-15", note = "cache_read_input_tokens counts the tokens before the cache_control breakpoint; the page states no rounding" }
 ttl_s = { value = 300, status = "documented", url = "https://platform.claude.com/docs/en/build-with-claude/prompt-caching", fetched = "2026-12-15", note = "default 5-minute lifetime, refreshed on each use, measured from request start" }
 
@@ -34,54 +34,54 @@ ttl_s = { value = 300, status = "documented", url = "https://platform.claude.com
 
 [entries."20260217_mini-v2.0.0_deepseek-3-2-high"]
 provider = "routed"
-m = { status = "inferred-dev", note = "routed through several upstream providers" }
-g = { status = "inferred-dev", note = "routed through several upstream providers" }
+m = { value = 1367, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
+g = { value = 1, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { status = "unknown", note = "routed upstream providers; no documented TTL" }
 
 [entries."20260217_mini-v2.0.0_gemini-3-flash-high"]
 provider = "google"
 m = { value = 4096, status = "documented", url = "https://aistudio.google.com/docs/caching", fetched = "2026-12-15", note = "at least 4,096 input tokens on Gemini 3 models (prose); this preview model is not in the table" }
-g = { status = "inferred-dev", note = "no granularity stated" }
+g = { value = 1, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { value = 86400, status = "documented", url = "https://aistudio.google.com/docs/caching", fetched = "2026-12-15", note = "best-effort implicit cache TTL of up to 24 hours (upper bound)" }
 
 [entries."20260217_mini-v2.0.0_gemini-3-pro-high"]
 provider = "google"
 m = { value = 4096, status = "documented", url = "https://aistudio.google.com/docs/caching", fetched = "2026-12-15", note = "at least 4,096 input tokens on Gemini 3 models (prose); this preview model is not in the table" }
-g = { status = "inferred-dev", note = "no granularity stated" }
+g = { value = 1, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { value = 86400, status = "documented", url = "https://aistudio.google.com/docs/caching", fetched = "2026-12-15", note = "best-effort implicit cache TTL of up to 24 hours (upper bound)" }
 
 [entries."20260217_mini-v2.0.0_glm-5-high"]
 provider = "routed"
-m = { status = "inferred-dev", note = "routed through several upstream providers" }
-g = { status = "inferred-dev", note = "routed through several upstream providers" }
+m = { value = 1186, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
+g = { value = 64, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { status = "unknown", note = "routed upstream providers; no documented TTL" }
 
 [entries."20260217_mini-v2.0.0_gpt-5-2-high"]
 provider = "openai"
-m = { status = "inferred-dev", note = "page: minimum for models before GPT-5.6 varies by request settings" }
+m = { value = 1244, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 g = { value = 128, status = "documented", url = "https://developers.openai.com/api/docs/guides/prompt-caching", fetched = "2026-12-15", note = "cached_tokens rounded down to a multiple of 128 for GPT-5.5 and other earlier models; this model is not named" }
 ttl_s = { value = 300, status = "documented", url = "https://developers.openai.com/api/docs/guides/prompt-caching", fetched = "2026-12-15", note = "in_memory entries remain about 5 to 10 minutes of inactivity, up to one hour; lower bound used" }
 
 [entries."20260217_mini-v2.0.0_gpt-5-mini"]
 provider = "openai"
-m = { status = "inferred-dev", note = "page: minimum for models before GPT-5.6 varies by request settings" }
+m = { value = 1441, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 g = { value = 128, status = "documented", url = "https://developers.openai.com/api/docs/guides/prompt-caching", fetched = "2026-12-15", note = "cached_tokens rounded down to a multiple of 128 for GPT-5.5 and other earlier models; this model is not named" }
 ttl_s = { value = 300, status = "documented", url = "https://developers.openai.com/api/docs/guides/prompt-caching", fetched = "2026-12-15", note = "in_memory entries remain about 5 to 10 minutes of inactivity, up to one hour; lower bound used" }
 
 [entries."20260217_mini-v2.0.0_kimi-k2-5-high"]
 provider = "routed"
-m = { status = "inferred-dev", note = "routed through several upstream providers" }
-g = { status = "inferred-dev", note = "routed through several upstream providers" }
+m = { value = 1071, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
+g = { value = 1, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { status = "unknown", note = "routed upstream providers; no documented TTL" }
 
 [entries."20260217_mini-v2.0.0_minimax-2-5-high"]
 provider = "routed"
-m = { status = "inferred-dev", note = "routed through several upstream providers" }
-g = { status = "inferred-dev", note = "routed through several upstream providers" }
+m = { value = 1187, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
+g = { value = 1, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { status = "unknown", note = "routed upstream providers; no documented TTL" }
 
 [entries."20260226_mini-v2.0.0_gemini-3-pro-high"]
 provider = "google"
 m = { value = 4096, status = "documented", url = "https://aistudio.google.com/docs/caching", fetched = "2026-12-15", note = "at least 4,096 input tokens on Gemini 3 models (prose); this preview model is not in the table" }
-g = { status = "inferred-dev", note = "no granularity stated" }
+g = { value = 1, status = "inferred-dev", note = "inferred on the dev split on 2026-12-15" }
 ttl_s = { value = 86400, status = "documented", url = "https://aistudio.google.com/docs/caching", fetched = "2026-12-15", note = "best-effort implicit cache TTL of up to 24 hours (upper bound)" }
