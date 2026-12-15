@@ -20,6 +20,9 @@ User-Agent. Plans are built from public listings before anything is downloaded
   listing); the 200 with the lowest `sha1(iid)`. An id over the size rule in any entry is excluded
   for all 12 so the task set stays matched; the excluded ids are printed by `fetch --plan` and kept
   in the ledger selection record. Cap 1.8 GB.
+- Plan of 2026-12-15 (`cachetrace fetch mini_v2 --plan`): 495 common ids, 494 eligible, 1 excluded
+  by the size rule (`sphinx-doc__sphinx-9320`, also the only exclusion among the first 210
+  candidates), 2,400 files, 1,409,606,513 bytes.
 - Exactness: `append_only_by_design`. mini-swe-agent sends the whole message list on every step,
   so the input of model call k is every message before the k-th model response.
 
