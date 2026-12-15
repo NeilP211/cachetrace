@@ -123,9 +123,10 @@ def ledger() -> None:
 
 @app.command("split-check")
 def split_check() -> None:
-    """Check that no task is in both splits and report the dev share of tasks."""
+    """Check that no task is in both splits and report the dev share per key kind."""
     forced = probe_exclusions()
     task_splits: dict[str, set[str]] = defaultdict(set)
+    key_kind: dict[str, str] = {}
     kinds: dict[tuple[str, str | None], Counter] = defaultdict(Counter)
     mismatched = 0
     n = 0
@@ -138,25 +139,26 @@ def split_check() -> None:
                 kind, key = split_key(t.benchmark, t.task_id, t.dataset, t.traj_id)
                 kinds[(ds, t.benchmark)][kind] += 1
                 task_splits[key].add(stored)
+                key_kind[key] = kind
     both = sum(1 for s in task_splits.values() if len(s) > 1)
-    dev = sum(1 for s in task_splits.values() if s == {"dev"})
-    tasks = len(task_splits)
     typer.echo(f"trajectories: {n} stored split differs from recomputed: {mismatched}")
     for (ds, bench), c in sorted(kinds.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
         typer.echo(f"  {ds} benchmark={bench}: split key {dict(c)}")
-    forced_present = sum(1 for k in task_splits if k.split(":", 1)[-1] in forced)
-    hash_dev = sum(1 for k in task_splits if split_of_key(k) == "dev")
-    if tasks:
+    for kind in ("task", "trajectory"):
+        keys = [k for k, kd in key_kind.items() if kd == kind]
+        if not keys:
+            continue
+        dev = sum(1 for k in keys if task_splits[k] == {"dev"})
+        hash_dev = sum(1 for k in keys if split_of_key(k) == "dev")
+        line = f"{kind} keys: {len(keys)} dev: {dev} ({dev / len(keys):.1%})"
+        if kind == "task":
+            forced_present = sum(1 for k in keys if k.split(":", 1)[-1] in forced)
+            line += f" forced into dev by probe exclusions: {forced_present}"
+        typer.echo(line)
         typer.echo(
-            f"tasks: {tasks} dev: {dev} ({dev / tasks:.1%} of tasks) "
-            f"forced into dev by probe exclusions: {forced_present}"
-        )
-        typer.echo(
-            f"dev by the hash rule alone: {hash_dev} ({hash_dev / tasks:.1%} of tasks); "
+            f"  dev by the hash rule alone: {hash_dev} ({hash_dev / len(keys):.1%}); "
             f"added only by probe exclusions: {dev - hash_dev}"
         )
-    else:
-        typer.echo("tasks: 0")
     typer.echo(f"tasks in both splits: {both}")
     if both or mismatched:
         raise typer.Exit(1)

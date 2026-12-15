@@ -59,3 +59,57 @@ message, if present, is last. Failing trajectories are dropped with reason `not_
   for D1. Used only for the exploratory test-retest of delivery in E5, and only for trajectories
   whose `info.config` (excluding the per-instance environment) equals the 20260217 gemini-3-pro-high
   run of the same id (`normalize` prints the count). Cap 0.3 GB.
+
+## D2 `exgentic_v2`: Exgentic agent LLM traces v2
+
+- Source: Hugging Face dataset `Exgentic/agent-llm-traces-v2`, revision
+  `a66623128fe567c67c3cc467642c671a465f8fc2`, all 9 files `data/train/0000.parquet` to
+  `0008.parquet`, 231,705,307 bytes. Planned from the tree API at that revision; each file's LFS
+  oid is its sha256 and is checked after download. Cap 0.3 GB, per-file cap 100 MB (largest file
+  77,126,974 bytes).
+- License: CDLA-Permissive-2.0.
+- Exactness: `exact`. Each chat span records the request as sent.
+- Content (2026-12-15 normalize): 10,056 sessions, all with distinct `session_id`; harnesses
+  claude_code, openai_solo, smolagents_code, tool_calling, tool_calling_with_shortlisting;
+  benchmarks appworld, browsecompplus, swebench, tau2_airline, tau2_retail, tau2_telecom; models
+  DeepSeek-V3.2, Kimi-K2.5, claude-opus-4-5, gemini-3-pro-preview, gpt-5.2-2025-12-11; 109
+  (harness, benchmark, model) cells. Every session has one `gen_ai.conversation.id`.
+- The dataset card states that failed-retry spans were collapsed and timestamps shifted, so
+  inter-call gaps are approximate.
+
+### Mapping in `loaders/exgentic_v2.py`
+
+- One parquet row is one session and one trajectory (`traj_id = session_id`, `scaffold = harness`,
+  `model` = the `models` list joined by `+`). Ledger entries are the
+  (harness, benchmark, model) cells. One part file per parquet file.
+- A span with `gen_ai.operation.name == "chat"` is one request. Call input, in order: the tools
+  message from `gen_ai.tool.definitions` (JSON re-serialized compactly, source key order kept), a
+  system message from `gen_ai.system_instructions` (text parts joined), then the converted
+  `gen_ai.input.messages`. Calls are ordered by span `start_time` (ties by span order);
+  `t_start` and `t_end` are the span times in epoch seconds. The output is the first message of
+  `gen_ai.output.messages`.
+- Usage: `gen_ai.usage.input_tokens` and `output_tokens`. There is no cached-token field.
+- Messages: text parts are joined; assistant `thinking` parts become `reasoning` (signatures are
+  dropped and counted in `flags.thinking_signatures`); `tool_call` parts become
+  `(name, arguments)` with arguments re-serialized compactly in source key order; every
+  `tool_call_response` part becomes its own `tool` message with its call id, also when the source
+  puts tool results inside a `user` message (claude_code does this; `flags.user_tool_results`);
+  text around such parts stays `user` text in part order. The `developer` role is stored as
+  `system` (`flags.developer_role`). Other part types become `[nontext:<sha8>]`.
+- Tool definitions can change between calls of one session (`flags.tools_sets` counts the distinct
+  sets), so a trajectory may hold several `tools` messages; each call sends at most one, first.
+- A chat span with neither an output message nor input-token usage is a request that failed
+  before the model ran (rate limit, gateway or request errors). It is not a call; it is counted in
+  `flags.failed_spans` by `error.type` (22,279 such spans in the 2026-12-15 normalize). A span
+  with usage but status ERROR is kept as a call (`flags.errored_calls`).
+- Drops: `no_calls` (no chat span survives; 3 sessions on 2026-12-15), `duplicate` (a session id
+  seen in an earlier file; none), `parse_error` (none).
+- Task ids: the dataset publishes none. `session_id` is `<run_id>_<conversation id>` and the second
+  half never repeats across runs, and SWE-bench instance ids do not appear in the first prompt of
+  any swebench session. All six benchmarks therefore use the trajectory key for the split
+  (`split-check` prints the key per benchmark). Consequences: no task-paired contrast across
+  harnesses or models within D2, and a SWE-bench task can be `dev` in D1 and `main` in D2.
+- `final_transcript` is left empty; the derived final transcript (`final_kind = derived`) is built
+  by the reconstruction step.
+- Memory: rows are read one at a time with `iter_batches(batch_size=1, use_threads=False)`;
+  normalize peaked at 1,737,670,656 bytes RSS (whole 10-row groups peaked at 2,927,378,432).

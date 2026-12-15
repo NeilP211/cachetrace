@@ -1,4 +1,4 @@
-.PHONY: test lint style check fetch-d1 normalize-d1
+.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2
 
 test:
 	uv run pytest -q
@@ -19,3 +19,9 @@ fetch-d1:
 normalize-d1:
 	uv run cachetrace normalize mini_v2 --split all
 	uv run cachetrace normalize mini_v2_retest --split all
+
+fetch-d2:
+	uv run cachetrace fetch exgentic_v2
+
+normalize-d2:
+	uv run cachetrace normalize exgentic_v2 --split all

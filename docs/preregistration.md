@@ -12,6 +12,10 @@ reason and the before and after numbers.
   `astropy__astropy-13033` (identified by matching its call count and first prompt-token counts).
 - Aggregate message-level counts on the first file of the Exgentic v2 dataset (150 sessions, no
   token-level outcome).
+- Loader development for Exgentic v2 (2026-12-15) read every row of all 9 files for structure
+  only: session counts per (harness, benchmark, model), message roles and part types, span status
+  codes and error types, which attributes are present, and a search for SWE-bench instance ids in
+  first prompts (none found). No reuse, gap or token-level outcome was computed.
 - Listings and file sizes of the SWE-bench bash-only and SWE-agent leaderboard entries (sizes
   only, no outcomes).
 - No token-level reuse number, gap ratio or delivery ratio was computed on any split.
