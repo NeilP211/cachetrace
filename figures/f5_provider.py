@@ -96,7 +96,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):
         p = out / f"f5_provider.{ext}"
-        fig.savefig(p, dpi=200 if ext == "png" else None)
+        meta = {"CreationDate": None} if ext == "pdf" else {"Software": None}
+        fig.savefig(p, dpi=200 if ext == "png" else None, metadata=meta)
         print(f"written: {p.relative_to(ROOT)}")
 
 
