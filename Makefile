@@ -1,4 +1,8 @@
-.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2
+.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-tok verify-tokens
+
+SPLIT ?= dev
+DATASETS ?= mini_v2
+TOKENIZER ?= qwen3
 
 test:
 	uv run pytest -q
@@ -25,3 +29,9 @@ fetch-d2:
 
 normalize-d2:
 	uv run cachetrace normalize exgentic_v2 --split all
+
+fetch-tok:
+	uv run cachetrace fetch-tokenizer all
+
+verify-tokens:
+	uv run cachetrace verify-tokens --split $(SPLIT) --datasets $(DATASETS) --tokenizer $(TOKENIZER)

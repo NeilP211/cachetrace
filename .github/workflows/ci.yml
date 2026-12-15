@@ -26,5 +26,12 @@ jobs:
           uv run ruff format --check .
       - name: Style
         run: uv run python tools/check_style.py
+      - name: Tokenizer cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cachetrace
+          key: tok-${{ hashFiles('config/datasets.toml') }}
+      - name: Fetch tokenizers
+        run: uv run cachetrace fetch-tokenizer all
       - name: Tests
         run: uv run pytest -q

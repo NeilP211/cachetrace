@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -12,7 +15,7 @@ from . import ledger as ledger_mod
 from .config import RESULTS_DIR, cache_root, dataset_config, probe_exclusions
 from .loaders import NORMALIZERS
 from .schema import split_key, split_of, split_of_key
-from .store import datasets_on_disk, iter_part, norm_dir
+from .store import datasets_on_disk, iter_dataset, iter_part, norm_dir
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -169,6 +172,156 @@ def cache_info() -> None:
     """Print the cache location and its size."""
     root = cache_root()
     typer.echo(f"{root}: {fetch_mod.cache_bytes(root) if root.exists() else 0} bytes")
+
+
+@app.command("fetch-tokenizer")
+def fetch_tokenizer(name: str = typer.Argument("all", help="tokenizer name or all")) -> None:
+    """Download pinned tokenizer files into tok/<name>/ and check their sha256."""
+    from .tokens import load_tokenizer, tokenizers_config
+
+    cfg = tokenizers_config()
+    names = sorted(cfg) if name == "all" else [name]
+    for n in names:
+        if n not in cfg:
+            raise typer.BadParameter(f"unknown tokenizer {n!r}; known: {sorted(cfg)}")
+        p = fetch_mod.plan_tokenizer(n, cfg[n])
+        r = fetch_mod.download(p)
+        tok = load_tokenizer(n)
+        typer.echo(
+            f"{n}: files {r['files']} downloaded {r['downloaded']} ({r['downloaded_bytes']} "
+            f"bytes) sha256 {tok.sha256} ok"
+        )
+
+
+def _git_commit() -> str | None:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=RESULTS_DIR.parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+
+
+def _guarded(split: str) -> None:
+    try:
+        freeze_guard(split)
+    except FreezeError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+
+
+@app.command()
+def tokens(
+    dataset: str = typer.Option(..., "--dataset"),
+    split: str = typer.Option("dev", "--split"),
+    tokenizer: str = typer.Option("qwen3", "--tokenizer"),
+    renderer: str = typer.Option("chatml_generic", "--renderer"),
+    whole_call: bool = typer.Option(False, "--whole-call", help="fallback: no chunk memo"),
+    stats: bool = typer.Option(False, "--stats", help="print memo and throughput figures"),
+) -> None:
+    """Render and tokenize every call of a dataset split; print token counts."""
+    from .render import renderer_for
+    from .tokens import TokenStore
+
+    _guarded(split)
+    store = TokenStore(tokenizer, whole_call=whole_call)
+    r = renderer_for(renderer, dataset_config(dataset))
+    n_traj = n_calls = n_tok = 0
+    t0 = time.perf_counter()
+    for t in iter_dataset(dataset, split):
+        n_traj += 1
+        for c in t.calls:
+            n_tok += int(store.call_ids(r.chunks(t, c)).size)
+            n_calls += 1
+    el = time.perf_counter() - t0
+    typer.echo(
+        f"{dataset} split={split} tokenizer={tokenizer} renderer={r.variant}: "
+        f"trajectories {n_traj} calls {n_calls} call tokens {n_tok}"
+    )
+    if stats:
+        typer.echo(
+            f"memo: hits {store.hits} misses {store.misses} encoded tokens {store.encoded_tokens}"
+        )
+        typer.echo(f"elapsed_s: {el:.1f} (includes reading the store) PROVISIONAL")
+        if el > 0:
+            typer.echo(f"call tokens per second: {n_tok / el:,.0f} PROVISIONAL")
+        if store.encode_s > 0:
+            typer.echo(
+                f"tokenizer encode tokens per second: {store.encoded_tokens / store.encode_s:,.0f} "
+                "PROVISIONAL"
+            )
+
+
+@app.command("verify-tokens")
+def verify_tokens(
+    datasets: str = typer.Option("mini_v2", "--datasets", help="comma-separated"),
+    split: str = typer.Option("dev", "--split"),
+    tokenizer: str = typer.Option("qwen3", "--tokenizer"),
+    renderer: str = typer.Option("chatml_generic", "--renderer"),
+) -> None:
+    """Check chunk-wise ids against whole-string ids on every call; write the counts."""
+    from .render import render_text, renderer_for
+    from .tokens import TokenStore
+
+    _guarded(split)
+    store = TokenStore(tokenizer)
+    if not store.tok.whole_string:
+        typer.echo(f"{tokenizer}: no whole-string form; chunks never merge by definition")
+        raise typer.Exit(1)
+    out_path = RESULTS_DIR / split / "verify_tokens.json"
+    doc = json.loads(out_path.read_text()) if out_path.exists() else {"runs": {}}
+    total_calls = total_bad = 0
+    t0 = time.perf_counter()
+    for ds in [d.strip() for d in datasets.split(",") if d.strip()]:
+        r = renderer_for(renderer, dataset_config(ds))
+        calls = bad = n_tok = n_traj = 0
+        examples: list[dict] = []
+        for t in iter_dataset(ds, split):
+            n_traj += 1
+            chunk_lists = [r.chunks(t, c) for c in t.calls]
+            whole = store.tok.encode_whole_batch([render_text(ch) for ch in chunk_lists])
+            for c, ch, w in zip(t.calls, chunk_lists, whole, strict=True):
+                a = store.chunkwise_ids(ch)
+                calls += 1
+                n_tok += len(w)
+                if a.size != len(w) or not (a == w).all():
+                    bad += 1
+                    if len(examples) < 20:
+                        examples.append({"traj_id": t.traj_id, "call": c.idx})
+        typer.echo(
+            f"{ds}: trajectories {n_traj} calls checked: {calls} tokens {n_tok} mismatches: {bad}"
+        )
+        doc["runs"][f"{tokenizer}/{ds}"] = {
+            "dataset": ds,
+            "split": split,
+            "tokenizer": tokenizer,
+            "tokenizer_sha256": store.sha256,
+            **r.describe(),
+            "trajectories": n_traj,
+            "calls_checked": calls,
+            "tokens_checked": n_tok,
+            "mismatches": bad,
+            "fallback": "whole-call" if bad else None,
+            "mismatch_examples": examples,
+            "commit": _git_commit(),
+        }
+        total_calls += calls
+        total_bad += bad
+    el = time.perf_counter() - t0
+    typer.echo(f"calls checked: {total_calls}")
+    typer.echo(f"mismatches: {total_bad} ({tokenizer})")
+    if total_bad:
+        typer.echo("fallback: whole-call")
+    typer.echo(f"elapsed_s: {el:.1f} PROVISIONAL")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    typer.echo(f"written: {out_path.relative_to(RESULTS_DIR.parent)}")
+    if total_calls == 0:
+        raise typer.Exit(1)
 
 
 def main() -> None:

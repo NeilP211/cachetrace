@@ -13,6 +13,8 @@ bucket_url = "https://swe-bench-submissions.s3.amazonaws.com/"
 prefix_template = "bash-only/{entry}/trajs/"
 file_template = "bash-only/{entry}/trajs/{iid}/{iid}.traj.json"
 benchmark = "swe-bench"
+# Only the two GPT entries record tool definitions, so renders drop them for every D1 entry.
+render_tools = false
 n_select = 200
 per_file_cap_bytes = 16_000_000
 cap_bytes = 1_800_000_000
@@ -39,6 +41,7 @@ prefix_template = "bash-only/{entry}/trajs/"
 file_template = "bash-only/{entry}/trajs/{iid}/{iid}.traj.json"
 benchmark = "swe-bench"
 ids_from = "mini_v2"
+render_tools = false
 reference_entry = "20260217_mini-v2.0.0_gemini-3-pro-high"
 per_file_cap_bytes = 16_000_000
 cap_bytes = 300_000_000
@@ -57,3 +60,23 @@ expected_bytes = 231_705_307
 expected_sessions = 10_056
 per_file_cap_bytes = 100_000_000
 cap_bytes = 300_000_000
+
+# Tokenizer files, fetched into tok/<name>/ with sha256 checked against the pinned value.
+[tokenizers.qwen3]
+kind = "hf_tokenizers"
+repo = "Qwen/Qwen3-8B"
+revision = "b968826d9c46dd6066d109eabc6255188de91218"
+license = "Apache-2.0"
+files = ["tokenizer.json", "tokenizer_config.json"]
+# Same file as mlx-community/Qwen3-0.6B-4bit (the replay model); checked on every load.
+sha256 = { "tokenizer.json" = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4" }
+per_file_cap_bytes = 20_000_000
+
+[tokenizers.o200k]
+kind = "tiktoken"
+encoding = "o200k_base"
+url = "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken"
+license = "MIT"
+# The hash tiktoken itself pins for this file.
+sha256 = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
+per_file_cap_bytes = 20_000_000

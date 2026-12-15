@@ -135,10 +135,14 @@ HF_BASE = "https://huggingface.co"
 
 
 def hf_tree(
-    repo: str, revision: str, path: str, get: Callable[[str], bytes] = http_get
+    repo: str,
+    revision: str,
+    path: str,
+    get: Callable[[str], bytes] = http_get,
+    repo_type: str = "datasets",
 ) -> list[dict]:
-    """List one directory of a Hugging Face dataset repo at a pinned revision."""
-    url = f"{HF_BASE}/api/datasets/{repo}/tree/{revision}/{path}"
+    """List one directory of a Hugging Face repo (dataset or model) at a pinned revision."""
+    url = f"{HF_BASE}/api/{repo_type}/{repo}/tree/{revision}" + (f"/{path}" if path else "")
     out = json.loads(get(url))
     if not isinstance(out, list):
         raise RuntimeError(f"unexpected tree listing for {url}")
@@ -406,4 +410,75 @@ def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | No
         "downloaded": done,
         "downloaded_bytes": nbytes,
         "already_current": len(items) - len(todo),
+    }
+
+
+# ---------------------------------------------------------------- tokenizer files
+
+
+def http_head(url: str, timeout: float = 60.0) -> tuple[int, str]:
+    """Content length and ETag of a URL."""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": user_agent()})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return int(r.headers["Content-Length"]), r.headers.get("ETag", "")
+
+
+def plan_tokenizer(
+    name: str,
+    cfg: dict,
+    lister: Callable[..., list[dict]] | None = None,
+    head: Callable[[str], tuple[int, str]] | None = None,
+) -> dict:
+    """Plan the files of one tokenizer into ``tok/<name>/``; every planned hash is pinned."""
+    from .tokens import tiktoken_cache_name
+
+    cap = cfg["per_file_cap_bytes"]
+    items: list[PlanItem] = []
+    if cfg["kind"] == "hf_tokenizers":
+        lister = lister or (lambda r, v, p: hf_tree(r, v, p, repo_type="models"))
+        repo, rev = cfg["repo"], cfg["revision"]
+        rows = {r["path"]: r for r in lister(repo, rev, "") if r.get("type") == "file"}
+        pinned = cfg.get("sha256", {})
+        for fname in cfg["files"]:
+            if fname not in rows:
+                raise RuntimeError(f"{name}: {fname} not listed in {repo}@{rev}")
+            r = rows[fname]
+            lfs_oid = (r.get("lfs") or {}).get("oid")
+            want = pinned.get(fname)
+            if want and lfs_oid and want != lfs_oid:
+                raise RuntimeError(f"{name}: {fname} listing sha256 {lfs_oid} is not {want}")
+            items.append(
+                PlanItem(
+                    entry=f"{repo}@{rev}",
+                    iid=fname,
+                    url=f"{HF_BASE}/{repo}/resolve/{rev}/{fname}",
+                    size=int(r["size"]),
+                    etag=lfs_oid or r.get("oid", ""),
+                    path=f"tok/{name}/{fname}",
+                    sha256=want or lfs_oid,
+                )
+            )
+    elif cfg["kind"] == "tiktoken":
+        size, etag = (head or http_head)(cfg["url"])
+        items.append(
+            PlanItem(
+                entry=cfg["encoding"],
+                iid=cfg["encoding"],
+                url=cfg["url"],
+                size=size,
+                etag=etag,
+                path=f"tok/{name}/{tiktoken_cache_name(cfg['url'])}",
+                sha256=cfg["sha256"],
+            )
+        )
+    else:
+        raise ValueError(f"{name}: unknown tokenizer kind {cfg['kind']!r}")
+    for it in items:
+        if it.size > cap:
+            raise CapExceeded(f"{it.url}: {it.size} bytes over per-file cap {cap}")
+    return {
+        "dataset": f"tok:{name}",
+        "per_file_cap_bytes": cap,
+        "planned_bytes": sum(it.size for it in items),
+        "items": [asdict(it) for it in items],
     }
