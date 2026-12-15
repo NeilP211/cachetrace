@@ -64,6 +64,25 @@ def _int(x: Any) -> int | None:
     return int(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
 
 
+def cached_from_text_split(resp: dict) -> bool:
+    """True when the read count is null but the provider's own split puts every prompt token in
+    uncached text, so the read count is 0 (provider-reported, not inferred).
+
+    Some layouts (Gemini through the chat-completions adapter) write ``cached_tokens`` as null
+    when nothing was read, together with ``text_tokens == prompt_tokens``.
+    """
+    u = resp.get("usage")
+    if not isinstance(u, dict):
+        return False
+    ptd = u.get("prompt_tokens_details")
+    if not isinstance(ptd, dict):
+        return False
+    if u.get("cache_read_input_tokens") is not None or ptd.get("cached_tokens") is not None:
+        return False
+    text, prompt = _int(ptd.get("text_tokens")), _int(u.get("prompt_tokens"))
+    return text is not None and prompt is not None and text == prompt
+
+
 def chat_usage(resp: dict) -> Usage | None:
     u = resp.get("usage")
     if not isinstance(u, dict):
@@ -72,6 +91,8 @@ def chat_usage(resp: dict) -> Usage | None:
     cached = _int(u.get("cache_read_input_tokens"))
     if cached is None and isinstance(ptd, dict):
         cached = _int(ptd.get("cached_tokens"))
+    if cached is None and cached_from_text_split(resp):
+        cached = 0
     write = _int(u.get("cache_creation_input_tokens"))
     if write is None and isinstance(ptd, dict):
         write = _int(ptd.get("cache_creation_tokens"))
@@ -158,6 +179,7 @@ def parse(d: dict, entry: str, dataset: str = DATASET) -> Parsed:
     tools_json = None
     tools_changed = False
     format_errors = 0
+    cached_text_split = 0
     raw = d["messages"]
 
     for pos, m in enumerate(raw):
@@ -192,6 +214,8 @@ def parse(d: dict, entry: str, dataset: str = DATASET) -> Parsed:
             )
             resp = ex.get("response")
             usage = chat_usage(resp) if isinstance(resp, dict) else None
+            if isinstance(resp, dict) and cached_from_text_split(resp):
+                cached_text_split += 1
             is_call = True
         elif role == "tool":
             msg = Message.make(
@@ -255,6 +279,7 @@ def parse(d: dict, entry: str, dataset: str = DATASET) -> Parsed:
         "api_calls": api_calls,
         "hidden_calls": (api_calls - len(calls)) if api_calls is not None else None,
         "format_error_msgs": format_errors,
+        "cached_null_text_split": cached_text_split,
         "nontext_parts": nontext[0],
         "tools_recorded": tools_json is not None,
         "tools_changed": tools_changed,

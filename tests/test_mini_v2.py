@@ -136,3 +136,39 @@ def test_identical_messages_are_stored_once(chat_doc):
     assert inp[3] == inp[5]
     assert len(t.msgs) == 7
     t.validate()
+
+
+def test_null_cached_with_full_text_split_reads_as_zero():
+    def resp(cached, text, prompt=100, read=None):
+        return {
+            "usage": {
+                "prompt_tokens": prompt,
+                "completion_tokens": 5,
+                "cache_read_input_tokens": read,
+                "prompt_tokens_details": {"cached_tokens": cached, "text_tokens": text},
+            }
+        }
+
+    assert mini_v2.chat_usage(resp(None, 100)).cached == 0
+    assert mini_v2.cached_from_text_split(resp(None, 100))
+    # Text split does not cover the prompt: the read count stays unknown.
+    assert mini_v2.chat_usage(resp(None, 60)).cached is None
+    assert not mini_v2.cached_from_text_split(resp(None, None))
+    # A reported read count is never replaced.
+    assert mini_v2.chat_usage(resp(40, 60)).cached == 40
+    assert not mini_v2.cached_from_text_split(resp(40, 60))
+
+
+def test_null_cached_text_split_is_counted(chat_doc):
+    doc = copy.deepcopy(chat_doc)
+    n = 0
+    for m in doc["messages"]:
+        r = (m.get("extra") or {}).get("response")
+        if isinstance(r, dict) and n == 0:
+            u = r["usage"]
+            u.pop("cache_read_input_tokens", None)
+            u["prompt_tokens_details"] = {"cached_tokens": None, "text_tokens": u["prompt_tokens"]}
+            n += 1
+    t = mini_v2.parse(doc, "E1").traj
+    assert t.flags["cached_null_text_split"] == 1
+    assert t.calls[0].usage.cached == 0
