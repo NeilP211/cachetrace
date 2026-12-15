@@ -11,7 +11,7 @@ from . import fetch as fetch_mod
 from . import ledger as ledger_mod
 from .config import RESULTS_DIR, cache_root, dataset_config, probe_exclusions
 from .loaders import NORMALIZERS
-from .schema import split_key, split_of
+from .schema import split_key, split_of, split_of_key
 from .store import datasets_on_disk, iter_part, norm_dir
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -145,12 +145,18 @@ def split_check() -> None:
     for (ds, bench), c in sorted(kinds.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
         typer.echo(f"  {ds} benchmark={bench}: split key {dict(c)}")
     forced_present = sum(1 for k in task_splits if k.split(":", 1)[-1] in forced)
-    typer.echo(
-        f"tasks: {tasks} dev: {dev} ({dev / tasks:.1%} of tasks) "
-        f"forced into dev by probe exclusions: {forced_present}"
-        if tasks
-        else "tasks: 0"
-    )
+    hash_dev = sum(1 for k in task_splits if split_of_key(k) == "dev")
+    if tasks:
+        typer.echo(
+            f"tasks: {tasks} dev: {dev} ({dev / tasks:.1%} of tasks) "
+            f"forced into dev by probe exclusions: {forced_present}"
+        )
+        typer.echo(
+            f"dev by the hash rule alone: {hash_dev} ({hash_dev / tasks:.1%} of tasks); "
+            f"added only by probe exclusions: {dev - hash_dev}"
+        )
+    else:
+        typer.echo("tasks: 0")
     typer.echo(f"tasks in both splits: {both}")
     if both or mismatched:
         raise typer.Exit(1)
