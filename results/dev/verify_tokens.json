@@ -1,11 +1,29 @@
 {
   "runs": {
+    "qwen3/exgentic_v2": {
+      "calls_checked": 20253,
+      "commit": "f594594c9ac2c2650bcc9dee1a15d06bcaf765c9",
+      "dataset": "exgentic_v2",
+      "fallback": null,
+      "include_tools": true,
+      "inputs_sha256": "b7ee159ab7302926e5e6d813695d7a5c57b9423cea1db994ae5c0e737313d22c",
+      "keep_reasoning": true,
+      "mismatch_examples": [],
+      "mismatches": 0,
+      "renderer": "chatml_generic",
+      "split": "dev",
+      "tokenizer": "qwen3",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokens_checked": 528427732,
+      "trajectories": 1000
+    },
     "qwen3/mini_v2": {
       "calls_checked": 16149,
-      "commit": "4ea02651fb7c363b723f6f990924d921d345ce5b",
+      "commit": "f594594c9ac2c2650bcc9dee1a15d06bcaf765c9",
       "dataset": "mini_v2",
       "fallback": null,
       "include_tools": false,
+      "inputs_sha256": "78d966ea39220fc11febae9610eeaa2bdd2e9b03612b63ee9c0b81a3bfcccd01",
       "keep_reasoning": true,
       "mismatch_examples": [],
       "mismatches": 0,

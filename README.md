@@ -3,27 +3,55 @@
 A trace-driven measurement study of prompt-prefix (KV cache) reuse in LLM agent workloads, built
 only from public agent trajectories.
 
-Status: data layer and tokenization. The repository holds the canonical trajectory schema, a
+The repository holds the canonical trajectory schema, a
 listing-planned downloader with byte caps, the denominator ledger, loaders for mini-swe-agent v2
 runs from the SWE-bench bash-only leaderboard and for the Exgentic v2 spans, the pre-registered
-analysis plan (`docs/preregistration.md`), and the rendering and tokenization layer: a generic
-ChatML renderer and a memoized chunk tokenizer for two tokenizers (`qwen3`, `o200k`). Result files
-so far: the tokenization check and the provider delivery analysis (E5), both on the dev split.
+analysis plan (`docs/preregistration.md`), a generic ChatML renderer and a memoized chunk tokenizer
+for `qwen3` and `o200k`. Dev results include the tokenization check, the reuse census (E1)
+and the provider delivery analysis (E5).
 
 ## Quick start
 
 ```
 uv sync
+uv run cachetrace fetch-tokenizer all      # pinned tokenizer files, sha256 checked
 uv run pytest -q
 uv run cachetrace fetch mini_v2 --plan     # list and plan only
 uv run cachetrace fetch mini_v2            # download into ~/.cache/cachetrace/raw
 uv run cachetrace normalize mini_v2 --split all
 uv run cachetrace ledger
 uv run cachetrace split-check
-uv run cachetrace fetch-tokenizer all      # pinned tokenizer files, sha256 checked
 make verify-tokens SPLIT=dev DATASETS=mini_v2
 uv run cachetrace tokens --dataset mini_v2 --split dev --tokenizer qwen3 --stats
 ```
+
+## Reuse census (E1)
+
+After the quick start, prepare Exgentic and run the census from the repository root.
+
+```
+make fetch-d2 normalize-d2
+make verify-tokens SPLIT=dev DATASETS=exgentic_v2
+uv run cachetrace census --split dev --datasets mini_v2,exgentic_v2 --tokenizers qwen3,o200k
+uv run python figures/f1_census.py --split dev
+```
+
+`results/dev/e1_census.json` groups trajectories by dataset, scaffold, model entry and tokenizer.
+Each cell lists its benchmark counts. The grid compares the preceding call, the last call on
+the same thread and the best earlier call. Prefix ties go to the most recent call. Each grid
+row gives the block size in tokens, the reusable share of all prompt tokens (`R`) and total
+uncached prefill tokens (`U`). The first call contributes its full length to prefill.
+Intervals use whole trajectories and are null below the preregistered sample threshold.
+
+E1 requires Qwen3 verification for each dataset and split, including on resume. Rerun
+`make verify-tokens` for the affected dataset if its normalized inputs, tokenizer or renderer
+settings change. E1 uses whole-call encoding if verification found any mismatches.
+
+The dev run checks both tokenizers against an exhaustive Python implementation on the same
+seeded sample. E1 saves each cell under `~/.cache/cachetrace/work/e1_census/` only after
+its measured trajectories match the input fingerprint from the indexing pass.
+Use the first full run for the provisional runtime estimate. F1 plots the best earlier
+input with no minimum length and writes PDF and PNG files under `results/dev/fig/`.
 
 ## Provider delivery (E5)
 

@@ -264,6 +264,9 @@ def verify_tokens(
     renderer: str = typer.Option("chatml_generic", "--renderer"),
 ) -> None:
     """Check chunk-wise ids against whole-string ids on every call; write the counts."""
+    import hashlib
+    from itertools import batched
+
     from .render import render_text, renderer_for
     from .tokens import TokenStore
 
@@ -279,19 +282,23 @@ def verify_tokens(
     for ds in [d.strip() for d in datasets.split(",") if d.strip()]:
         r = renderer_for(renderer, dataset_config(ds))
         calls = bad = n_tok = n_traj = 0
+        inputs = hashlib.sha256()
         examples: list[dict] = []
         for t in iter_dataset(ds, split):
             n_traj += 1
-            chunk_lists = [r.chunks(t, c) for c in t.calls]
-            whole = store.tok.encode_whole_batch([render_text(ch) for ch in chunk_lists])
-            for c, ch, w in zip(t.calls, chunk_lists, whole, strict=True):
-                a = store.chunkwise_ids(ch)
-                calls += 1
-                n_tok += len(w)
-                if a.size != len(w) or not (a == w).all():
-                    bad += 1
-                    if len(examples) < 20:
-                        examples.append({"traj_id": t.traj_id, "call": c.idx})
+            inputs.update(t.dumps().encode())
+            # Bound the number of long Exgentic prompts held in memory at once.
+            for batch in batched(t.calls, 16):
+                chunk_lists = [r.chunks(t, c) for c in batch]
+                whole = store.tok.encode_whole_batch([render_text(ch) for ch in chunk_lists])
+                for c, ch, w in zip(batch, chunk_lists, whole, strict=True):
+                    a = store.chunkwise_ids(ch)
+                    calls += 1
+                    n_tok += len(w)
+                    if a.size != len(w) or not (a == w).all():
+                        bad += 1
+                        if len(examples) < 20:
+                            examples.append({"traj_id": t.traj_id, "call": c.idx})
         typer.echo(
             f"{ds}: trajectories {n_traj} calls checked: {calls} tokens {n_tok} mismatches: {bad}"
         )
@@ -300,6 +307,7 @@ def verify_tokens(
             "split": split,
             "tokenizer": tokenizer,
             "tokenizer_sha256": store.sha256,
+            "inputs_sha256": inputs.hexdigest(),
             **r.describe(),
             "trajectories": n_traj,
             "calls_checked": calls,
@@ -322,6 +330,35 @@ def verify_tokens(
     typer.echo(f"written: {out_path.relative_to(RESULTS_DIR.parent)}")
     if total_calls == 0:
         raise typer.Exit(1)
+
+
+@app.command()
+def census(
+    split: str = typer.Option("dev", "--split"),
+    datasets: str = typer.Option("mini_v2,exgentic_v2", "--datasets", help="comma-separated"),
+    tokenizers: str = typer.Option("qwen3,o200k", "--tokenizers", help="comma-separated"),
+) -> None:
+    """E1: reusable input prefixes by scaffold, model entry and tokenizer."""
+    _guarded(split)
+    from .experiments import e1_census as e1
+    from .tokens import TokenizerFileError, tokenizers_config
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("census requires a single split")
+    names = list(dict.fromkeys(d.strip() for d in datasets.split(",")))
+    toks = list(dict.fromkeys(t.strip() for t in tokenizers.split(",")))
+    if not set(names).issubset(e1.DATASETS):
+        raise typer.BadParameter(f"choose datasets from {e1.DATASETS}")
+    if not set(toks).issubset(tokenizers_config()):
+        raise typer.BadParameter(f"choose tokenizers from {sorted(tokenizers_config())}")
+    try:
+        doc = e1.run(split, names, toks, RESULTS_DIR, typer.echo)
+    except (OSError, ValueError, TokenizerFileError) as e:
+        typer.echo(f"census failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    out = RESULTS_DIR / split / "e1_census.json"
+    e1.write_json(out, doc)
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
 @app.command()

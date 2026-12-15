@@ -1,0 +1,244 @@
+"""Exercise E1 and F1 with local handwritten data and the pinned tokenizer."""
+
+import json
+import runpy
+import sys
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from cachetrace import cli, ledger
+from cachetrace.config import cache_root
+from cachetrace.experiments import e1_census
+from cachetrace.schema import Call, Message, Trajectory, split_of
+from cachetrace.store import PartWriter, part_path
+
+FIGURE = Path(__file__).resolve().parents[1] / "figures" / "f1_census.py"
+ARGS = ["census", "--split", "dev", "--datasets", "mini_v2", "--tokenizers", "qwen3"]
+
+
+@pytest.mark.parametrize("split", ["main", "all"])
+def test_census_guards_before_data_access(tmp_path, monkeypatch, split):
+    monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path / "results")
+    r = CliRunner().invoke(cli.app, ["census", "--split", split])
+    assert r.exit_code == 2 and "results/FREEZE" in r.output
+
+
+@pytest.fixture
+def census_input(tmp_path, monkeypatch):
+    home = tmp_path / "data"
+    home.mkdir()
+    (home / "tok").symlink_to(cache_root() / "tok", target_is_directory=True)
+    monkeypatch.setenv("CACHETRACE_HOME", str(home))
+    monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path / "results")
+    ds = "mini_v2"
+    led = ledger.DatasetLedger(ds)
+    with PartWriter(part_path(ds, "part")) as writer:
+        n = 0
+        i = 0
+        while n < 31:
+            i += 1
+            entry = "A" if n < 30 else "B"
+            t = Trajectory(
+                f"session-{i}",
+                ds,
+                "mini",
+                None,
+                "bench",
+                f"task-{i}",
+                "same-model",
+                "append_only_by_design",
+                [Message.make("user", "hello")],
+                [Call(0, [0])],
+                flags={"entry": entry},
+            )
+            if split_of(t) != "dev":
+                continue
+            if n % 2:
+                t.calls.append(Call(1, [0]))
+            writer.write(t, "dev")
+            e = led.entry(entry)
+            e.listed += 1
+            e.kept += 1
+            e.calls += len(t.calls)
+            n += 1
+        t.task_id = "other"
+        while split_of(t) != "main":
+            t.task_id += "x"
+        t.traj_id = "held-out"
+        writer.write(t, "main")
+        e.listed += 1
+        e.kept += 1
+        e.calls += len(t.calls)
+    ledger.save(led)
+    verify = CliRunner().invoke(cli.app, ["verify-tokens", "--split", "dev", "--datasets", ds])
+    assert verify.exit_code == 0, (verify.output, verify.exception)
+    assert "calls checked: 46" in verify.output and "mismatches: 0" in verify.output
+    return tmp_path / "results" / "dev" / "e1_census.json"
+
+
+def test_census_grid_split_reference_and_resume(census_input):
+    runner = CliRunner()
+    r = runner.invoke(cli.app, ARGS)
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert "monotone in B: ok" in r.output and "reference agreement: ok" in r.output
+    assert "est_main_s" in r.output
+    doc = json.loads(census_input.read_text())
+    assert doc["split"] == "dev" and doc["reference_trajectories"] == 20
+    assert doc["block_sizes"] == [1, 16, 64, 128, 256]
+    assert doc["n_boot"] == 2000 and doc["seed"] == 20261214
+    a, b = sorted(doc["cells"], key=lambda cell: cell["entry"])
+    assert not a["whole_call"] and not b["whole_call"]
+    assert (a["entry"], a["trajectories"], a["calls"]) == ("A", 30, 45)
+    assert (b["entry"], b["trajectories"], b["calls"]) == ("B", 1, 1)
+    assert set(a["grid"]) == {"prev", "thread", "best"}
+    for scope in a["grid"].values():
+        assert set(scope) == {"0", "1024", "4096"}
+        for series in scope.values():
+            assert len(series) == 5
+            assert all(row["R_ci95"] and row["U_ci95"] for row in series)
+            for row in series:
+                assert row["R"] == pytest.approx(1 - row["U"] / a["prompt_tokens"])
+    assert a["grid"]["best"]["0"][0]["R"] == 1 / 3
+    assert a["grid"]["thread"]["0"][0]["R"] == 0  # only one message in common
+    assert a["grid"]["best"]["1024"][0]["R"] == 0
+    assert b["grid"]["best"]["0"][0]["R_ci95"] is None
+    assert "session-" not in census_input.read_text()
+    again = runner.invoke(cli.app, ARGS)
+    assert again.exit_code == 0 and "cells computed: 0" in again.output
+    assert json.loads(census_input.read_text())["cells"] == doc["cells"]
+
+
+@pytest.mark.parametrize("missing", ["file", "run"])
+def test_missing_verification_blocks_qwen3_resume_only(census_input, missing):
+    runner = CliRunner()
+    assert runner.invoke(cli.app, ARGS).exit_code == 0
+    path = census_input.with_name("verify_tokens.json")
+    if missing == "file":
+        path.unlink()
+    else:
+        doc = json.loads(path.read_text())
+        doc["runs"]["qwen3/exgentic_v2"] = doc["runs"].pop("qwen3/mini_v2")
+        path.write_text(json.dumps(doc))
+    r = runner.invoke(cli.app, ARGS)
+    assert r.exit_code == 1 and "verify-tokens" in r.output
+    assert runner.invoke(cli.app, [*ARGS[:-1], "o200k"]).exit_code == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("dataset", "exgentic_v2"),
+        ("split", "main"),
+        ("tokenizer", "o200k"),
+        ("tokenizer_sha256", "wrong"),
+        ("renderer", "other"),
+        ("include_tools", True),
+        ("keep_reasoning", False),
+        ("trajectories", 30),
+        ("calls_checked", 45),
+        ("inputs_sha256", "stale"),
+        ("mismatches", None),
+        ("mismatches", False),
+    ],
+)
+def test_census_requires_matching_verification(census_input, field, value):
+    path = census_input.with_name("verify_tokens.json")
+    doc = json.loads(path.read_text())
+    run = doc["runs"]["qwen3/mini_v2"]
+    if value is None:
+        del run[field]
+    else:
+        run[field] = value
+    path.write_text(json.dumps(doc))
+    r = CliRunner().invoke(cli.app, ARGS)
+    assert r.exit_code == 1 and "verify-tokens" in r.output
+    assert not census_input.exists()
+
+
+def test_verified_mismatch_uses_whole_calls(census_input):
+    path = census_input.with_name("verify_tokens.json")
+    doc = json.loads(path.read_text())
+    doc["runs"]["qwen3/mini_v2"].update(mismatches=1, fallback="whole-call")
+    path.write_text(json.dumps(doc))
+    r = CliRunner().invoke(cli.app, ARGS)
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert "whole-call" in r.output
+    assert all(c["whole_call"] for c in json.loads(census_input.read_text())["cells"])
+
+
+@pytest.mark.parametrize("change", ["drop_call", "replace_message"])
+def test_census_rejects_changed_inputs_before_caching(census_input, monkeypatch, change):
+    original = e1_census.iter_dataset
+    passes = 0
+
+    def changing_store(dataset, split):
+        nonlocal passes
+        passes += 1
+        for i, t in enumerate(original(dataset, split)):
+            if passes == 2 and i == 1:
+                if change == "drop_call":
+                    t.calls.pop()
+                else:
+                    t.msgs[0] = Message.make("user", "changed")
+            yield t
+
+    monkeypatch.setattr(e1_census, "iter_dataset", changing_store)
+    runner = CliRunner()
+    r = runner.invoke(cli.app, ARGS)
+    assert r.exit_code == 1 and "normalized store changed" in r.output
+    assert not census_input.exists()
+    assert not list((cache_root() / "work").rglob("*.json"))
+    retry = runner.invoke(cli.app, ARGS)
+    assert retry.exit_code == 0 and "cells computed: 2" in retry.output
+
+
+def test_self_check_rejects_even_one_token_difference(census_input, monkeypatch):
+    from cachetrace import reuse_reference
+
+    monkeypatch.setattr(reuse_reference, "cached_tokens", lambda *args: 1)
+    r = CliRunner().invoke(cli.app, ARGS)
+    assert r.exit_code != 0
+    assert "reference" in (r.output + str(r.exception)).lower()
+    assert not census_input.exists()
+
+
+def test_monotonicity_failure_is_fatal():
+    from cachetrace.experiments.e1_census import check_monotone
+
+    with pytest.raises(ValueError, match="monotone"):
+        check_monotone([20, 16, 64, 0, 0])
+
+
+def test_figure_writes_both_formats_from_local_census(census_input, monkeypatch):
+    r = CliRunner().invoke(cli.app, ARGS)
+    assert r.exit_code == 0, (r.output, r.exception)
+    monkeypatch.setattr(sys, "argv", [str(FIGURE), "--split", "dev"])
+    runpy.run_path(str(FIGURE), run_name="__main__")
+    out = census_input.parent / "fig"
+    assert (out / "f1_census.pdf").read_bytes().startswith(b"%PDF")
+    assert (out / "f1_census.png").read_bytes().startswith(b"\x89PNG")
+
+
+def test_figure_shared_scale_includes_lower_confidence_limits():
+    figure = runpy.run_path(str(FIGURE))
+    cells = []
+    for tokenizer, low in [("qwen3", 0.83), ("o200k", 0.67)]:
+        row = {"B": 1, "R": 0.92, "R_ci95": [low, 0.96]}
+        cells.append(
+            {
+                "dataset": "mini_v2",
+                "scaffold": "mini",
+                "entry": "A",
+                "tokenizer": tokenizer,
+                "trajectories": 50,
+                "grid": {"best": {"0": [row]}},
+            }
+        )
+    fig = figure["plot"]({"cells": cells, "min_trajectories_for_ci": 30, "split": "dev"})
+    left, right = fig.axes
+    assert left.get_xlim() == right.get_xlim()
+    assert 50 < left.get_xlim()[0] < 67
+    assert left.get_xlim()[1] >= 100
+    figure["plt"].close(fig)

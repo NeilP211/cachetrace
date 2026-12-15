@@ -25,7 +25,7 @@ def cluster_bootstrap(
     """Values of ``stat(*column_sums)`` over ``n_boot`` cluster resamples.
 
     ``stat`` receives one array of resampled sums per column (each of length ``n_boot``) and
-    returns an array of the same length.
+    returns one or more statistics with resamples along the last axis.
     """
     arrs = [np.asarray(c, dtype=np.float64) for c in cols]
     n = len(arrs[0])
@@ -78,3 +78,28 @@ def ratio_difference_ci(
         seed=seed,
     )
     return percentile_ci(vals)
+
+
+def reuse_stats(cached: Sequence[int], prompt: Sequence[int]) -> dict:
+    """R is token-weighted. U is the total prefill for this many trajectories.
+
+    Each row holds the sums over one complete trajectory, including its first call.
+    Both intervals use the same draws and are withheld for small cells.
+    """
+    hits = np.asarray(cached, dtype=np.int64)
+    total = np.asarray(prompt, dtype=np.int64)
+    if hits.shape != total.shape or hits.ndim != 1 or not len(hits):
+        raise ValueError("expected paired trajectory totals")
+    if (hits < 0).any() or (hits > total).any() or (total <= 0).any():
+        raise ValueError("invalid cached or prompt token counts")
+    result = {
+        "R": float(hits.sum() / total.sum()),
+        "U": int(total.sum() - hits.sum()),
+        "R_ci95": None,
+        "U_ci95": None,
+    }
+    if len(hits) >= MIN_N_FOR_CI:
+        k, n = cluster_bootstrap([hits, total], lambda h, t: np.stack((h, t)))
+        result["R_ci95"] = percentile_ci(k / n)
+        result["U_ci95"] = percentile_ci(n - k)
+    return result
