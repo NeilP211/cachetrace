@@ -1,0 +1,21 @@
+.PHONY: test lint style check fetch-d1 normalize-d1
+
+test:
+	uv run pytest -q
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+style:
+	uv run python tools/check_style.py
+
+check: lint style test
+
+fetch-d1:
+	uv run cachetrace fetch mini_v2
+	uv run cachetrace fetch mini_v2_retest
+
+normalize-d1:
+	uv run cachetrace normalize mini_v2 --split all
+	uv run cachetrace normalize mini_v2_retest --split all

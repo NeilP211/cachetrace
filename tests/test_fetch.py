@@ -1,0 +1,143 @@
+import hashlib
+import json
+
+import pytest
+
+from cachetrace import fetch
+from cachetrace.fetch import ObjectInfo, select_ids
+
+
+def _sha1(s):
+    return hashlib.sha1(s.encode()).hexdigest()
+
+
+def test_select_ids_common_cap_and_order():
+    ids = [f"r__r-{i}" for i in range(30)]
+    sizes = {"A": {i: 10 for i in ids}, "B": {i: 10 for i in ids[:25]}}
+    order = sorted(ids[:25], key=_sha1)
+    big = order[2]
+    sizes["B"][big] = 999  # over the cap in one entry only: excluded for both
+    sel = select_ids(sizes, 5, per_file_cap=100)
+    assert len(sel.common) == 25
+    assert sel.over_cap == [big]
+    assert big not in sel.eligible and len(sel.eligible) == 24
+    assert sel.selected == [i for i in order if i != big][:5]
+    assert sel.over_cap_in_first == 1
+
+
+S3_PAGE = """<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+<IsTruncated>{trunc}</IsTruncated>{token}
+{contents}
+</ListBucketResult>"""
+
+
+def _page(keys, trunc, token=None):
+    contents = "".join(
+        f"<Contents><Key>{k}</Key><Size>{s}</Size><ETag>&quot;e{s}&quot;</ETag></Contents>"
+        for k, s in keys
+    )
+    tok = f"<NextContinuationToken>{token}</NextContinuationToken>" if token else ""
+    return S3_PAGE.format(trunc=trunc, token=tok, contents=contents).encode()
+
+
+def test_s3_list_follows_pagination():
+    urls = []
+
+    def get(url):
+        urls.append(url)
+        if "continuation-token" not in url:
+            return _page([("p/a/a.traj.json", 3)], "true", "T1")
+        return _page([("p/b/b.traj.json", 4)], "false")
+
+    objs = fetch.s3_list("https://bucket/", "p/", get=get)
+    assert [(o.key, o.size, o.etag) for o in objs] == [
+        ("p/a/a.traj.json", 3, "e3"),
+        ("p/b/b.traj.json", 4, "e4"),
+    ]
+    assert len(urls) == 2 and "list-type=2" in urls[0] and "continuation-token=T1" in urls[1]
+
+
+def test_iid_sizes_rejects_unexpected_layout():
+    good = fetch.iid_sizes([ObjectInfo("x/trajs/i1/i1.traj.json", 1, "e")])
+    assert set(good) == {"i1"}
+    with pytest.raises(ValueError):
+        fetch.iid_sizes([ObjectInfo("x/trajs/other/i1.traj.json", 1, "e")])
+
+
+def _fake_lister(n_ids=250, big=None):
+    def lister(bucket, prefix):
+        out = []
+        for i in range(n_ids):
+            iid = f"r__r-{i}"
+            size = 20_000_000 if (big and iid == big and "glm" in prefix) else 1000
+            out.append(ObjectInfo(f"{prefix}{iid}/{iid}.traj.json", size, f"etag{i}"))
+        return out
+
+    return lister
+
+
+def test_plan_mini_v2_from_listings(cache_home):
+    p = fetch.plan_dataset("mini_v2", lister=_fake_lister(big="r__r-7"))
+    assert p["n_common"] == 250
+    assert p["excluded_over_cap"] == ["r__r-7"]
+    assert len(p["selected"]) == 200 and "r__r-7" not in p["selected"]
+    assert len(p["items"]) == 12 * 200
+    assert p["planned_bytes"] == 12 * 200 * 1000
+    assert all(it["path"].startswith("raw/mini_v2/") for it in p["items"])
+
+
+def test_plan_refuses_over_dataset_cap(cache_home):
+    def lister(bucket, prefix):
+        return [
+            ObjectInfo(f"{prefix}r__r-{i}/r__r-{i}.traj.json", 15_000_000, "e") for i in range(250)
+        ]
+
+    with pytest.raises(fetch.CapExceeded):
+        fetch.plan_dataset("mini_v2", lister=lister)
+
+
+def _small_plan(files):
+    items = [
+        dict(
+            entry="E",
+            iid=k,
+            url=f"https://h/{k}",
+            size=len(v),
+            etag=f"e-{k}",
+            path=f"raw/test/E/{k}.traj.json",
+        )
+        for k, v in files.items()
+    ]
+    return {"dataset": "test", "per_file_cap_bytes": 100, "items": items}
+
+
+def test_download_is_idempotent_and_records_manifest(cache_home):
+    files = {"a": b'{"x":1}', "b": b'{"y":22}'}
+    calls = []
+
+    def get(url, max_bytes=None):
+        calls.append(url)
+        return files[url.rsplit("/", 1)[1]]
+
+    plan = _small_plan(files)
+    r1 = fetch.download(plan, get=get, workers=2)
+    assert r1["downloaded"] == 2 and r1["already_current"] == 0
+    rows = [json.loads(x) for x in (cache_home / "manifest.jsonl").read_text().splitlines()]
+    assert {r["sha256"] for r in rows} == {hashlib.sha256(v).hexdigest() for v in files.values()}
+    assert all(r["etag"].startswith("e-") for r in rows)
+    r2 = fetch.download(plan, get=get, workers=2)
+    assert r2["downloaded"] == 0 and len(calls) == 2
+    # A corrupted file is fetched again.
+    (cache_home / "raw/test/E/a.traj.json").write_bytes(b'{"x":9}')
+    assert fetch.download(plan, get=get)["downloaded"] == 1
+
+
+def test_download_enforces_caps(cache_home):
+    plan = _small_plan({"a": b"x" * 10})
+    plan["items"][0]["size"] = 1000
+    with pytest.raises(fetch.CapExceeded):
+        fetch.download(plan, get=lambda url, max_bytes=None: b"")
+    plan = _small_plan({"a": b"x" * 10})
+    with pytest.raises(RuntimeError):
+        fetch.download(plan, get=lambda url, max_bytes=None: b"x" * 9)

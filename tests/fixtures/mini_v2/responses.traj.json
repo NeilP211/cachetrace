@@ -1,0 +1,22 @@
+{"instance_id": "demo__demo-2", "trajectory_format": "mini-swe-agent-1.1",
+ "info": {"mini_version": "2.1.0", "exit_status": "Submitted",
+          "model_stats": {"api_calls": 2},
+          "config": {"model": {"model_name": "vendor/model-b", "set_cache_control": null}}},
+ "messages": [
+  {"role": "system", "content": "You are a shell agent."},
+  {"role": "user", "content": "Fix bug."},
+  {"object": "response", "id": "r1",
+   "tools": [{"name": "bash", "type": "function", "parameters": {"type": "object"}}],
+   "output": [{"type": "reasoning", "summary": [{"text": "plan"}], "content": null},
+              {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Listing."}]},
+              {"type": "function_call", "name": "bash", "arguments": "{\"command\":\"ls\"}", "call_id": "k1"}],
+   "usage": {"input_tokens": 40, "output_tokens": 5, "input_tokens_details": {"cached_tokens": 0}},
+   "extra": {"timestamp": 10.0}},
+  {"type": "function_call_output", "call_id": "k1", "output": "a.py", "extra": {"timestamp": 10.2}},
+  {"object": "response", "id": "r2",
+   "tools": [{"name": "bash", "type": "function", "parameters": {"type": "object"}}],
+   "output": [{"type": "function_call", "name": "bash", "arguments": "{\"command\":\"echo SUBMIT\"}", "call_id": "k2"}],
+   "usage": {"input_tokens": 60, "output_tokens": 3, "input_tokens_details": {"cached_tokens": 32}},
+   "extra": {"timestamp": 12.0}},
+  {"role": "exit", "content": "diff"}
+ ]}

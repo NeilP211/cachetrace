@@ -1,0 +1,328 @@
+"""Manifest-driven downloads with per-file, per-dataset and total byte caps.
+
+A fetch is always planned from public listings first. Files larger than the per-file cap are
+never opened. Every downloaded file gets a manifest row (url, etag, bytes, sha256, fetched_at).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .config import cache_root, datasets_config
+
+S3_NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
+
+
+class CapExceeded(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class ObjectInfo:
+    key: str
+    size: int
+    etag: str
+
+
+@dataclass
+class PlanItem:
+    entry: str
+    iid: str
+    url: str
+    size: int
+    etag: str
+    path: str  # relative to the cache root
+
+
+def user_agent() -> str:
+    return datasets_config().get("global", {}).get("user_agent", "Mozilla/5.0")
+
+
+def http_get(url: str, max_bytes: int | None = None, timeout: float = 120.0) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        if max_bytes is None:
+            return r.read()
+        data = r.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise CapExceeded(f"{url}: body larger than per-file cap {max_bytes}")
+        return data
+
+
+def s3_list(
+    bucket_url: str, prefix: str, get: Callable[[str], bytes] = http_get
+) -> list[ObjectInfo]:
+    """List every object under a prefix of a public bucket (ListObjectsV2, paginated)."""
+    out: list[ObjectInfo] = []
+    token = None
+    while True:
+        q = {"list-type": "2", "max-keys": "1000", "prefix": prefix}
+        if token:
+            q["continuation-token"] = token
+        root = ET.fromstring(get(bucket_url + "?" + urllib.parse.urlencode(q)))
+        for c in root.iter(S3_NS + "Contents"):
+            out.append(
+                ObjectInfo(
+                    key=c.findtext(S3_NS + "Key"),
+                    size=int(c.findtext(S3_NS + "Size")),
+                    etag=(c.findtext(S3_NS + "ETag") or "").strip('"'),
+                )
+            )
+        if (root.findtext(S3_NS + "IsTruncated") or "false") != "true":
+            break
+        token = root.findtext(S3_NS + "NextContinuationToken")
+        if not token:
+            break
+    return out
+
+
+def sha1_hex(s: str) -> str:
+    return hashlib.sha1(s.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------- selection
+
+
+@dataclass
+class Selection:
+    common: list[str]  # ids present in every entry, sorted by sha1(iid)
+    over_cap: list[str]  # common ids with at least one file over the per-file cap
+    eligible: list[str]  # common minus over_cap, sorted by sha1(iid)
+    selected: list[str]  # first n of eligible
+    over_cap_in_first: int  # over_cap ids among the first n + 10 common ids (risk R12)
+
+
+def select_ids(sizes: dict[str, dict[str, int]], n: int, per_file_cap: int) -> Selection:
+    """Ids present in all entries with every file <= cap; take the n lowest sha1(iid)."""
+    entries = list(sizes)
+    common = set(sizes[entries[0]])
+    for e in entries[1:]:
+        common &= set(sizes[e])
+    order = sorted(common, key=sha1_hex)
+    over = [i for i in order if any(sizes[e][i] > per_file_cap for e in entries)]
+    over_set = set(over)
+    eligible = [i for i in order if i not in over_set]
+    first = order[: n + 10]
+    return Selection(order, over, eligible, eligible[:n], sum(1 for i in first if i in over_set))
+
+
+def iid_sizes(objs: Iterable[ObjectInfo]) -> dict[str, ObjectInfo]:
+    """Map instance id to its .traj.json object (layout trajs/<iid>/<iid>.traj.json)."""
+    out = {}
+    for o in objs:
+        if not o.key.endswith(".traj.json"):
+            continue
+        parts = o.key.split("/")
+        iid = parts[-1][: -len(".traj.json")]
+        if len(parts) >= 2 and parts[-2] != iid:
+            raise ValueError(f"unexpected layout: {o.key}")
+        out[iid] = o
+    return out
+
+
+def plan_dataset(name: str, lister: Callable[[str, str], list[ObjectInfo]] | None = None) -> dict:
+    """Build a download plan from listings. Downloads nothing."""
+    cfg = datasets_config()["datasets"][name]
+    if cfg["kind"] != "s3_bash_only":
+        raise NotImplementedError(f"no planner for kind {cfg['kind']!r}")
+    lister = lister or s3_list
+    listings: dict[str, dict[str, ObjectInfo]] = {}
+    for e in cfg["entries"]:
+        listings[e] = iid_sizes(lister(cfg["bucket_url"], cfg["prefix_template"].format(entry=e)))
+        if not listings[e]:
+            raise RuntimeError(f"empty listing for {e}")
+    cap = cfg["per_file_cap_bytes"]
+    if "ids_from" in cfg:
+        base = load_plan(cfg["ids_from"])
+        ids = base["selected"]
+        sel = None
+    else:
+        sel = select_ids(
+            {e: {i: o.size for i, o in v.items()} for e, v in listings.items()},
+            cfg["n_select"],
+            cap,
+        )
+        ids = sel.selected
+    items: list[PlanItem] = []
+    missing: dict[str, list[str]] = {}
+    over: dict[str, list[str]] = {}
+    for e in cfg["entries"]:
+        for iid in ids:
+            o = listings[e].get(iid)
+            if o is None:
+                missing.setdefault(e, []).append(iid)
+                continue
+            if o.size > cap:
+                over.setdefault(e, []).append(iid)
+                continue
+            items.append(
+                PlanItem(
+                    e,
+                    iid,
+                    cfg["bucket_url"] + o.key,
+                    o.size,
+                    o.etag,
+                    f"raw/{name}/{e}/{iid}.traj.json",
+                )
+            )
+    planned = sum(it.size for it in items)
+    if planned > cfg["cap_bytes"]:
+        raise CapExceeded(f"{name}: planned {planned} bytes over dataset cap {cfg['cap_bytes']}")
+    plan = {
+        "dataset": name,
+        "planned_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "entries": cfg["entries"],
+        "per_file_cap_bytes": cap,
+        "listed_files": {e: len(v) for e, v in listings.items()},
+        "selected": list(ids),
+        "missing": missing,
+        "over_cap_in_entry": over,
+        "planned_bytes": planned,
+        "items": [asdict(it) for it in items],
+    }
+    if sel is not None:
+        plan.update(
+            {
+                "n_common": len(sel.common),
+                "n_eligible": len(sel.eligible),
+                "excluded_over_cap": sel.over_cap,
+                "over_cap_in_first_n_plus_10": sel.over_cap_in_first,
+            }
+        )
+    return plan
+
+
+def plan_path(name: str) -> Path:
+    return cache_root() / "plans" / f"{name}.json"
+
+
+def save_plan(plan: dict) -> Path:
+    p = plan_path(plan["dataset"])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    tmp.replace(p)
+    return p
+
+
+def load_plan(name: str) -> dict:
+    p = plan_path(name)
+    if not p.exists():
+        raise FileNotFoundError(f"no plan for {name}; run `cachetrace fetch {name} --plan` first")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------- manifest and download
+
+
+def manifest_path() -> Path:
+    return cache_root() / "manifest.jsonl"
+
+
+def load_manifest() -> dict[str, dict]:
+    """Latest manifest row per url."""
+    p = manifest_path()
+    rows: dict[str, dict] = {}
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                rows[r["url"]] = r
+    return rows
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def cache_bytes(root: Path | None = None) -> int:
+    root = root or cache_root()
+    total = 0
+    for dirpath, _, files in os.walk(root):
+        for fn in files:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, fn))
+            except OSError:
+                pass
+    return total
+
+
+def is_current(item: PlanItem, manifest: dict[str, dict], root: Path) -> bool:
+    row = manifest.get(item.url)
+    p = root / item.path
+    if row is None or not p.exists():
+        return False
+    if row.get("etag") != item.etag or row.get("bytes") != item.size:
+        return False
+    return p.stat().st_size == item.size and sha256_file(p) == row.get("sha256")
+
+
+def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | None = None) -> dict:
+    """Fetch every plan item not already current. Returns counts."""
+    root = cache_root()
+    gcfg = datasets_config().get("global", {})
+    workers = workers or gcfg.get("download_workers", 4)
+    cap = plan["per_file_cap_bytes"]
+    manifest = load_manifest()
+    items = [PlanItem(**it) for it in plan["items"]]
+    todo = [it for it in items if not is_current(it, manifest, root)]
+    need = sum(it.size for it in todo)
+    total_cap = gcfg.get("total_cap_bytes", 7_500_000_000)
+    have = cache_bytes(root) if root.exists() else 0
+    if have + need > total_cap:
+        raise CapExceeded(f"cache would hold {have + need} bytes, over total cap {total_cap}")
+    for it in todo:
+        if it.size > cap:
+            raise CapExceeded(f"{it.url}: listed size {it.size} over per-file cap {cap}")
+
+    def one(it: PlanItem) -> dict:
+        data = get(it.url, max_bytes=cap)
+        if len(data) != it.size:
+            raise RuntimeError(f"{it.url}: got {len(data)} bytes, listing said {it.size}")
+        p = root / it.path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".part")
+        tmp.write_bytes(data)
+        tmp.replace(p)
+        return {
+            "url": it.url,
+            "etag": it.etag,
+            "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "path": it.path,
+            "dataset": plan["dataset"],
+        }
+
+    done = 0
+    nbytes = 0
+    manifest_path().parent.mkdir(parents=True, exist_ok=True)
+    with (
+        ThreadPoolExecutor(max_workers=workers) as ex,
+        open(manifest_path(), "a", encoding="utf-8") as mf,
+    ):
+        for row in ex.map(one, todo):
+            mf.write(json.dumps(row) + "\n")
+            mf.flush()
+            done += 1
+            nbytes += row["bytes"]
+    return {
+        "files": len(items),
+        "downloaded": done,
+        "downloaded_bytes": nbytes,
+        "already_current": len(items) - len(todo),
+    }

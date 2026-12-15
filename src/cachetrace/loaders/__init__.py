@@ -1,0 +1,143 @@
+"""Dataset loaders and the normalize driver."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+
+from .. import ledger as ledger_mod
+from ..config import cache_root, dataset_config, probe_exclusions
+from ..fetch import load_manifest, load_plan
+from ..schema import split_key, split_of, split_of_key
+from ..store import PartWriter, iter_part, part_path
+from . import mini_v2
+
+
+def normalize_s3_bash_only(
+    dataset: str, split: str = "all", echo: Callable[[str], None] = print
+) -> ledger_mod.DatasetLedger:
+    """Parse every planned file of a mini-swe-agent dataset into the normalized store."""
+    cfg = dataset_config(dataset)
+    plan = load_plan(dataset)
+    root = cache_root()
+    manifest = load_manifest()
+    forced_dev = probe_exclusions()
+    led = ledger_mod.DatasetLedger(dataset)
+    led.selection = {
+        k: plan.get(k)
+        for k in (
+            "n_common",
+            "n_eligible",
+            "excluded_over_cap",
+            "over_cap_in_first_n_plus_10",
+            "listed_files",
+            "planned_bytes",
+            "missing",
+            "over_cap_in_entry",
+        )
+    }
+    items = {(it["entry"], it["iid"]): it for it in plan["items"]}
+    seen_sha: dict[tuple[str, str], str] = {}  # (iid, sha256) -> first entry with that file
+
+    reference: dict[str, str | None] = {}
+    if cfg.get("reference_entry"):
+        ref_path = part_path(cfg["ids_from"], cfg["reference_entry"])
+        if ref_path.exists():
+            for _, t in iter_part(ref_path):
+                reference[t.task_id] = t.flags.get("config_sha")
+
+    for entry in plan["entries"]:
+        e = led.entry(entry)
+        hidden = 0
+        n_calls_hidden_known = 0
+        config_match = 0
+        with _writer(dataset, entry, enabled=(split == "all")) as w:
+            for iid in plan["selected"]:
+                traj_id = f"{entry}/{iid}"
+                s = split_of_task(iid, cfg["benchmark"], dataset, traj_id, forced_dev)
+                if split != "all" and s != split:
+                    continue
+                e.listed += 1
+                if iid in plan.get("over_cap_in_entry", {}).get(entry, []):
+                    e.drop("over_size_cap", traj_id)
+                    continue
+                it = items.get((entry, iid))
+                path = root / it["path"] if it else None
+                if it is None or not path.exists():
+                    e.drop("not_fetched", traj_id)
+                    continue
+                e.fetched += 1
+                try:
+                    d = json.loads(path.read_bytes())
+                    parsed = mini_v2.parse(d, entry, dataset)
+                except (ValueError, KeyError, TypeError) as exc:
+                    e.drop("parse_error", traj_id)
+                    echo(f"  parse_error {traj_id}: {exc}")
+                    continue
+                e.parsed += 1
+                t = parsed.traj
+                if parsed.prefix_ok:
+                    e.passed_prefix_check += 1
+                sha = (manifest.get(it["url"]) or {}).get("sha256")
+                if sha and (iid, sha) in seen_sha:
+                    t.flags["duplicate_of"] = f"{seen_sha[(iid, sha)]}/{iid}"
+                    e.drop("duplicate", traj_id)
+                    continue
+                if sha:
+                    seen_sha[(iid, sha)] = entry
+                reason = mini_v2.drop_reason(parsed)
+                if reason:
+                    e.drop(reason, traj_id)
+                    continue
+                e.kept += 1
+                e.calls += len(t.calls)
+                if t.flags.get("hidden_calls") is not None:
+                    hidden += t.flags["hidden_calls"]
+                    n_calls_hidden_known += 1
+                if reference and reference.get(iid) == t.flags.get("config_sha"):
+                    config_match += 1
+                w.write(t, s)
+        share = e.passed_prefix_check / e.parsed if e.parsed else 0.0
+        line = (
+            f"{entry}: listed {e.listed} kept {e.kept} dropped {sum(e.dropped.values())} "
+            f"{dict(e.dropped)} calls {e.calls} prefix_check_pass {e.passed_prefix_check}/"
+            f"{e.parsed} ({share:.1%}) hidden_calls {hidden} "
+            f"listed==kept+dropped {e.balanced()}"
+        )
+        if reference:
+            line += f" config_equal_to_reference {config_match}/{e.kept}"
+        echo(line)
+    led.check()
+    return led
+
+
+class _NullWriter:
+    def write(self, traj, split) -> None:
+        pass
+
+
+class _writer:
+    """One part file per entry. A partial split is parsed and counted but not written."""
+
+    def __init__(self, dataset: str, entry: str, enabled: bool) -> None:
+        self.w = PartWriter(part_path(dataset, entry)) if enabled else None
+
+    def __enter__(self):
+        return self.w if self.w is not None else _NullWriter()
+
+    def __exit__(self, *exc):
+        if self.w is not None:
+            self.w.__exit__(*exc)
+        return False
+
+
+def split_of_task(iid: str, benchmark: str, dataset: str, traj_id: str, forced_dev) -> str:
+    _, key = split_key(benchmark, iid, dataset, traj_id)
+    return split_of_key(key, forced_dev, iid)
+
+
+NORMALIZERS: dict[str, Callable] = {
+    "s3_bash_only": normalize_s3_bash_only,
+}
+
+__all__ = ["NORMALIZERS", "normalize_s3_bash_only", "split_of", "mini_v2"]

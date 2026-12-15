@@ -1,0 +1,22 @@
+{"instance_id": "demo__demo-1", "trajectory_format": "mini-swe-agent-1.1",
+ "info": {"mini_version": "2.1.0", "exit_status": "Submitted",
+          "model_stats": {"api_calls": 4},
+          "config": {"model": {"model_name": "vendor/model-a", "set_cache_control": "default_end"},
+                     "environment": {"image": "img-1"}}},
+ "messages": [
+  {"role": "system", "content": "You are a shell agent."},
+  {"role": "user", "content": [{"type": "text", "text": "Fix "}, {"type": "text", "text": "bug."}]},
+  {"role": "assistant", "content": "Look first.", "reasoning_content": "think",
+   "tool_calls": [{"id": "c1", "function": {"name": "bash", "arguments": "{\"command\":\"ls\"}"}}],
+   "extra": {"timestamp": 100.0, "response": {"provider": "P1", "usage": {"prompt_tokens": 50, "completion_tokens": 7, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 48, "prompt_tokens_details": {"cached_tokens": 0}}}}},
+  {"role": "tool", "tool_call_id": "c1", "content": "a.py", "extra": {"timestamp": 100.5}},
+  {"role": "assistant", "content": null,
+   "tool_calls": [{"id": "c2", "function": {"name": "bash", "arguments": "{\"command\":\"cat a.py\"}"}}],
+   "extra": {"timestamp": 101.0, "response": {"provider": "P2", "usage": {"prompt_tokens": 70, "completion_tokens": 9, "cache_read_input_tokens": 48, "prompt_tokens_details": {"cached_tokens": 48}}}}},
+  {"role": "tool", "tool_call_id": "c2", "content": "print(1)", "extra": {"timestamp": 101.2}},
+  {"role": "user", "content": "Tool call error: no tool call found."},
+  {"role": "assistant", "content": "Done.", "reasoning": "ok",
+   "tool_calls": [{"id": "c3", "function": {"name": "bash", "arguments": "{\"command\":\"echo SUBMIT\"}"}}],
+   "extra": {"timestamp": 103.0, "response": {"usage": {"prompt_tokens": 95, "completion_tokens": 4, "prompt_tokens_details": {"cached_tokens": 64}}}}},
+  {"role": "exit", "content": "diff", "extra": {"exit_status": "Submitted"}}
+ ]}

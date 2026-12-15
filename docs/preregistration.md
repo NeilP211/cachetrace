@@ -1,0 +1,118 @@
+# Pre-registered analysis plan
+
+Committed 2026-12-15, before any results file exists in this repository. Any later change to the
+analysis code or configuration after the freeze tag is listed in `docs/deviations.md` with the
+reason and the before and after numbers.
+
+## What was looked at before this plan
+
+- Single trajectory files opened during design, review and loader development. Their task ids are
+  listed in `config/probe_exclusions.txt` and are forced into the dev split in every dataset.
+  The one file per mini-swe-agent v2 entry read by the design probe is instance
+  `astropy__astropy-13033` (identified by matching its call count and first prompt-token counts).
+- Aggregate message-level counts on the first file of the Exgentic v2 dataset (150 sessions, no
+  token-level outcome).
+- Listings and file sizes of the SWE-bench bash-only and SWE-agent leaderboard entries (sizes
+  only, no outcomes).
+- No token-level reuse number, gap ratio or delivery ratio was computed on any split.
+
+## Split
+
+- Key: the task, `sha1(benchmark + ":" + task_id)`; first byte below 26 means `dev` (about 10%),
+  else `main`. Trajectories without a task id use `sha1(dataset + ":" + traj_id)`.
+- SWE-bench ids use one benchmark name (`swe-bench`) in every dataset.
+- Tasks in `config/probe_exclusions.txt` are always `dev`.
+- All code is developed on `dev`. Analysis commands refuse `--split main` (and `all`) until
+  `results/FREEZE` exists. The freeze records the commit hash and is tagged `prereg-freeze`; the
+  main split is then run once.
+- After the tag, every file under `src/cachetrace` and `config` must be unchanged or named in
+  `docs/deviations.md`. Exempt: `engines/` and `experiments/e7_replay.py` (engine validation).
+  `sim/` is not exempt. Provider profile values inferred from data are inferred on dev and frozen.
+- The results pack reports main-split numbers only.
+
+## Hypotheses and kill criteria
+
+- H1 (primary). A final transcript does not determine the per-call inputs.
+  - (a) SWE-agent with `last_n_observations` (entry lm_32b): `U_exact / U_appendonly >= 2` and the
+    cost ratio at r = 0.1 above 1 with a CI excluding 1. Kill: upper CI bound of the U ratio below
+    1.10, reported as a null that validates the append-only assumption for this configuration.
+  - (b) Control: SWE-agent with `cache_control` only (two entries): both ratios within 1% of 1.
+    Kill: off by more than 1% means the instrument is wrong and is fixed before any claim.
+  - (c) Secondary: cells whose final transcript is derived from the last call (Exgentic, lmcache):
+    ratio above 1 with a CI excluding 1. Never enters the headline on its own.
+  - Scope limit: (a) is one model and one configuration.
+- H2 (primary). On mini-swe-agent v2, hosted caches deliver less than the reusable prefix, and
+  delivery differs between the 4 explicit-breakpoint entries and the 8 implicit or routed entries
+  on the same 200 tasks. For documented-profile entries at least 80% of lost tokens match a
+  documented rule; for routed entries a measurable share coincides with an upstream change.
+  Kill: usage fields missing or unreliable in more than half the entries, or more than 50% of lost
+  tokens unexplained for documented-profile entries: descriptive table only, no cause claims.
+  Group difference CI including 0: delivery reported as uniform.
+- H3 (supporting). Per-step observation elision lowers total prompt tokens but raises uncached
+  prefill; batching every k steps recovers most of the loss; per-scaffold break-even ratio r*.
+  Kill: the transform reproduces fewer than 99% of lm_32b calls message for message without an
+  explanation (Z dropped, E4 labeled unvalidated); batching under 10% relative improvement in U
+  (one supporting figure, no claim).
+- H4 (supporting). LRU at capacity W reaches at least 95% of the unbounded hit ratio; the gap to
+  the clairvoyant heuristic closes by 2W; the cross-trajectory share of saved tokens differs by
+  more than 3x between scaffolds. Kill: scaffold-independent curves matching prior work within CI
+  are reported as a replication.
+- H5 (validation). The simulator equals mlx-lm and slipstream call for call under closed replay
+  with concurrency 1; perturbed profiles produce mismatches; prefill tokens explain TTFT with
+  held-out R^2 at least 0.95 and beat a prompt-length baseline. Kill: an unexplained mismatch
+  means the simulator is wrong (fix it or publish the rate); a negative control with 0 mismatches
+  means the replay set cannot tell profiles apart; R^2 below 0.8 is reported as not predictable.
+
+## Definitions (reuse core)
+
+- Reference of an earlier call p: its input `x_p` (primary mode) or `x_p ++ gen(o_p)` (secondary,
+  only where the output is known).
+- `cached_B(c) = floor(max_p lcp(x_c, ref_p) / B) * B`, set to 0 below a minimum cacheable length
+  m, and capped at `n_c - min_prefill` rounded down to a block.
+- `R = sum_c cached(c) / sum_c n_c` over all calls including the first; `U = sum_c (n_c -
+  cached(c))`. Both are ratio-of-sums statistics per cell.
+- Threads: call c joins the thread of the earlier call with the longest message-level common prefix
+  if that prefix has at least 2 messages and covers at least half of the earlier call's messages;
+  otherwise it starts a thread.
+- Cost: `C_r = U + r * cached`, r the price of a cached token relative to an uncached one.
+
+## Primary outcomes (everything else is exploratory)
+
+- P1 (H1): per SWE-agent cell, renderer `chatml_generic`, tokenizer `qwen3`, B = 1, input-only
+  reference, best-prior-call scope: `U_exact / U_appendonly`, `C_exact / C_appendonly` at r = 0.1,
+  and `R_appendonly - R_exact` in percentage points, always reported together.
+- P2 (H2): per model entry, delivery ratio `sum delivered / sum ideal_lo` over all transitions and
+  over eligible transitions (`prompt_t >= m`), anomalies excluded and counted; the difference
+  between the explicit-breakpoint group and the rest, bootstrap over tasks; the share of lost tokens
+  per cause.
+- P3 (H3): relative change in U and in total prompt tokens for `elide_observations(keep_last=5,
+  batch=1)` vs identity, per harness, and r*.
+- P4 (H4): LRU hit ratio relative to ideal at capacity W and 2W, concurrency 16, B = 64, per
+  scaffold, under both `publish` settings.
+- P5 (H5): count of calls where simulator and engine cached tokens differ under closed replay with
+  concurrency 1; negative-control mismatch counts; held-out R^2 of TTFT on prefill tokens and on
+  prompt tokens alone.
+
+## Provider delivery rules (E5)
+
+- All quantities in provider-reported tokens. For consecutive calls t, t+1 of a trajectory that
+  passes the message-prefix check: `ideal_lo = prompt_t`, `ideal_hi = min(prompt_{t+1}, prompt_t +
+  completion_t)`, `delivered = cached_{t+1}`, `gap = timestamp_{t+1} - timestamp_t` (an upper bound
+  on idle time).
+- Profiles (m, g, TTL) are documented values with URL and fetch date, or inferred on dev only
+  (g = gcd of nonzero cached values, m = smallest `prompt_t` followed by a hit), labeled and frozen.
+  Cause claims only for entries whose m, g and TTL are all documented.
+- Anomalies first, excluded from ratios and counted: `over`, `nonmonotone`, `missing`; more than 5%
+  of transitions flags the entry `usage_unreliable`.
+- Attribution, first match: `below_min`, `ttl`, `route_change`, `rounding`, `stale_prefix(k)`,
+  `full_miss`, `partial_other`. First-call reads are a separate `cross_session_read` row.
+
+## Statistics
+
+- The unit is the trajectory. Cell statistics are ratios of sums; CIs are percentile bootstrap with
+  2,000 resamples of trajectories within a cell, seed 20261214. Paired contrasts resample pairs.
+- Cells with fewer than 30 trajectories are listed without CI and never support a claim.
+- Fleet results repeat over 5 seeds and report the range.
+- Numbers are per dataset and per scaffold cell, never pooled across datasets.
+- Denominators come from the ledger: listed, fetched, parsed, kept, and each drop reason;
+  `listed == kept + sum(dropped)` is checked.

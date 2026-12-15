@@ -1,0 +1,13 @@
+# Task ids whose single files were opened during design, review or loader development.
+# Their tasks are forced into the dev split in every dataset (docs/preregistration.md).
+astropy__astropy-13033  # design probe (one file per mini-swe-agent entry), review, D1 loader layout check
+astropy__astropy-13236
+django__django-16527
+django__django-15572
+scikit-learn__scikit-learn-14087
+scikit-learn__scikit-learn-13439
+scikit-learn__scikit-learn-12973
+django__django-16333
+astropy__astropy-14598
+django__django-12039
+django__django-11206
