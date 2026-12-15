@@ -10,7 +10,7 @@ from ..config import cache_root, dataset_config, probe_exclusions
 from ..fetch import load_manifest, load_plan
 from ..schema import split_key, split_of, split_of_key
 from ..store import PartWriter, iter_part, part_path
-from . import mini_v2
+from . import exgentic_v2, mini_v2
 
 
 def normalize_s3_bash_only(
@@ -131,13 +131,102 @@ class _writer:
         return False
 
 
-def split_of_task(iid: str, benchmark: str, dataset: str, traj_id: str, forced_dev) -> str:
+def split_of_task(
+    iid: str | None, benchmark: str | None, dataset: str, traj_id: str, forced_dev
+) -> str:
     _, key = split_key(benchmark, iid, dataset, traj_id)
     return split_of_key(key, forced_dev, iid)
 
 
+def normalize_hf_parquet(
+    dataset: str, split: str = "all", echo: Callable[[str], None] = print
+) -> ledger_mod.DatasetLedger:
+    """Parse the Exgentic parquet files one row group at a time into the normalized store.
+
+    One part file per parquet file; one ledger entry per (harness, benchmark, model) cell.
+    """
+    import pyarrow.parquet as pq
+
+    cfg = dataset_config(dataset)
+    plan = load_plan(dataset)
+    root = cache_root()
+    forced_dev = probe_exclusions()
+    led = ledger_mod.DatasetLedger(dataset)
+    seen: set[str] = set()
+    listed = 0
+    failed_spans = 0
+    for it in plan["items"]:
+        path = root / it["path"]
+        part = it["iid"].rsplit(".", 1)[0]
+        if not path.exists():
+            raise FileNotFoundError(f"{path} not fetched; run `cachetrace fetch {dataset}`")
+        pf = pq.ParquetFile(path)
+        with _writer(dataset, part, enabled=(split == "all")) as w:
+            for rg in range(pf.metadata.num_row_groups):
+                rows = pf.read_row_group(rg, columns=exgentic_v2.ROW_COLUMNS).to_pylist()
+                for row in rows:
+                    sid = str(row["session_id"])
+                    s = split_of_task(None, None, dataset, sid, forced_dev)
+                    if split != "all" and s != split:
+                        continue
+                    listed += 1
+                    e = led.entry(exgentic_v2.cell_of(row))
+                    e.listed += 1
+                    e.fetched += 1
+                    if sid in seen:
+                        e.drop("duplicate", sid)
+                        continue
+                    seen.add(sid)
+                    try:
+                        parsed = exgentic_v2.parse_row(row, dataset)
+                    except (ValueError, KeyError, TypeError) as exc:
+                        e.drop("parse_error", sid)
+                        echo(f"  parse_error {sid}: {exc}")
+                        continue
+                    e.parsed += 1
+                    t = parsed.traj
+                    failed_spans += sum(t.flags["failed_spans"].values())
+                    reason = exgentic_v2.drop_reason(parsed)
+                    if reason:
+                        e.drop(reason, sid)
+                        continue
+                    e.kept += 1
+                    e.calls += len(t.calls)
+                    w.write(t, s)
+                del rows
+    for cell in sorted(led.entries):
+        e = led.entries[cell]
+        echo(
+            f"{cell}: listed {e.listed} kept {e.kept} dropped {sum(e.dropped.values())} "
+            f"{dict(e.dropped)} calls {e.calls} listed==kept+dropped {e.balanced()}"
+        )
+    expected = cfg.get("expected_sessions")
+    line = f"sessions listed: {listed} failed chat spans (not calls): {failed_spans}"
+    if expected and split == "all":
+        diff = (listed - expected) / expected
+        line += f" expected {expected} difference {diff:+.2%} within 1% {abs(diff) <= 0.01}"
+    echo(line)
+    led.selection = {
+        "sessions_listed": listed,
+        "expected_sessions": expected,
+        "files": [it["iid"] for it in plan["items"]],
+        "revision": plan.get("revision"),
+        "failed_chat_spans": failed_spans,
+    }
+    led.check()
+    return led
+
+
 NORMALIZERS: dict[str, Callable] = {
     "s3_bash_only": normalize_s3_bash_only,
+    "hf_parquet": normalize_hf_parquet,
 }
 
-__all__ = ["NORMALIZERS", "normalize_s3_bash_only", "split_of", "mini_v2"]
+__all__ = [
+    "NORMALIZERS",
+    "normalize_s3_bash_only",
+    "normalize_hf_parquet",
+    "split_of",
+    "mini_v2",
+    "exgentic_v2",
+]

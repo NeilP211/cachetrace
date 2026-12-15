@@ -196,9 +196,9 @@ class Trajectory:
         shas = [m.sha for m in self.msgs]
         if len(set(shas)) != n:
             raise ValueError("messages are not deduplicated")
-        tools_idx = [i for i, m in enumerate(self.msgs) if m.role == "tools"]
-        if len(tools_idx) > 1:
-            raise ValueError("more than one tools message")
+        # A scaffold may change its tool list between calls, so a trajectory can hold several
+        # tools messages; each call sends at most one, and it comes first.
+        tools_idx = {i for i, m in enumerate(self.msgs) if m.role == "tools"}
         for m in self.msgs:
             if m.role == "tools":
                 json.loads(m.content)  # must be JSON text
@@ -212,7 +212,10 @@ class Trajectory:
                     raise ValueError(f"call {c.idx} input index {i} out of range")
             if c.output is not None and not 0 <= c.output < n:
                 raise ValueError(f"call {c.idx} output index out of range")
-            if tools_idx and tools_idx[0] in c.input and c.input[0] != tools_idx[0]:
+            in_tools = [k for k, i in enumerate(c.input) if i in tools_idx]
+            if len(in_tools) > 1:
+                raise ValueError(f"call {c.idx} sends more than one tools message")
+            if in_tools and in_tools[0] != 0:
                 raise ValueError("tools message must come first in a call input")
         if self.final_transcript is not None:
             for i in self.final_transcript:
