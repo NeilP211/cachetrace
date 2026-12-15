@@ -42,6 +42,7 @@ class PlanItem:
     size: int
     etag: str
     path: str  # relative to the cache root
+    sha256: str | None = None  # expected content hash, when the listing publishes one
 
 
 def user_agent() -> str:
@@ -130,9 +131,86 @@ def iid_sizes(objs: Iterable[ObjectInfo]) -> dict[str, ObjectInfo]:
     return out
 
 
-def plan_dataset(name: str, lister: Callable[[str, str], list[ObjectInfo]] | None = None) -> dict:
+HF_BASE = "https://huggingface.co"
+
+
+def hf_tree(
+    repo: str, revision: str, path: str, get: Callable[[str], bytes] = http_get
+) -> list[dict]:
+    """List one directory of a Hugging Face dataset repo at a pinned revision."""
+    url = f"{HF_BASE}/api/datasets/{repo}/tree/{revision}/{path}"
+    out = json.loads(get(url))
+    if not isinstance(out, list):
+        raise RuntimeError(f"unexpected tree listing for {url}")
+    return out
+
+
+def plan_hf_files(name: str, cfg: dict, lister: Callable[..., list[dict]] | None = None) -> dict:
+    """Plan every file of one directory of a pinned HF dataset revision.
+
+    The listing's LFS oid is the sha256 of the file; it is the revision tag of each file and is
+    checked after download. The file count and byte total must equal the configured values.
+    """
+    lister = lister or hf_tree
+    repo, rev, path = cfg["repo"], cfg["revision"], cfg["path"]
+    suffix = cfg.get("suffix", "")
+    rows = [r for r in lister(repo, rev, path) if r.get("type") == "file"]
+    rows = sorted((r for r in rows if r["path"].endswith(suffix)), key=lambda r: r["path"])
+    cap = cfg["per_file_cap_bytes"]
+    items: list[PlanItem] = []
+    over: list[str] = []
+    for r in rows:
+        lfs = r.get("lfs") or {}
+        fname = r["path"].rsplit("/", 1)[-1]
+        if r["size"] > cap:
+            over.append(fname)
+            continue
+        items.append(
+            PlanItem(
+                entry=path,
+                iid=fname,
+                url=f"{HF_BASE}/datasets/{repo}/resolve/{rev}/{r['path']}",
+                size=int(r["size"]),
+                etag=lfs.get("oid") or r.get("oid", ""),
+                path=f"raw/{name}/{fname}",
+                sha256=lfs.get("oid"),
+            )
+        )
+    planned = sum(it.size for it in items)
+    if over:
+        raise CapExceeded(f"{name}: files over the per-file cap {cap}: {over}")
+    if planned > cfg["cap_bytes"]:
+        raise CapExceeded(f"{name}: planned {planned} bytes over dataset cap {cfg['cap_bytes']}")
+    exp_files, exp_bytes = cfg.get("expected_files"), cfg.get("expected_bytes")
+    if exp_files is not None and len(items) != exp_files:
+        raise RuntimeError(f"{name}: listing has {len(items)} files, expected {exp_files}")
+    if exp_bytes is not None and planned != exp_bytes:
+        raise RuntimeError(f"{name}: listing has {planned} bytes, expected {exp_bytes}")
+    return {
+        "dataset": name,
+        "planned_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "entries": [path],
+        "repo": repo,
+        "revision": rev,
+        "per_file_cap_bytes": cap,
+        "listed_files": {path: len(rows)},
+        "selected": [it.iid for it in items],
+        "missing": {},
+        "over_cap_in_entry": {},
+        "planned_bytes": planned,
+        "items": [asdict(it) for it in items],
+    }
+
+
+def plan_dataset(
+    name: str,
+    lister: Callable[[str, str], list[ObjectInfo]] | None = None,
+    hf_lister: Callable[..., list[dict]] | None = None,
+) -> dict:
     """Build a download plan from listings. Downloads nothing."""
     cfg = datasets_config()["datasets"][name]
+    if cfg["kind"] == "hf_parquet":
+        return plan_hf_files(name, cfg, hf_lister)
     if cfg["kind"] != "s3_bash_only":
         raise NotImplementedError(f"no planner for kind {cfg['kind']!r}")
     lister = lister or s3_list
@@ -293,6 +371,9 @@ def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | No
         data = get(it.url, max_bytes=cap)
         if len(data) != it.size:
             raise RuntimeError(f"{it.url}: got {len(data)} bytes, listing said {it.size}")
+        digest = hashlib.sha256(data).hexdigest()
+        if it.sha256 and digest != it.sha256:
+            raise RuntimeError(f"{it.url}: sha256 {digest} differs from the listing {it.sha256}")
         p = root / it.path
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".part")
@@ -302,7 +383,7 @@ def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | No
             "url": it.url,
             "etag": it.etag,
             "bytes": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
+            "sha256": digest,
             "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "path": it.path,
             "dataset": plan["dataset"],

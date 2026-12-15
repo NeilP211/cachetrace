@@ -43,3 +43,17 @@ reference_entry = "20260217_mini-v2.0.0_gemini-3-pro-high"
 per_file_cap_bytes = 16_000_000
 cap_bytes = 300_000_000
 entries = ["20260226_mini-v2.0.0_gemini-3-pro-high"]
+
+# D2: Exgentic agent LLM traces v2 (OpenTelemetry chat spans, 4+ harnesses x 6 benchmarks).
+# License CDLA-Permissive-2.0. Every parquet file of data/train at the pinned revision.
+[datasets.exgentic_v2]
+kind = "hf_parquet"
+repo = "Exgentic/agent-llm-traces-v2"
+revision = "a66623128fe567c67c3cc467642c671a465f8fc2"
+path = "data/train"
+suffix = ".parquet"
+expected_files = 9
+expected_bytes = 231_705_307
+expected_sessions = 10_056
+per_file_cap_bytes = 100_000_000
+cap_bytes = 300_000_000

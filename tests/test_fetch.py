@@ -141,3 +141,73 @@ def test_download_enforces_caps(cache_home):
     plan = _small_plan({"a": b"x" * 10})
     with pytest.raises(RuntimeError):
         fetch.download(plan, get=lambda url, max_bytes=None: b"x" * 9)
+
+
+def _hf_rows(sizes):
+    rows = [{"type": "directory", "path": "data/train/sub", "oid": "d", "size": 0}]
+    for i, s in enumerate(sizes):
+        data = b"x" * s
+        rows.append(
+            {
+                "type": "file",
+                "path": f"data/train/{i:04d}.parquet",
+                "size": s,
+                "oid": f"git{i}",
+                "lfs": {"oid": hashlib.sha256(data).hexdigest(), "size": s},
+            }
+        )
+    rows.append({"type": "file", "path": "data/train/README.md", "size": 5, "oid": "r"})
+    return rows
+
+
+HF_CFG = {
+    "repo": "org/ds",
+    "revision": "abc123",
+    "path": "data/train",
+    "suffix": ".parquet",
+    "per_file_cap_bytes": 100,
+    "cap_bytes": 1000,
+}
+
+
+def test_plan_hf_files_lists_parquet_only_and_pins_revision():
+    plan = fetch.plan_hf_files("d2", HF_CFG, lister=lambda *a: _hf_rows([10, 20, 30]))
+    assert plan["selected"] == ["0000.parquet", "0001.parquet", "0002.parquet"]
+    assert plan["planned_bytes"] == 60
+    it = plan["items"][1]
+    assert (
+        it["url"] == "https://huggingface.co/datasets/org/ds/resolve/abc123/data/train/0001.parquet"
+    )
+    assert it["sha256"] == hashlib.sha256(b"x" * 20).hexdigest() == it["etag"]
+    assert it["path"] == "raw/d2/0001.parquet"
+
+
+def test_plan_hf_files_enforces_caps_and_expected_totals():
+    with pytest.raises(fetch.CapExceeded):
+        fetch.plan_hf_files("d2", HF_CFG, lister=lambda *a: _hf_rows([10, 200]))
+    with pytest.raises(fetch.CapExceeded):
+        fetch.plan_hf_files("d2", {**HF_CFG, "cap_bytes": 50}, lister=lambda *a: _hf_rows([30, 30]))
+    with pytest.raises(RuntimeError):
+        fetch.plan_hf_files(
+            "d2", {**HF_CFG, "expected_files": 3}, lister=lambda *a: _hf_rows([10, 10])
+        )
+    with pytest.raises(RuntimeError):
+        fetch.plan_hf_files(
+            "d2", {**HF_CFG, "expected_bytes": 21}, lister=lambda *a: _hf_rows([10, 10])
+        )
+
+
+def test_download_checks_listed_sha256(cache_home):
+    plan = fetch.plan_hf_files("d2", HF_CFG, lister=lambda *a: _hf_rows([10, 20]))
+
+    def get(url, max_bytes=None):
+        n = 10 if url.endswith("0000.parquet") else 20
+        return b"x" * n
+
+    r = fetch.download(plan, get=get, workers=1)
+    assert r["downloaded"] == 2
+    assert fetch.download(plan, get=get, workers=1)["downloaded"] == 0
+    (cache_home / "raw/d2/0001.parquet").write_bytes(b"y" * 20)  # corrupted on disk
+
+    with pytest.raises(RuntimeError):
+        fetch.download(plan, get=lambda url, max_bytes=None: b"y" * (10 if "0000" in url else 20))
