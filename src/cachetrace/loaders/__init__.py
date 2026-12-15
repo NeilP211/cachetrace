@@ -141,7 +141,7 @@ def split_of_task(
 def normalize_hf_parquet(
     dataset: str, split: str = "all", echo: Callable[[str], None] = print
 ) -> ledger_mod.DatasetLedger:
-    """Parse the Exgentic parquet files one row group at a time into the normalized store.
+    """Parse the Exgentic parquet files one row at a time into the normalized store.
 
     One part file per parquet file; one ledger entry per (harness, benchmark, model) cell.
     """
@@ -162,9 +162,13 @@ def normalize_hf_parquet(
             raise FileNotFoundError(f"{path} not fetched; run `cachetrace fetch {dataset}`")
         pf = pq.ParquetFile(path)
         with _writer(dataset, part, enabled=(split == "all")) as w:
-            for rg in range(pf.metadata.num_row_groups):
-                rows = pf.read_row_group(rg, columns=exgentic_v2.ROW_COLUMNS).to_pylist()
-                for row in rows:
+            # One row at a time, single-threaded: the reader still decodes one row group's
+            # column chunks at a time, but only one row is ever turned into Python objects.
+            # Reading whole 10-row groups peaked at 2.9 GB RSS; this stays near 1.2 GB.
+            for batch in pf.iter_batches(
+                batch_size=1, columns=exgentic_v2.ROW_COLUMNS, use_threads=False
+            ):
+                for row in batch.to_pylist():
                     sid = str(row["session_id"])
                     s = split_of_task(None, None, dataset, sid, forced_dev)
                     if split != "all" and s != split:
@@ -193,7 +197,6 @@ def normalize_hf_parquet(
                     e.kept += 1
                     e.calls += len(t.calls)
                     w.write(t, s)
-                del rows
     for cell in sorted(led.entries):
         e = led.entries[cell]
         echo(
