@@ -1,11 +1,11 @@
 {
-  "commit": "25de7cffe07966f2ca02fe52f87da826e368c0c3",
+  "commit": "4dc758ab9200e5dcaa760fd711441905929d96a9",
   "dataset_revision": "S3 ETag per file, recorded in manifest.jsonl",
   "datasets": [
     "mini_v2",
     "mini_v2_retest"
   ],
-  "elapsed_s": 5.79,
+  "elapsed_s": 5.48,
   "entries": {
     "20260217_mini-v2.0.0_claude-4-5-haiku-high": {
       "anomalies": {
