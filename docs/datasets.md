@@ -118,6 +118,64 @@ message, if present, is last. Failing trajectories are dropped with reason `not_
 - Memory: rows are read one at a time with `iter_batches(batch_size=1, use_threads=False)`;
   normalize peaked at 1,737,670,656 bytes RSS (whole 10-row groups peaked at 2,927,378,432).
 
+## D3 `sweagent`: SWE-agent runs with exact per-step inputs
+
+- Source: public bucket `https://swe-bench-submissions.s3.amazonaws.com/`, prefix
+  `verified/<entry>/trajs/` (flat `<iid>.traj` or nested `<iid>/<iid>.traj`; both are listed and
+  the key is kept as listed). Revision: S3 ETag per file, in the manifest.
+- Entries and selection (each entry selected on its own): `20250511_sweagent_lm_32b` 200 ids,
+  `20250522_sweagent_claude-4-sonnet-20250514` 100, `20250804_codesweep_sweagent_kimi_k2_instruct`
+  100; the lowest `sha1(iid)` among listed ids whose file is at most 40,000,000 bytes. The size rule
+  excluded one claude-4-sonnet id (ledger `selection.over_cap_in_entry`). Planned and fetched
+  2026-12-17: 400 files, 2,064,543,279 bytes. Dataset cap 2.2 GB (raised from 1.6 GB on
+  2026-12-15 because the specified selection plans 2.06 GB).
+- License: no license file. Local use only; aggregates only.
+- Exactness: `exact`. Final transcript: the published unprocessed `history`
+  (`flags.final_kind = "published"`).
+
+### Layouts handled by `loaders/sweagent_traj.py`
+
+- `query` (claude-4-sonnet, kimi; history processor `cache_control`): step i holds the input of
+  model call i as sent. Cache markers (`cache_control` on a message and on its text parts) are
+  removed, list content is joined, so a moved marker is not a content change; marker positions are
+  kept per call in `flags.cache_control_positions`.
+- `messages` (lm_32b; history processor `last_n_observations`, n = 5): step i holds the processed
+  history after step i, which already ends with step i's own action and observation. So call 0's
+  input is the system and task messages (the first two of step 0's list, which must hold exactly
+  four) and call i's input is the list stored at step i-1. Checked on all 200 files: step 0 holds 4
+  messages, and the list grows by 2 per step except where the scaffold did not append a response.
+- Steps written by an autosubmission after an error (thought `Exit due to ...`; in the `query`
+  layout their input is `[{}]`) are not model calls (`flags.autosubmit_steps`). `hidden_calls` is
+  `info.model_stats.api_calls` minus the calls kept.
+- The output of call i is the assistant message right after its input in the next stored list or
+  in `history`, when its thought and action equal the step's; otherwise (`messages` layout) the
+  step's raw `response`, which is what the history stores as content for that scaffold.
+- Unknown message keys or roles fail the file (`parse_error`). `normalize` exits 1 if an entry has
+  no file with `messages` or `query`.
+- Normalize 2026-12-17: 400 listed, 400 kept; calls lm_32b 8,498, claude-4-sonnet 6,068, kimi
+  2,940; autosubmit steps 78, 4, 18; hidden calls 71, 3, 10.
+
+## D5 `lmcache`: LMCache agentic traces
+
+- Source: Hugging Face dataset `sammshen/lmcache-agentic-traces`, revision
+  `6e043b9e89865df3aec19fd5679286b683bfd70e`, files `data/train-00000-of-00005.parquet` and
+  `data/train-00001-of-00005.parquet` (502,376,957 + 555,802,662 bytes, LFS sha256 checked). Cap
+  1.1 GB.
+- License: CC BY 4.0.
+- Exactness: `exact`: each row is one request with its full message list (`input`).
+- Columns `session_id, model, input, output_length, pre_gap`; `pre_gap` is seconds of idle time
+  before the request (stored per call in `flags.pre_gap_s`; 0 on every first request).
+  `output_length` becomes `Usage.completion`. No timestamps, no prompt or cached counts.
+- Content of the two shards: 9,952 rows, 268 sessions, all rows of a session contiguous, one model
+  (`minimax-m2.5`), system prompt of OpenHands (`scaffold = "openhands"`, detected from the system
+  prompt). Session ids are `swebench__<instance id>__minimax`, so the SWE-bench instance id is the
+  task id and D5 shares the task split with D1 and D3.
+- Incomplete sessions: the last session of the last fetched shard may continue in the next shard
+  and is dropped as `incomplete_session` (1 session). A session spanning the two fetched shards is
+  kept whole. 267 sessions and 9,946 calls are kept. Rows are read 16 at a time.
+- The output of request k is the assistant message request k+1 appends after request k's input;
+  the last request's output text is not published.
+
 ## Tokenizers
 
 Fetched by `cachetrace fetch-tokenizer all` into `~/.cache/cachetrace/tok/<name>/`; each file gets

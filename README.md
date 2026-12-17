@@ -5,7 +5,8 @@ only from public agent trajectories.
 
 The repository holds the canonical trajectory schema, a
 listing-planned downloader with byte caps, the denominator ledger, loaders for mini-swe-agent v2
-runs from the SWE-bench bash-only leaderboard and for the Exgentic v2 spans, the pre-registered
+runs from the SWE-bench bash-only leaderboard, the Exgentic v2 spans, SWE-agent runs that publish
+their exact per-step inputs and the LMCache agentic sessions, the pre-registered
 analysis plan (`docs/preregistration.md`), a generic ChatML renderer and a memoized chunk tokenizer
 for `qwen3` and `o200k`. Dev results include the tokenization check, the reuse census (E1)
 and the provider delivery analysis (E5).
@@ -50,7 +51,20 @@ settings change. E1 uses whole-call encoding if verification found any mismatche
 The dev run checks both tokenizers against an exhaustive Python implementation on the same
 seeded sample. E1 saves each cell under `~/.cache/cachetrace/work/e1_census/` only after
 its measured trajectories match the input fingerprint from the indexing pass.
-Use the first full run for the provisional runtime estimate. F1 plots the best earlier
+Use the first full run for the provisional runtime estimate. Each cell also counts the calls whose
+input starts with the whole previous input (`prev_full_prefix`); the census prints that share per
+cell. A rerun on some datasets replaces only their cells in the results file; every cell records
+the source hash it was computed with.
+
+SWE-agent (D3) and LMCache (D5) data:
+
+```
+uv run cachetrace fetch sweagent lmcache
+uv run cachetrace normalize sweagent lmcache --split all
+make verify-tokens SPLIT=dev DATASETS=sweagent,lmcache
+uv run cachetrace census --split dev --datasets sweagent,lmcache --tokenizers qwen3
+uv run python tools/make_tables.py T1 T2   # paper/tables/t1_datasets.tex, t2_ledger.tex
+``` F1 plots the best earlier
 input with no minimum length and writes PDF and PNG files under `results/dev/fig/`.
 
 ## Provider delivery (E5)

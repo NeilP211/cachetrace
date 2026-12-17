@@ -1,4 +1,4 @@
-.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-tok verify-tokens provider
+.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-tok verify-tokens provider tables
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -29,6 +29,15 @@ fetch-d2:
 
 normalize-d2:
 	uv run cachetrace normalize exgentic_v2 --split all
+
+fetch-d3d5:
+	uv run cachetrace fetch sweagent lmcache
+
+normalize-d3d5:
+	uv run cachetrace normalize sweagent lmcache --split all
+
+tables:
+	uv run python tools/make_tables.py T1 T2
 
 fetch-tok:
 	uv run cachetrace fetch-tokenizer all
