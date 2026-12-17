@@ -2,7 +2,7 @@
   "runs": {
     "qwen3/exgentic_v2": {
       "calls_checked": 20253,
-      "commit": "f594594c9ac2c2650bcc9dee1a15d06bcaf765c9",
+      "commit": "9270031115692e80c70ed91e67cfcf39c3e47098",
       "dataset": "exgentic_v2",
       "fallback": null,
       "include_tools": true,
@@ -15,11 +15,30 @@
       "tokenizer": "qwen3",
       "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
       "tokens_checked": 528427732,
+      "tool_call_separator": "qwen3",
       "trajectories": 1000
+    },
+    "qwen3/lmcache": {
+      "calls_checked": 1217,
+      "commit": "416350255714af48a55cda1baa2e73f31a2d3d14",
+      "dataset": "lmcache",
+      "fallback": null,
+      "include_tools": true,
+      "inputs_sha256": "d59b08e8cd015bd1078da25bdf570cb3d7652212496e02d451fa0444f738fbe6",
+      "keep_reasoning": true,
+      "mismatch_examples": [],
+      "mismatches": 0,
+      "renderer": "chatml_generic",
+      "split": "dev",
+      "tokenizer": "qwen3",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokens_checked": 34604644,
+      "tool_call_separator": "qwen3",
+      "trajectories": 35
     },
     "qwen3/mini_v2": {
       "calls_checked": 16149,
-      "commit": "f594594c9ac2c2650bcc9dee1a15d06bcaf765c9",
+      "commit": "9270031115692e80c70ed91e67cfcf39c3e47098",
       "dataset": "mini_v2",
       "fallback": null,
       "include_tools": false,
@@ -32,7 +51,26 @@
       "tokenizer": "qwen3",
       "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
       "tokens_checked": 360203754,
+      "tool_call_separator": "qwen3",
       "trajectories": 300
+    },
+    "qwen3/sweagent": {
+      "calls_checked": 2013,
+      "commit": "416350255714af48a55cda1baa2e73f31a2d3d14",
+      "dataset": "sweagent",
+      "fallback": null,
+      "include_tools": true,
+      "inputs_sha256": "760e2a66c346664a6c9fb438ca6daf12101b57f42a2d5e59ba02c6332b9aac2c",
+      "keep_reasoning": true,
+      "mismatch_examples": [],
+      "mismatches": 0,
+      "renderer": "chatml_generic",
+      "split": "dev",
+      "tokenizer": "qwen3",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokens_checked": 35516254,
+      "tool_call_separator": "qwen3",
+      "trajectories": 51
     }
   }
 }
