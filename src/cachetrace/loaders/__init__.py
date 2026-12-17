@@ -10,7 +10,11 @@ from ..config import cache_root, dataset_config, probe_exclusions
 from ..fetch import load_manifest, load_plan
 from ..schema import split_key, split_of, split_of_key
 from ..store import PartWriter, iter_part, part_path
-from . import exgentic_v2, mini_v2
+from . import exgentic_v2, lmcache_agentic, mini_v2, sweagent_traj
+
+
+class NormalizeError(RuntimeError):
+    """A selected source failed a layout requirement; the ledger is not written."""
 
 
 def normalize_s3_bash_only(
@@ -220,15 +224,179 @@ def normalize_hf_parquet(
     return led
 
 
+def normalize_s3_sweagent(
+    dataset: str, split: str = "all", echo: Callable[[str], None] = print
+) -> ledger_mod.DatasetLedger:
+    """Parse the planned SWE-agent .traj files (D3), one part file per leaderboard entry."""
+    from collections import Counter
+
+    cfg = dataset_config(dataset)
+    plan = load_plan(dataset)
+    root = cache_root()
+    forced_dev = probe_exclusions()
+    led = ledger_mod.DatasetLedger(dataset)
+    led.selection = {
+        k: plan.get(k)
+        for k in ("listed_files", "over_cap_in_entry", "planned_bytes", "per_file_cap_bytes")
+    }
+    items = {(it["entry"], it["iid"]): it for it in plan["items"]}
+    failed = []
+    for entry in plan["entries"]:
+        e = led.entry(entry)
+        fields: Counter = Counter()
+        procs: Counter = Counter()
+        autosubmit = hidden = 0
+        with _writer(dataset, entry, enabled=(split == "all")) as w:
+            for iid in plan["selected_by_entry"][entry]:
+                traj_id = f"{entry}/{iid}"
+                s = split_of_task(iid, cfg["benchmark"], dataset, traj_id, forced_dev)
+                if split != "all" and s != split:
+                    continue
+                e.listed += 1
+                it = items.get((entry, iid))
+                path = root / it["path"] if it else None
+                if it is None or not path.exists():
+                    e.drop("not_fetched", traj_id)
+                    continue
+                e.fetched += 1
+                try:
+                    parsed = sweagent_traj.parse(json.loads(path.read_bytes()), entry, iid, dataset)
+                except sweagent_traj.NoExactInput as exc:
+                    fields["none"] += 1
+                    e.drop("parse_error", traj_id)
+                    echo(f"  parse_error {traj_id}: {exc}")
+                    continue
+                except (ValueError, KeyError, TypeError) as exc:
+                    e.drop("parse_error", traj_id)
+                    echo(f"  parse_error {traj_id}: {exc}")
+                    continue
+                e.parsed += 1
+                t = parsed.traj
+                fields[parsed.exact_field] += 1
+                for name in t.flags["history_processors"] or ["none"]:
+                    procs[name] += 1
+                reason = sweagent_traj.drop_reason(parsed)
+                if reason:
+                    e.drop(reason, traj_id)
+                    continue
+                e.kept += 1
+                e.calls += len(t.calls)
+                autosubmit += t.flags["autosubmit_steps"]
+                hidden += t.flags["hidden_calls"] or 0
+                w.write(t, s)
+        size_drops = len(plan.get("over_cap_in_entry", {}).get(entry, []))
+        echo(
+            f"{entry}: listed {e.listed} kept {e.kept} dropped {sum(e.dropped.values())} "
+            f"{dict(e.dropped)} calls {e.calls} exact-input field {dict(fields)} "
+            f"history processors {dict(procs)} dropped for size {size_drops} "
+            f"autosubmit steps {autosubmit} hidden calls {hidden} "
+            f"listed==kept+dropped {e.balanced()}"
+        )
+        if not (fields.get("messages") or fields.get("query")):
+            echo(f"{entry}: no file with messages or query")
+            failed.append(entry)
+    led.check()
+    if failed:
+        raise NormalizeError(f"entries without an exact-input field: {failed}")
+    return led
+
+
+def normalize_lmcache(
+    dataset: str, split: str = "all", echo: Callable[[str], None] = print
+) -> ledger_mod.DatasetLedger:
+    """Stream the pinned D5 shards in order, rebuild sessions and store complete ones.
+
+    A session that is last in the last fetched shard may continue in the next (unfetched) shard,
+    so it is dropped as ``incomplete_session``. Rows are read 16 at a time.
+    """
+    from collections import Counter
+
+    import pyarrow.parquet as pq
+
+    plan = load_plan(dataset)
+    root = cache_root()
+    forced_dev = probe_exclusions()
+    led = ledger_mod.DatasetLedger(dataset)
+
+    def rows():
+        for it in plan["items"]:
+            path = root / it["path"]
+            if not path.exists():
+                raise FileNotFoundError(f"{path} not fetched; run `cachetrace fetch {dataset}`")
+            pf = pq.ParquetFile(path)
+            for batch in pf.iter_batches(
+                batch_size=16, columns=lmcache_agentic.ROW_COLUMNS, use_threads=False
+            ):
+                yield from batch.to_pylist()
+
+    listed = complete = 0
+    dropped: Counter = Counter()
+    with _writer(dataset, "sessions", enabled=(split == "all")) as w:
+        for sid, group, last in lmcache_agentic.iter_sessions(rows()):
+            try:
+                t = lmcache_agentic.parse_session(sid, group, dataset)
+            except (ValueError, KeyError, TypeError) as exc:
+                e = led.entry("unparsed")
+                e.listed += 1
+                e.fetched += 1
+                e.drop("parse_error", sid)
+                dropped["parse_error"] += 1
+                listed += 1
+                echo(f"  parse_error {sid}: {exc}")
+                continue
+            s = split_of_task(t.task_id, t.benchmark, dataset, sid, forced_dev)
+            if split != "all" and s != split:
+                continue
+            listed += 1
+            e = led.entry(lmcache_agentic.cell_of(t))
+            e.listed += 1
+            e.fetched += 1
+            e.parsed += 1
+            reason = "incomplete_session" if last else ("no_calls" if not t.calls else None)
+            if reason:
+                e.drop(reason, sid)
+                dropped[reason] += 1
+                continue
+            e.kept += 1
+            e.calls += len(t.calls)
+            complete += 1
+            w.write(t, s)
+    for cell in sorted(led.entries):
+        e = led.entries[cell]
+        echo(
+            f"{cell}: listed {e.listed} kept {e.kept} dropped {sum(e.dropped.values())} "
+            f"{dict(e.dropped)} calls {e.calls} listed==kept+dropped {e.balanced()}"
+        )
+    echo(
+        f"sessions listed {listed} complete {complete} dropped {sum(dropped.values())} "
+        f"{dict(dropped)}"
+    )
+    led.selection = {
+        "files": [it["iid"] for it in plan["items"]],
+        "revision": plan.get("revision"),
+        "sessions_listed": listed,
+        "incomplete_rule": "last session of the last fetched shard",
+    }
+    led.check()
+    return led
+
+
 NORMALIZERS: dict[str, Callable] = {
     "s3_bash_only": normalize_s3_bash_only,
     "hf_parquet": normalize_hf_parquet,
+    "s3_sweagent": normalize_s3_sweagent,
+    "lmcache_parquet": normalize_lmcache,
 }
 
 __all__ = [
     "NORMALIZERS",
     "normalize_s3_bash_only",
     "normalize_hf_parquet",
+    "normalize_s3_sweagent",
+    "normalize_lmcache",
+    "NormalizeError",
+    "sweagent_traj",
+    "lmcache_agentic",
     "split_of",
     "mini_v2",
     "exgentic_v2",
