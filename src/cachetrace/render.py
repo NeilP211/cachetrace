@@ -13,8 +13,11 @@ special tokens chunk-wise tokenization equals whole-string tokenization (checked
 - the tool definitions message is rendered as role ``system`` with body ``# Tools\\n`` + content;
 - assistant reasoning becomes ``<think>\\n`` + reasoning + ``\\n</think>\\n\\n`` before the content
   when ``keep_reasoning`` is set (the default);
-- each assistant tool call appends ``\\n<tool_call>\\n{"name": <name>, "arguments": <arguments>}``
-  + ``\\n</tool_call>``, with the arguments JSON text inserted as stored;
+- each assistant tool call appends ``<tool_call>\\n{"name": <name>, "arguments": <arguments>}``
+  + ``\\n</tool_call>``, with the arguments JSON text inserted as stored, preceded by ``\\n``
+  unless it is the first call of a message with empty content (the Qwen3 template rule; without
+  it the generation prompt's newline and the next turn's newline merge into one token, so a
+  call that only adds an empty-content tool call would not extend the previous prompt);
 - a ``tool`` message is rendered as role ``user`` with body ``<tool_response>\\n`` + content +
   ``\\n</tool_response>``, one turn per tool message;
 - the generation prompt ``<|im_start|>assistant\\n`` ends the call.
@@ -73,9 +76,10 @@ class Renderer(Protocol):
     ) -> list[Chunk]: ...
 
 
-def tool_call_text(name: str, arguments: str) -> str:
+def tool_call_text(name: str, arguments: str, *, lead: bool = True) -> str:
     return (
-        "\n<tool_call>\n"
+        ("\n" if lead else "")
+        + "<tool_call>\n"
         + '{"name": '
         + json.dumps(name, ensure_ascii=False)
         + ', "arguments": '
@@ -94,7 +98,7 @@ class ChatMLGeneric:
         self.include_tools = include_tools
         self.id = "chatml_generic"
         # The variant names every option that changes the rendered text; memo keys carry it.
-        self.variant = f"chatml_generic:r{int(keep_reasoning)}:t{int(include_tools)}"
+        self.variant = f"chatml_generic:r{int(keep_reasoning)}:t{int(include_tools)}:q3sep"
         self._memo: OrderedDict[str, tuple[Chunk, ...]] = OrderedDict()
         self._memo_max = memo
 
@@ -103,6 +107,7 @@ class ChatMLGeneric:
             "renderer": self.id,
             "keep_reasoning": self.keep_reasoning,
             "include_tools": self.include_tools,
+            "tool_call_separator": "qwen3",
         }
 
     def role_and_body(self, m: Message) -> tuple[str, str] | None:
@@ -116,8 +121,8 @@ class ChatMLGeneric:
         if m.role == "assistant":
             if self.keep_reasoning and m.reasoning is not None:
                 body = "<think>\n" + m.reasoning + "\n</think>\n\n" + body
-            for name, args in m.tool_calls:
-                body += tool_call_text(name, args)
+            for k, (name, args) in enumerate(m.tool_calls):
+                body += tool_call_text(name, args, lead=bool(k or m.content))
         return m.role, body
 
     def message_chunks(self, m: Message) -> tuple[Chunk, ...]:

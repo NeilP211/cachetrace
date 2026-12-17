@@ -95,7 +95,7 @@ GOLD3 = (
     "<|im_start|>system\nSé<|im_end|>\n"
     "<|im_start|>user\nnaïve ✓ 日本  \n<|im_end|>\n"
     "<|im_start|>assistant\n"
-    '\n<tool_call>\n{"name": "read", "arguments": {"path":"x"}}\n</tool_call>'
+    '<tool_call>\n{"name": "read", "arguments": {"path":"x"}}\n</tool_call>'
     '\n<tool_call>\n{"name": "write", "arguments": {}}\n</tool_call><|im_end|>\n'
     "<|im_start|>user\n<tool_response>\nok\n</tool_response><|im_end|>\n"
     "<|im_start|>user\n<tool_response>\n\n</tool_response><|im_end|>\n"
@@ -143,3 +143,25 @@ def test_text_chunk_memo_key_defaults_to_hash():
 def test_renderer_for_reads_render_tools():
     assert renderer_for("chatml_generic", {"render_tools": False}).include_tools is False
     assert renderer_for("chatml_generic", {}).include_tools is True
+
+
+def test_generation_prompt_is_a_token_prefix_of_an_empty_content_tool_call_turn():
+    from cachetrace.tokens import TokenStore
+
+    msgs = CONV3[:3]
+    t = Trajectory(
+        "t",
+        "d",
+        "s",
+        None,
+        None,
+        None,
+        None,
+        "exact",
+        list(msgs),
+        [Call(0, [0, 1]), Call(1, [0, 1, 2])],
+    )
+    store = TokenStore("qwen3")
+    r = ChatMLGeneric()
+    a, b = (store.call_ids(r.chunks(t, c)) for c in t.calls)
+    assert (b[: a.size] == a).all()
