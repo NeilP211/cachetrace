@@ -18,7 +18,19 @@ reason and the before and after numbers.
   first prompts (none found). No reuse, gap or token-level outcome was computed.
 - Listings and file sizes of the SWE-bench bash-only and SWE-agent leaderboard entries (sizes
   only, no outcomes).
-- No token-level reuse number, gap ratio or delivery ratio was computed on any split.
+- Loader development for SWE-agent (D3) and LMCache (D5), 2026-12-17, read every fetched file for
+  structure only: per-step message counts, roles, message keys, content part types, history
+  processors, autosubmission steps, and for D3 how many files grow by exactly two messages per
+  step. The D5 structural pass also checked, at message level on every row of both shards, whether
+  each request's message list starts with the previous request's list (it did for every
+  consecutive pair). No token-level reuse number, gap ratio or cost was computed on main.
+  Single D3 files whose message text was printed during that work (instance ids
+  astropy__astropy-13453, django__django-11815, django__django-16139, astropy__astropy-14096,
+  astropy__astropy-14598, django__django-14787, astropy__astropy-14365) are disclosed here; they
+  were not added to the probe exclusions, so the split fixed in M1 is unchanged.
+- A dev-only diagnostic of calls that do not extend the previous prompt (D3 and D5, qwen3), which
+  found the renderer newline rule described in `docs/datasets.md` and the README.
+- When this plan was committed no token-level reuse number, gap ratio or delivery ratio had been computed on any split; since then such numbers are computed on dev only.
 
 ## Split
 
