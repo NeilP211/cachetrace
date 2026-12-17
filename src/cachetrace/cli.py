@@ -96,26 +96,39 @@ def _fetch_one(dataset: str, plan: bool) -> None:
 
 @app.command()
 def normalize(
-    dataset: str,
+    datasets: list[str],
     split: str = typer.Option("all", "--split", help="dev, main or all"),
 ) -> None:
     """Parse fetched files into the normalized store and write the ledger."""
+    from .loaders import NormalizeError
+
     if split not in SPLITS:
         raise typer.BadParameter(f"split must be one of {SPLITS}")
-    cfg = dataset_config(dataset)
-    led = NORMALIZERS[cfg["kind"]](dataset, split=split, echo=typer.echo)
-    tot_listed = sum(e.listed for e in led.entries.values())
-    tot_kept = sum(e.kept for e in led.entries.values())
-    tot_drop = sum(sum(e.dropped.values()) for e in led.entries.values())
-    typer.echo(
-        f"total: listed {tot_listed} kept {tot_kept} dropped {tot_drop} "
-        f"listed==kept+dropped {tot_listed == tot_kept + tot_drop}"
-    )
-    if split == "all":
-        p = ledger_mod.save(led)
-        typer.echo(f"ledger written: {p}")
-    else:
-        typer.echo("partial split: store and ledger not written")
+    failed = False
+    for dataset in datasets:
+        if len(datasets) > 1:
+            typer.echo(f"== {dataset}")
+        cfg = dataset_config(dataset)
+        try:
+            led = NORMALIZERS[cfg["kind"]](dataset, split=split, echo=typer.echo)
+        except NormalizeError as exc:
+            typer.echo(f"normalize failed: {exc}", err=True)
+            failed = True
+            continue
+        tot_listed = sum(e.listed for e in led.entries.values())
+        tot_kept = sum(e.kept for e in led.entries.values())
+        tot_drop = sum(sum(e.dropped.values()) for e in led.entries.values())
+        typer.echo(
+            f"total: listed {tot_listed} kept {tot_kept} dropped {tot_drop} "
+            f"listed==kept+dropped {tot_listed == tot_kept + tot_drop}"
+        )
+        if split == "all":
+            p = ledger_mod.save(led)
+            typer.echo(f"ledger written: {p}")
+        else:
+            typer.echo("partial split: store and ledger not written")
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()
