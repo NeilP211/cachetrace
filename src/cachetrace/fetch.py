@@ -150,7 +150,7 @@ def hf_tree(
 
 
 def plan_hf_files(name: str, cfg: dict, lister: Callable[..., list[dict]] | None = None) -> dict:
-    """Plan every file of one directory of a pinned HF dataset revision.
+    """Plan the requested files of one directory of a pinned HF dataset revision.
 
     The listing's LFS oid is the sha256 of the file; it is the revision tag of each file and is
     checked after download. The file count and byte total must equal the configured values.
@@ -159,6 +159,11 @@ def plan_hf_files(name: str, cfg: dict, lister: Callable[..., list[dict]] | None
     repo, rev, path = cfg["repo"], cfg["revision"], cfg["path"]
     suffix = cfg.get("suffix", "")
     rows = [r for r in lister(repo, rev, path) if r.get("type") == "file"]
+    if "files" in cfg:
+        wanted = {f"{path}/{filename}" for filename in cfg["files"]}
+        rows = [r for r in rows if r["path"] in wanted]
+        if {r["path"] for r in rows} != wanted:
+            raise RuntimeError(f"{name}: pinned files missing from listing")
     rows = sorted((r for r in rows if r["path"].endswith(suffix)), key=lambda r: r["path"])
     cap = cfg["per_file_cap_bytes"]
     items: list[PlanItem] = []
@@ -206,6 +211,65 @@ def plan_hf_files(name: str, cfg: dict, lister: Callable[..., list[dict]] | None
     }
 
 
+def plan_sweagent(name: str, cfg: dict, lister: Callable[[str, str], list[ObjectInfo]]) -> dict:
+    """Select each entry independently, preserving the listed flat or nested S3 key."""
+    cap = cfg["per_file_cap_bytes"]
+    listed, selected, over, sizes = {}, {}, {}, {}
+    items = []
+    for entry, count in cfg["entries"].items():
+        prefix = cfg["prefix_template"].format(entry=entry)
+        objects = {}
+        for obj in lister(cfg["bucket_url"], prefix):
+            if not obj.key.endswith(".traj"):
+                continue
+            iid = obj.key.rsplit("/", 1)[-1].removesuffix(".traj")
+            if iid in {"", ".", ".."} or obj.key not in (
+                f"{prefix}{iid}.traj",
+                f"{prefix}{iid}/{iid}.traj",
+            ):
+                raise ValueError(f"unexpected trajectory layout: {obj.key}")
+            if iid in objects:
+                raise ValueError(f"duplicate trajectory for {entry}/{iid}")
+            objects[iid] = obj
+        listed[entry] = len(objects)
+        sel = select_ids({entry: {i: o.size for i, o in objects.items()}}, count, cap)
+        if len(sel.selected) != count:
+            raise RuntimeError(f"{entry}: only {len(sel.eligible)} eligible files, need {count}")
+        selected[entry] = sel.selected
+        over[entry] = sel.over_cap
+        sizes[entry] = sum(objects[i].size for i in sel.selected)
+        for iid in sel.selected:
+            obj = objects[iid]
+            items.append(
+                PlanItem(
+                    entry,
+                    iid,
+                    cfg["bucket_url"] + obj.key,
+                    obj.size,
+                    obj.etag,
+                    f"raw/{name}/{entry}/{iid}.traj",
+                )
+            )
+    planned = sum(sizes.values())
+    if planned > cfg["cap_bytes"]:
+        raise CapExceeded(
+            f"{name}: planned {planned} bytes over dataset cap {cfg['cap_bytes']} "
+            f"({len(items)} files, bytes per entry {sizes})"
+        )
+    return {
+        "dataset": name,
+        "planned_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "entries": list(cfg["entries"]),
+        "per_file_cap_bytes": cap,
+        "listed_files": listed,
+        "selected_by_entry": selected,
+        "over_cap_in_entry": over,
+        "missing": {},
+        "planned_bytes": planned,
+        "items": [asdict(it) for it in items],
+    }
+
+
 def plan_dataset(
     name: str,
     lister: Callable[[str, str], list[ObjectInfo]] | None = None,
@@ -213,8 +277,10 @@ def plan_dataset(
 ) -> dict:
     """Build a download plan from listings. Downloads nothing."""
     cfg = datasets_config()["datasets"][name]
-    if cfg["kind"] == "hf_parquet":
+    if cfg["kind"] in {"hf_parquet", "lmcache_parquet"}:
         return plan_hf_files(name, cfg, hf_lister)
+    if cfg["kind"] == "s3_sweagent":
+        return plan_sweagent(name, cfg, lister or s3_list)
     if cfg["kind"] != "s3_bash_only":
         raise NotImplementedError(f"no planner for kind {cfg['kind']!r}")
     lister = lister or s3_list

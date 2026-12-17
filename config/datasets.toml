@@ -61,6 +61,32 @@ expected_sessions = 10_056
 per_file_cap_bytes = 100_000_000
 cap_bytes = 300_000_000
 
+# D3: SWE-agent runs on SWE-bench Verified. Select independently within each entry.
+[datasets.sweagent]
+kind = "s3_sweagent"
+bucket_url = "https://swe-bench-submissions.s3.amazonaws.com/"
+prefix_template = "verified/{entry}/trajs/"
+benchmark = "swe-bench"
+per_file_cap_bytes = 40_000_000
+cap_bytes = 2_200_000_000
+
+[datasets.sweagent.entries]
+"20250511_sweagent_lm_32b" = 200
+"20250522_sweagent_claude-4-sonnet-20250514" = 100
+"20250804_codesweep_sweagent_kimi_k2_instruct" = 100
+
+# D5: the first two contiguous shards of LMCache Agentic Traces (CC BY 4.0).
+[datasets.lmcache]
+kind = "lmcache_parquet"
+repo = "sammshen/lmcache-agentic-traces"
+revision = "6e043b9e89865df3aec19fd5679286b683bfd70e"
+path = "data"
+files = ["train-00000-of-00005.parquet", "train-00001-of-00005.parquet"]
+expected_files = 2
+expected_bytes = 1_058_179_619
+per_file_cap_bytes = 555_802_662
+cap_bytes = 1_100_000_000
+
 # Tokenizer files, fetched into tok/<name>/ with sha256 checked against the pinned value.
 [tokenizers.qwen3]
 kind = "hf_tokenizers"

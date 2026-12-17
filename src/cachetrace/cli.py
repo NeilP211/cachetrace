@@ -45,10 +45,20 @@ def freeze_guard(split: str, results_dir: Path | None = None) -> None:
 
 @app.command()
 def fetch(
-    dataset: str,
+    datasets: list[str],
     plan: bool = typer.Option(False, "--plan", help="List and plan only; download nothing."),
 ) -> None:
     """Plan from public listings, then download missing files under the byte caps."""
+    for dataset in datasets:
+        typer.echo(f"== {dataset}")
+        try:
+            _fetch_one(dataset, plan)
+        except fetch_mod.CapExceeded as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(1) from exc
+
+
+def _fetch_one(dataset: str, plan: bool) -> None:
     cfg = dataset_config(dataset)
     p = fetch_mod.plan_dataset(dataset)
     fetch_mod.save_plan(p)
@@ -65,11 +75,15 @@ def fetch(
             f"excluded among the first {cfg['n_select'] + 10} candidates: "
             f"{p['over_cap_in_first_n_plus_10']}"
         )
-    typer.echo(f"selected ids: {len(p['selected'])}")
+    if "selected_by_entry" in p:
+        for entry, ids in p["selected_by_entry"].items():
+            typer.echo(f"  {entry}: selected ids: {len(ids)}")
+    else:
+        typer.echo(f"selected ids: {len(p['selected'])}")
     for e, ids in p["missing"].items():
         typer.echo(f"  {e}: {len(ids)} selected ids not listed")
     for e, ids in p["over_cap_in_entry"].items():
-        typer.echo(f"  {e}: {len(ids)} selected ids over the per-file cap")
+        typer.echo(f"  {e}: {len(ids)} ids excluded by the per-file cap")
     typer.echo(f"planned files: {len(p['items'])}")
     typer.echo(f"planned bytes: {p['planned_bytes']} (dataset cap {cfg['cap_bytes']})")
     if plan:

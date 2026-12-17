@@ -211,3 +211,73 @@ def test_download_checks_listed_sha256(cache_home):
 
     with pytest.raises(RuntimeError):
         fetch.download(plan, get=lambda url, max_bytes=None: b"y" * (10 if "0000" in url else 20))
+
+
+def _swe_listing(bucket, prefix):
+    ids = sorted((f"pkg__pkg-{i}" for i in range(202)), key=_sha1)
+    nested = "sonnet" in prefix
+    rows = [ObjectInfo(prefix + "ignored.patch", 1, "other")]
+    for i, iid in enumerate(ids):
+        path = f"{iid}/{iid}.traj" if nested else f"{iid}.traj"
+        size = 40_000_001 if nested and i == 0 else 10
+        rows.append(ObjectInfo(prefix + path, size, str(i)))
+    return rows
+
+
+def test_sweagent_independent_selection_and_nested_paths():
+    plan = fetch.plan_dataset("sweagent", lister=_swe_listing)
+    a, b, c = plan["entries"]
+    ids = sorted((f"pkg__pkg-{i}" for i in range(202)), key=_sha1)
+    assert plan["selected_by_entry"] == {a: ids[:200], b: ids[1:101], c: ids[:100]}
+    assert plan["over_cap_in_entry"][b] == [ids[0]]
+    assert plan["planned_bytes"] == 4000
+    assert plan["items"][0]["url"].endswith(f"verified/{a}/trajs/{ids[0]}.traj")
+    assert plan["items"][200]["url"].endswith(f"verified/{b}/trajs/{ids[1]}/{ids[1]}.traj")
+    assert plan["items"][200]["etag"] == "1"
+
+
+def test_sweagent_rejects_short_or_ambiguous_listings():
+    with pytest.raises(RuntimeError, match="eligible"):
+        fetch.plan_dataset("sweagent", lister=lambda *a: _swe_listing(*a)[:20])
+    with pytest.raises(ValueError, match="duplicate"):
+        fetch.plan_dataset("sweagent", lister=lambda *a: _swe_listing(*a) * 2)
+
+
+def test_sweagent_refuses_over_budget_selection():
+    def large(bucket, prefix):
+        return [ObjectInfo(r.key, 5_500_001, r.etag) for r in _swe_listing(bucket, prefix)]
+
+    with pytest.raises(fetch.CapExceeded, match="2200000400 bytes over dataset cap 2200000000"):
+        fetch.plan_dataset("sweagent", lister=large)
+
+
+def _lmcache_listing(*args):
+    return [
+        dict(
+            type="file", path=f"data/train-{i:05}-of-00005.parquet", size=size, lfs={"oid": str(i)}
+        )
+        for i, size in enumerate([502_376_957, 555_802_662, 800_000_000])
+    ]
+
+
+def test_lmcache_only_pinned_shards():
+    plan = fetch.plan_dataset("lmcache", hf_lister=_lmcache_listing)
+    assert plan["selected"] == ["train-00000-of-00005.parquet", "train-00001-of-00005.parquet"]
+    assert plan["planned_bytes"] == 1_058_179_619
+    assert [item["sha256"] for item in plan["items"]] == ["0", "1"]
+    with pytest.raises(RuntimeError):
+        fetch.plan_dataset("lmcache", hf_lister=lambda *a: _lmcache_listing()[1:])
+
+
+def test_multi_dataset_fetch_plan(cache_home, monkeypatch):
+    from typer.testing import CliRunner
+
+    from cachetrace.cli import app
+
+    monkeypatch.setattr(fetch, "s3_list", _swe_listing)
+    monkeypatch.setattr(fetch, "hf_tree", _lmcache_listing)
+    result = CliRunner().invoke(app, ["fetch", "sweagent", "lmcache", "--plan"])
+    assert result.exit_code == 0, result.output
+    assert result.output.count("downloaded: 0 (plan only)") == 2
+    assert len(fetch.load_plan("sweagent")["items"]) == 400
+    assert len(fetch.load_plan("lmcache")["items"]) == 2
