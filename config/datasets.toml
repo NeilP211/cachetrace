@@ -8,6 +8,10 @@ download_workers = 8
 # D1: SWE-bench bash-only leaderboard runs of mini-swe-agent v2.
 # No license file in the source repo: local use, aggregates only.
 [datasets.mini_v2]
+table_id = "D1"
+source = "SWE-bench experiments, bash-only mini-swe-agent v2 runs"
+license = "no license file (local use, aggregates only)"
+exactness = "append_only_by_design"
 kind = "s3_bash_only"
 bucket_url = "https://swe-bench-submissions.s3.amazonaws.com/"
 prefix_template = "bash-only/{entry}/trajs/"
@@ -35,6 +39,10 @@ entries = [
 
 # D1b: a later run of one D1 model on the same ids, for the exploratory test-retest in E5.
 [datasets.mini_v2_retest]
+table_id = "D1b"
+source = "SWE-bench experiments, bash-only mini-swe-agent v2 rerun"
+license = "no license file (local use, aggregates only)"
+exactness = "append_only_by_design"
 kind = "s3_bash_only"
 bucket_url = "https://swe-bench-submissions.s3.amazonaws.com/"
 prefix_template = "bash-only/{entry}/trajs/"
@@ -50,6 +58,10 @@ entries = ["20260226_mini-v2.0.0_gemini-3-pro-high"]
 # D2: Exgentic agent LLM traces v2 (OpenTelemetry chat spans, 4+ harnesses x 6 benchmarks).
 # License CDLA-Permissive-2.0. Every parquet file of data/train at the pinned revision.
 [datasets.exgentic_v2]
+table_id = "D2"
+source = "Hugging Face Exgentic/agent-llm-traces-v2"
+license = "CDLA-Permissive-2.0"
+exactness = "exact"
 kind = "hf_parquet"
 repo = "Exgentic/agent-llm-traces-v2"
 revision = "a66623128fe567c67c3cc467642c671a465f8fc2"
@@ -63,6 +75,10 @@ cap_bytes = 300_000_000
 
 # D3: SWE-agent runs on SWE-bench Verified. Select independently within each entry.
 [datasets.sweagent]
+table_id = "D3"
+source = "SWE-bench experiments, verified SWE-agent runs"
+license = "no license file (local use, aggregates only)"
+exactness = "exact"
 kind = "s3_sweagent"
 bucket_url = "https://swe-bench-submissions.s3.amazonaws.com/"
 prefix_template = "verified/{entry}/trajs/"
@@ -77,6 +93,10 @@ cap_bytes = 2_200_000_000
 
 # D5: the first two contiguous shards of LMCache Agentic Traces (CC BY 4.0).
 [datasets.lmcache]
+table_id = "D5"
+source = "Hugging Face sammshen/lmcache-agentic-traces"
+license = "CC BY 4.0"
+exactness = "exact"
 kind = "lmcache_parquet"
 repo = "sammshen/lmcache-agentic-traces"
 revision = "6e043b9e89865df3aec19fd5679286b683bfd70e"
