@@ -23,7 +23,7 @@ from ..stats import MIN_N_FOR_CI, N_BOOT, SEED, reuse_stats
 from ..store import iter_dataset
 from ..tokens import TokenStore
 
-DATASETS = ("mini_v2", "exgentic_v2")
+DATASETS = ("mini_v2", "exgentic_v2", "sweagent", "lmcache")
 SCOPES = ("prev", "thread", "best")
 MINIMUMS = (0, 1024, 4096)
 REFERENCE_N = 20
@@ -45,6 +45,8 @@ class Totals:
     calls: int
     prompt: int
     hits: dict[tuple[str, int, int], int]
+    # Calls after the first whose input starts with the whole previous input (lcp_prev == n_prev).
+    full_prev: int = 0
 
 
 def check_monotone(counts: Sequence[int]) -> None:
@@ -77,7 +79,10 @@ def measure(t: Trajectory, renderer: ChatMLGeneric, store: TokenStore, *, check:
                     counts.append(k)
                     hits[scope, m, b] += k
                 check_monotone(counts)
-    return Totals(len(records), sum(r.n_tokens for r in records), dict(hits))
+    full_prev = sum(
+        1 for a, b in zip(records, records[1:], strict=False) if b.lcp_prev == a.n_tokens
+    )
+    return Totals(len(records), sum(r.n_tokens for r in records), dict(hits), full_prev)
 
 
 def summarize(rows: list[Totals]) -> dict:
@@ -91,10 +96,17 @@ def summarize(rows: list[Totals]) -> dict:
                 cached = [row.hits[scope, m, b] for row in rows]
                 series.append({"B": b, **reuse_stats(cached, prompt)})
             grid[scope][str(m)] = series
+    after_first = sum(max(row.calls - 1, 0) for row in rows)
+    full_prev = sum(row.full_prev for row in rows)
     return {
         "trajectories": len(rows),
         "calls": sum(row.calls for row in rows),
         "prompt_tokens": sum(prompt),
+        "prev_full_prefix": {
+            "calls_after_first": after_first,
+            "lcp_prev_eq_n_prev": full_prev,
+            "share": full_prev / after_first if after_first else None,
+        },
         "ci_reportable": len(rows) >= MIN_N_FOR_CI,
         "grid": grid,
     }
@@ -239,6 +251,7 @@ def run(
                             raise ValueError(f"normalized store changed during census for {key}")
                         cell = {
                             **options,
+                            "source_sha256": code,
                             "scaffold": key.scaffold,
                             "entry": key.entry,
                             "exactness": t.exactness,
@@ -255,6 +268,13 @@ def run(
             if tok == tokenizers[0]:
                 calls_split += calls
             cells.extend(finished)
+            for cell in sorted(finished, key=lambda c: c["entry"]):
+                full = cell["prev_full_prefix"]
+                share = "n/a" if full["share"] is None else f"{full['share']:.4f}"
+                echo(
+                    f"  {cell['entry']} {tok}: share of calls with lcp_prev == n_prev "
+                    f"{share} ({full['lcp_prev_eq_n_prev']}/{full['calls_after_first']})"
+                )
             echo(
                 f"{ds} {tok}: cells {len(finished)} trajectories "
                 f"{sum(c['trajectories'] for c in finished)} calls {calls} "
@@ -297,3 +317,24 @@ def run(
             cells, key=lambda c: (c["dataset"], c["scaffold"], c["entry"], c["tokenizer"])
         ),
     }
+
+
+def merge(old: dict | None, new: dict) -> dict:
+    """Replace the cells of the (dataset, tokenizer) pairs just computed and keep the rest.
+
+    A kept cell carries the source hash it was computed with, so mixed code versions stay visible.
+    """
+    if not old or old.get("split") != new["split"]:
+        return new
+    done = {(c["dataset"], c["tokenizer"]) for c in new["cells"]}
+    kept = []
+    for c in old.get("cells", []):
+        if (c["dataset"], c["tokenizer"]) in done:
+            continue
+        kept.append({"source_sha256": old.get("source_sha256"), **c})
+    out = dict(new)
+    out["dataset_revisions"] = {**old.get("dataset_revisions", {}), **new["dataset_revisions"]}
+    out["cells"] = sorted(
+        kept + new["cells"], key=lambda c: (c["dataset"], c["scaffold"], c["entry"], c["tokenizer"])
+    )
+    return out

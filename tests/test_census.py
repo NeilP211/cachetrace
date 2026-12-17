@@ -242,3 +242,40 @@ def test_figure_shared_scale_includes_lower_confidence_limits():
     assert 50 < left.get_xlim()[0] < 67
     assert left.get_xlim()[1] >= 100
     figure["plt"].close(fig)
+
+
+def test_full_previous_prefix_share_is_counted_and_printed(census_input):
+    r = CliRunner().invoke(cli.app, ARGS)
+    assert r.exit_code == 0, (r.output, r.exception)
+    a = next(c for c in json.loads(census_input.read_text())["cells"] if c["entry"] == "A")
+    # Every second trajectory resends the same input, so its second call extends the first.
+    assert a["prev_full_prefix"] == {"calls_after_first": 15, "lcp_prev_eq_n_prev": 15, "share": 1}
+    assert "A qwen3: share of calls with lcp_prev == n_prev 1.0000 (15/15)" in r.output
+    assert "B qwen3: share of calls with lcp_prev == n_prev n/a (0/0)" in r.output
+    assert all(
+        c["source_sha256"] == json.loads(census_input.read_text())["source_sha256"]
+        for c in json.loads(census_input.read_text())["cells"]
+    )
+
+
+def test_census_merges_cells_of_other_datasets(census_input):
+    foreign = {"dataset": "exgentic_v2", "tokenizer": "o200k", "scaffold": "s", "entry": "e"}
+    stale = {"dataset": "mini_v2", "tokenizer": "qwen3", "scaffold": "mini", "entry": "A"}
+    census_input.parent.mkdir(parents=True, exist_ok=True)
+    census_input.write_text(
+        json.dumps(
+            {
+                "split": "dev",
+                "source_sha256": "old",
+                "dataset_revisions": {"exgentic_v2": "r"},
+                "cells": [foreign, stale],
+            }
+        )
+    )
+    r = CliRunner().invoke(cli.app, ARGS)
+    assert r.exit_code == 0, (r.output, r.exception)
+    doc = json.loads(census_input.read_text())
+    assert {"source_sha256": "old", **foreign} in doc["cells"]
+    assert stale not in doc["cells"] and len(doc["cells"]) == 3
+    assert set(doc["dataset_revisions"]) == {"exgentic_v2", "mini_v2"}
+    assert e1_census.merge({"split": "main", "cells": [foreign]}, doc) == doc

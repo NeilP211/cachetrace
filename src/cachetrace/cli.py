@@ -384,7 +384,8 @@ def census(
         typer.echo(f"census failed: {e}", err=True)
         raise typer.Exit(1) from e
     out = RESULTS_DIR / split / "e1_census.json"
-    e1.write_json(out, doc)
+    old = json.loads(out.read_text()) if out.exists() else None
+    e1.write_json(out, e1.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
