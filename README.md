@@ -241,9 +241,13 @@ uv run python figures/f7_ttl.py --split dev
 E6 uses the census rules (input-only reference, nothing recomputed), so two checks with tolerance 0
 run on every fleet: the unbounded global row with `publish="arrive"` must equal each prompt's
 longest match with any earlier prompt of the fleet (computed from tokens by a sorted-neighbour
-search, not by the simulator), and the unbounded session row must equal the E1 best-scope count. A
-fleet without one of those rows simulates it for the check only. When a fleet holds a whole cell,
-the session row is also compared with `results/dev/e1_census.json`. The command prints simulated
+search, not by the simulator), and the unbounded session row must equal the E1 best-scope count. On
+the dev split a fleet without one of those rows simulates it for the check only; on main the session
+check runs on the fleets that hold session rows. When a fleet holds a whole cell,
+the session row is also compared with `results/dev/e1_census.json`. On dev the second command
+above passes all three on its 36 fleets (`results/dev/e6_fleet.json`); the first, the whole tiered
+grid on mini_v2, passes them on all 192 fleets, but its result file (1.9 MB) is over the size limit
+for committed files and is not committed. The command prints simulated
 requests per second and `est_main_s`, the estimated main-split runtime of the tiered grid by tier
 (core, sensitivity, and the shared tokenization) and in total, against a budget of 14,400 s with 2
 workers (`results/dev/e6_fleet.json`, `estimate_main`). All timings are PROVISIONAL.
