@@ -1,4 +1,4 @@
-.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual
+.PHONY: test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -8,6 +8,10 @@ RENDERER ?= $(if $(filter qwen38,$(TOKENIZER)),native_jinja,chatml_generic)
 
 test:
 	uv run pytest -q
+
+# Oracle 4 at 50,000 generated fleets: the fast simulator against the reference.
+test-long:
+	CACHETRACE_DIFF_EXAMPLES=50000 uv run pytest -q tests/test_sim_cache.py -k differential
 
 lint:
 	uv run ruff check .
