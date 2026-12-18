@@ -91,6 +91,27 @@
       "tokens_checked": 35516254,
       "tool_call_separator": "qwen3",
       "trajectories": 51
+    },
+    "qwen38/open_swe_traces/native_jinja": {
+      "calls_checked": 93118,
+      "calls_encoded_whole": 2005,
+      "commit": "3ed6ff0aea1f58c5872dfb83ae8829e32a2df574",
+      "dataset": "open_swe_traces",
+      "fallback": null,
+      "include_tools": true,
+      "inputs_sha256": "ff34bb03ccd2ae90198a288b82a8748d617cec7c2b861ef82f8963ecaa899bef",
+      "mismatch_examples": [],
+      "mismatches": 0,
+      "mode": "last_call_prefix",
+      "renderer": "native_jinja",
+      "split": "dev",
+      "template": "qwen38/chat_template.jinja",
+      "template_kwargs": {},
+      "template_sha256": "af16f654968d47d09a6c604e00370b12dbc21f76456f59c9e98b82e84d9f6375",
+      "tokenizer": "qwen38",
+      "tokenizer_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+      "tokens_checked": 131166657,
+      "trajectories": 2005
     }
   }
 }
