@@ -155,6 +155,65 @@ message, if present, is last. Failing trajectories are dropped with reason `not_
 - Normalize 2026-12-17: 400 listed, 400 kept; calls lm_32b 8,498, claude-4-sonnet 6,068, kimi
   2,940; autosubmit steps 78, 4, 18; hidden calls 71, 3, 10.
 
+## D4 `open_swe_traces`: Open-SWE-Traces, five harnesses, final message lists
+
+- Source: Hugging Face `nvidia/Open-SWE-Traces`, revision
+  `ff9795fd83e47a856aacbbe8c3775ba5ec3100c8`, license CC BY 4.0.
+- Directories: `data/<harness>/qwen38_27b/scale-swe/` (teacher Qwen3.8-27B) for the harnesses
+  claudecode, minisweagent, opencode, openhands and sweagent, and the files directly under
+  `data/<harness>/qwen38_flash_next/scale-swe/`. The flash_next directories also hold
+  `thinking-low/` and `thinking-medium/` subfolders; the plan lists them and does not fetch them.
+- Exactness: `reconstructed`. Rows carry the final `messages` list (role, content,
+  reasoning_content, tool_calls; tool messages have no call id) and `tools` (a list of JSON tool
+  definitions). There are no per-call inputs, timestamps or token counts, so calls come from
+  `reconstruct.append_only` and every trajectory is labeled `reconstructed`
+  (`final_kind = published`).
+- Scaffold configuration: neither the dataset card at this revision nor `metadata` (category,
+  teacher_model, reference_patch, model_patch) states harness versions or history processing; the
+  loader records `metadata_keys` and `scaffold_config_in_metadata` per trajectory.
+- Split key: task, `sha1("scale-swe:" + instance_id)`.
+
+### Row-group plan (`cachetrace fetch open_swe_traces --plan`)
+
+The planner lists each directory at the pinned revision, reads every shard footer with range
+requests, enumerates all (shard, row group) pairs in path order, shuffles them with
+`random.Random("20261214:<harness>/<teacher>")` and takes them in that order until at least 12
+row groups (qwen38_27b; 4 for flash_next) and, for qwen38_27b, 2,600 rows are selected. Only the
+columns `instance_id, trajectory_id, repo, license, language, messages, tools, resolved,
+metadata.category, metadata.teacher_model, hf_dataset_name` are read (the patch columns are about
+17% of a shard and are not needed). Planned bytes are the compressed sizes of those column chunks;
+each row group is stored as one local parquet file (zstd level 9) under
+`raw/open_swe_traces/<harness>/<teacher>/`, and its manifest row records the source bytes, row
+count and the sha256 of the local file. Total planned 1,188,448,712 bytes (cap 1,400,000,000);
+local files 946,236,168 bytes.
+
+| Entry | Shards | Row groups listed | Rows listed | Picked | Rows | Planned bytes | Picks (shard/row group) |
+|---|---|---|---|---|---|---|---|
+| `claudecode/qwen38_27b` | 7 | 71 | 15081 | 13 | 2631 | 166611267 | 00000-of-00007/rg00, 00000-of-00007/rg01, 00000-of-00007/rg06, 00001-of-00007/rg02, 00001-of-00007/rg06, 00001-of-00007/rg09, 00002-of-00007/rg00, 00002-of-00007/rg08, 00003-of-00007/rg03, 00003-of-00007/rg12, 00004-of-00007/rg05, 00004-of-00007/rg11, 00006-of-00007/rg00 |
+| `minisweagent/qwen38_27b` | 22 | 216 | 53553 | 12 | 2929 | 171753734 | 00002-of-00022/rg01, 00003-of-00022/rg07, 00004-of-00022/rg04, 00005-of-00022/rg08, 00007-of-00022/rg05, 00008-of-00022/rg04, 00008-of-00022/rg06, 00011-of-00022/rg06, 00016-of-00022/rg01, 00019-of-00022/rg01, 00019-of-00022/rg06, 00019-of-00022/rg09 |
+| `opencode/qwen38_27b` | 7 | 61 | 15562 | 12 | 3076 | 181739762 | 00000-of-00007/rg00, 00000-of-00007/rg03, 00000-of-00007/rg07, 00000-of-00007/rg09, 00001-of-00007/rg02, 00001-of-00007/rg09, 00002-of-00007/rg00, 00002-of-00007/rg06, 00004-of-00007/rg02, 00004-of-00007/rg03, 00006-of-00007/rg00, 00006-of-00007/rg01 |
+| `openhands/qwen38_27b` | 6 | 67 | 12541 | 14 | 2721 | 191000515 | 00000-of-00006/rg07, 00000-of-00006/rg09, 00001-of-00006/rg09, 00002-of-00006/rg00, 00002-of-00006/rg10, 00002-of-00006/rg11, 00002-of-00006/rg14, 00003-of-00006/rg02, 00004-of-00006/rg01, 00004-of-00006/rg04, 00004-of-00006/rg05, 00004-of-00006/rg08, 00004-of-00006/rg09, 00004-of-00006/rg10 |
+| `sweagent/qwen38_27b` | 7 | 70 | 15727 | 13 | 2762 | 187400198 | 00000-of-00007/rg01, 00000-of-00007/rg07, 00002-of-00007/rg03, 00002-of-00007/rg08, 00003-of-00007/rg01, 00003-of-00007/rg07, 00003-of-00007/rg10, 00004-of-00007/rg08, 00005-of-00007/rg03, 00005-of-00007/rg06, 00005-of-00007/rg07, 00006-of-00007/rg01, 00006-of-00007/rg03 |
+| `claudecode/qwen38_flash_next` | 7 | 63 | 15382 | 4 | 859 | 57598317 | 00000-of-00007/rg06, 00001-of-00007/rg09, 00002-of-00007/rg02, 00005-of-00007/rg09 |
+| `minisweagent/qwen38_flash_next` | 7 | 63 | 16063 | 4 | 1094 | 62051107 | 00000-of-00007/rg04, 00000-of-00007/rg07, 00001-of-00007/rg07, 00002-of-00007/rg02 |
+| `opencode/qwen38_flash_next` | 7 | 40 | 16171 | 4 | 1436 | 51391738 | 00001-of-00007/rg01, 00003-of-00007/rg03, 00005-of-00007/rg05, 00005-of-00007/rg06 |
+| `openhands/qwen38_flash_next` | 6 | 53 | 13271 | 4 | 1074 | 59607718 | 00000-of-00006/rg04, 00000-of-00006/rg07, 00001-of-00006/rg01, 00001-of-00006/rg03 |
+| `sweagent/qwen38_flash_next` | 7 | 63 | 15593 | 4 | 1036 | 59294356 | 00001-of-00007/rg05, 00004-of-00007/rg00, 00005-of-00007/rg07, 00006-of-00007/rg00 |
+
+### Markers recorded by `loaders/open_swe_traces.py`
+
+Observation messages (tool turns and user turns after the task) are searched for two kinds of
+marker, by name:
+- history elision (an earlier observation replaced by a placeholder): `sweagent_last_n`
+  (SWE-agent `last_n_observations` marker), `tool_result_cleared`, `earlier_output_omitted`;
+  stored in `flags.elision_markers_seen`;
+- truncation of one long observation when it was produced (append-only safe):
+  `response_clipped`, `output_truncated`, `n_omitted`; stored in `flags.truncation_markers_seen`.
+
+`normalize` prints per entry whether any elision marker was seen. The patterns are a search list,
+not a classifier: no match means none of these templates appears, not that no history processing
+happened.
+
 ## D5 `lmcache`: LMCache agentic traces
 
 - Source: Hugging Face dataset `sammshen/lmcache-agentic-traces`, revision
@@ -194,3 +253,4 @@ Rendering choices that touch the datasets:
   tool definitions, so every D1 render leaves them out and renders stay comparable across the
   twelve entries. The static tool-definition prefix is therefore not part of D1 token counts.
 - D2 renders its tool definitions (they are recorded per call).
+- D4 renders its tool definitions (one `tools` message first in every reconstructed call).

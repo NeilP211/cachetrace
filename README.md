@@ -109,6 +109,28 @@ resample trajectories. The run checks that the identity reproduces the E1 census
 the same token verification as E1. Finished cells are kept under
 `~/.cache/cachetrace/work/e4_counterfactual/`.
 
+### Open-SWE-Traces (D4) and the elision sensitivity bound
+
+D4 publishes final message lists only, so its calls are the append-only reconstruction and every
+trajectory is labeled `reconstructed`. The fetch reads seeded random row groups per harness and
+teacher with HTTP range requests (selected columns only; the plan is in `docs/datasets.md`).
+
+```
+make fetch-d4 normalize-d4
+make verify-tokens SPLIT=dev DATASETS=open_swe_traces
+uv run cachetrace census --split dev --datasets open_swe_traces --tokenizers qwen3
+uv run cachetrace counterfactual --split dev --datasets open_swe_traces --transforms elide
+```
+
+`normalize` prints per (harness, teacher) entry the kept trajectories, calls, `resolved` count and
+whether any known elision marker appears in observation messages, then the number of tasks each
+harness shares with `minisweagent` for the same teacher. For reconstructed datasets
+`verify-tokens` encodes the last call of each trajectory as a whole string and checks that every
+earlier call's chunk list is a prefix of it (cut at a message boundary) plus the same
+generation-prompt chunks; a call that is not such a prefix is encoded whole as well. The
+counterfactual run applies the elision grid that `transform-check` validated on SWE-agent to the
+five harnesses; on D4 that is a sensitivity bound, not a measurement of what these harnesses sent.
+
 ## Provider delivery (E5)
 
 `provider.py` compares, for consecutive calls t and t+1 of a mini-swe-agent run, the cache read the

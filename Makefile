@@ -1,4 +1,4 @@
-.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-tok verify-tokens provider tables counterfactual
+.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -35,6 +35,12 @@ fetch-d3d5:
 
 normalize-d3d5:
 	uv run cachetrace normalize sweagent lmcache --split all
+
+fetch-d4:
+	uv run cachetrace fetch open_swe_traces
+
+normalize-d4:
+	uv run cachetrace normalize open_swe_traces --split all
 
 tables:
 	uv run python tools/make_tables.py T1 T2

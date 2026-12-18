@@ -28,6 +28,12 @@ reason and the before and after numbers.
   astropy__astropy-13453, django__django-11815, django__django-16139, astropy__astropy-14096,
   astropy__astropy-14598, django__django-14787, astropy__astropy-14365) are disclosed here; they
   were not added to the probe exclusions, so the split fixed in M1 is unchanged.
+- Loader development for Open-SWE-Traces (D4), 2026-12-17: the shard footers of every listed
+  file (row counts and column sizes), and the structure of one row of one claudecode row group
+  (message roles, field types and lengths, metadata keys; no message text was printed and no
+  instance id was read). The normalize pass over all fetched rows (main included) counts
+  trajectories, calls, `resolved`, shared task ids between harnesses and marker matches in
+  observation messages. No token-level reuse number or transform result was computed on main.
 - A dev-only diagnostic of calls that do not extend the previous prompt (D3 and D5, qwen3), which
   found the renderer newline rule described in `docs/datasets.md` and the README.
 - When this plan was committed no token-level reuse number, gap ratio or delivery ratio had been computed on any split; since then such numbers are computed on dev only.
