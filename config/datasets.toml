@@ -141,7 +141,10 @@ cap_bytes = 1_400_000_000
 
 [datasets.open_swe_traces.teachers.qwen38_27b]
 path_template = "data/{harness}/qwen38_27b/scale-swe"
+# Row groups hold 187 to 258 rows on average depending on the harness (footers), so the plan takes
+# at least 12 and continues in seeded order until 2,600 rows (2,500 kept plus room for drops).
 row_groups = 12
+min_rows = 2_600
 
 # The files directly under scale-swe; the thinking-low and thinking-medium subfolders are listed
 # in the plan and not fetched.

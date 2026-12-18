@@ -324,9 +324,10 @@ def plan_row_groups(
     """Seeded random row groups per (harness, teacher) of a pinned HF parquet dataset.
 
     Lists each directory at the pinned revision, reads every shard footer, enumerates all
-    (shard, row group) pairs in path order and samples ``row_groups`` of them with
-    ``random.Random(f"{seed}:{harness}/{teacher}")``. Planned bytes are the compressed sizes
-    of the selected columns, which is what the range reads transfer.
+    (shard, row group) pairs in path order, shuffles them with
+    ``random.Random(f"{seed}:{harness}/{teacher}")`` and takes them in that order until at least
+    ``row_groups`` row groups and ``min_rows`` rows (default 0) are selected. Planned bytes are
+    the compressed sizes of the selected columns, which is what the range reads transfer.
     """
     import random
 
@@ -355,11 +356,21 @@ def plan_row_groups(
             listed[entry] = len(files)
             rg_listed[entry] = len(pairs)
             rows_listed[entry] = sum(rg["rows"] for _, _, rg in pairs)
-            want = tcfg["row_groups"]
+            want, min_rows = tcfg["row_groups"], tcfg.get("min_rows", 0)
             if len(pairs) < want:
                 raise RuntimeError(f"{entry}: {len(pairs)} row groups listed, need {want}")
-            rng = random.Random(f"{cfg['seed']}:{entry}")
-            picks = sorted(rng.sample(range(len(pairs)), want))
+            # A seeded permutation, taken in order until both the row-group and row minimums hold.
+            order = list(range(len(pairs)))
+            random.Random(f"{cfg['seed']}:{entry}").shuffle(order)
+            picks, rows = [], 0
+            for p in order:
+                if len(picks) >= want and rows >= min_rows:
+                    break
+                picks.append(p)
+                rows += pairs[p][2]["rows"]
+            if rows < min_rows:
+                raise RuntimeError(f"{entry}: {rows} rows listed, need {min_rows}")
+            picks.sort()
             selected[entry] = []
             for p in picks:
                 k, g, rg = pairs[p]

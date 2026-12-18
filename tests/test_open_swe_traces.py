@@ -75,6 +75,21 @@ def test_plan_row_groups_is_seeded_and_counts_selected_columns_only():
     assert [i["iid"] for i in other["items"]] != [i["iid"] for i in p1["items"]]
 
 
+def test_plan_row_groups_continues_until_the_row_minimum():
+    cfg = _cfg()
+    cfg["teachers"]["t1"]["min_rows"] = 50  # 3 row groups hold at most 39 rows
+    p = fetch.plan_row_groups("open_swe_traces", cfg, _lister, _footer)
+    rows = sum(i["rows"] for i in p["items"] if i["entry"] == "sweagent/t1")
+    n = len(p["selected_by_entry"]["sweagent/t1"])
+    assert rows >= 50 and n in (4, 5)
+    # Removing the last pick would fall under the minimum: the plan stops as soon as it holds.
+    base = fetch.plan_row_groups("open_swe_traces", _cfg(), _lister, _footer)
+    assert base["selected_by_entry"]["sweagent/t1"][0] in p["selected_by_entry"]["sweagent/t1"]
+    cfg["teachers"]["t1"]["min_rows"] = 10_000
+    with pytest.raises(RuntimeError, match="rows"):
+        fetch.plan_row_groups("open_swe_traces", cfg, _lister, _footer)
+
+
 def test_plan_row_groups_enforces_caps():
     with pytest.raises(CapExceeded):
         fetch.plan_row_groups("open_swe_traces", _cfg(cap_bytes=500), _lister, _footer)
