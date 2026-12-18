@@ -647,6 +647,122 @@ def counterfactual(
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
+def _floats(text: str) -> list[float]:
+    return [float(x) for x in text.split(",") if x.strip()]
+
+
+def _words(text: str) -> list[str]:
+    return list(dict.fromkeys(x.strip() for x in text.split(",") if x.strip()))
+
+
+@app.command()
+def fleet(
+    split: str = typer.Option("dev", "--split"),
+    dataset: str = typer.Option("mini_v2", "--dataset", help="comma-separated"),
+    concurrency: str | None = typer.Option(None, "--concurrency", help="comma-separated"),
+    capacity_x: str | None = typer.Option(None, "--capacity-x", help="multiples of W, or inf"),
+    policy: str | None = typer.Option(None, "--policy", help="lru,clairvoyant"),
+    block: str | None = typer.Option(None, "--block", help="block sizes, comma-separated"),
+    ttl: str | None = typer.Option(None, "--ttl", help="seconds, or inf"),
+    scope: str | None = typer.Option(None, "--scope", help="global,session"),
+    publish: str | None = typer.Option(None, "--publish", help="done,arrive"),
+    seeds: int | None = typer.Option(None, "--seeds", min=1),
+) -> None:
+    """E6: capacity, eviction, TTL and cross-trajectory sharing on fleets of sessions."""
+    _guarded(split)
+    from .experiments import e6_fleet as e6
+    from .tokens import TokenizerFileError
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("fleet requires a single split")
+    names = _words(dataset)
+    if not set(names).issubset(e6.DATASETS):
+        raise typer.BadParameter(f"choose datasets from {e6.DATASETS}")
+    full = e6.load_config()
+    grid = dict(full)
+    if concurrency is not None:
+        grid["concurrency"] = _floats(concurrency)
+    if capacity_x is not None:
+        grid["capacity_x"] = _floats(capacity_x)
+    if policy is not None:
+        grid["policies"] = _words(policy)
+    if block is not None:
+        grid["block_sizes"] = [int(b) for b in _words(block)]
+    if ttl is not None:
+        grid["ttl_s"] = _floats(ttl)
+    if scope is not None:
+        grid["scopes"] = _words(scope)
+    if publish is not None:
+        grid["publish"] = _words(publish)
+    if seeds is not None:
+        grid["seeds"] = seeds
+    if not set(grid["policies"]) <= {"lru", "clairvoyant"} or not grid["policies"]:
+        raise typer.BadParameter("policies are lru and clairvoyant")
+    if not set(grid["scopes"]) <= {"global", "session"} or "global" not in grid["scopes"]:
+        raise typer.BadParameter("scopes are global and session, and global is required")
+    if not set(grid["publish"]) <= {"done", "arrive"} or not grid["publish"]:
+        raise typer.BadParameter("publish settings are done and arrive")
+    opts = {
+        "grid": grid,
+        "full_grid": full,
+        "concurrency": grid["concurrency"],
+        "block_sizes": grid["block_sizes"],
+        "cache_key": {k: e6._jsonable(v) for k, v in grid.items()},
+    }
+    try:
+        doc = e6.run(split, names, opts, RESULTS_DIR, typer.echo)
+    except (OSError, ValueError, TokenizerFileError) as e:
+        typer.echo(f"fleet failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    failed = False
+    labels = {
+        "global_unbounded_arrive_vs_lcp_over_earlier_requests": "check unbounded global row "
+        "(publish=arrive) vs longest match over all earlier requests",
+        "session_unbounded_arrive_vs_e1_best_scope": "check unbounded session row "
+        "(publish=arrive) vs E1 best scope",
+        "session_vs_e1_census_json": "check unbounded session row vs results e1_census.json",
+    }
+    for key, label in labels.items():
+        n, bad = doc["checks"][key]
+        if not n:
+            typer.echo(f"{label}: not run")
+            failed |= key != "session_vs_e1_census_json"
+        elif bad:
+            typer.echo(f"{label}: FAILED ({bad} of {n} fleets differ)")
+            failed = True
+        else:
+            typer.echo(f"{label}: ok ({n} fleets, tolerance 0)")
+    typer.echo(f"rows with overflow_blocks: {doc['rows_with_overflow_counts']}")
+    for b, t in doc["throughput"].items():
+        typer.echo(
+            f"simulated requests per second: {t['requests_per_s']:.0f} at B={b} "
+            f"({t['requests_simulated']} requests in {t['sim_s']:.1f} s) PROVISIONAL"
+        )
+    calib = doc["calibration"]
+    if calib:
+        for b, v in calib["per_block_size"].items():
+            typer.echo(
+                f"calibration B={b}: {v['sim_requests_per_s']:.0f} simulated requests per second, "
+                f"{v['fleet_s_per_request'] * 1e3:.3f} ms per request per fleet over "
+                f"{calib['settings']} settings PROVISIONAL"
+            )
+    est = doc["estimate_main"]
+    if est:
+        typer.echo(
+            f"est_main_s: {est['est_main_s']:.1f} PROVISIONAL (full E6 grid, max_sessions "
+            f"{est['max_sessions']}, {est['workers']} workers, budget {est['budget_s']} s)"
+        )
+        typer.echo(f"max_sessions within budget: {est['max_sessions_within_budget']}")
+    typer.echo(f"cells computed: {doc['cells_computed']}")
+    typer.echo(f"elapsed_s: {doc['elapsed_s']:.1f} PROVISIONAL")
+    out = RESULTS_DIR / split / "e6_fleet.json"
+    old = json.loads(out.read_text()) if out.exists() else None
+    e6.write_json(out, e6.merge(old, doc))
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command("transform-check")
 def transform_check(
     dataset: str = typer.Option("sweagent", "--dataset"),
