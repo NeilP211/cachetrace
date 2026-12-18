@@ -9,18 +9,38 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_render import CONV1, CONV2, CONV3, GOLD1
+from test_render_native import NCONV1, NCONV2, NCONV3
 
 from cachetrace.fetch import plan_tokenizer
-from cachetrace.render import IM_END, IM_START, ChatMLGeneric, Chunk, render_text, special
+from cachetrace.render import (
+    IM_END,
+    IM_START,
+    ChatMLGeneric,
+    Chunk,
+    render_text,
+    renderer_for,
+    special,
+)
 from cachetrace.schema import Call, Message, MessageTable, Trajectory, tools_message
 from cachetrace.tokens import TokenizerFileError, TokenStore, load_tokenizer, tiktoken_cache_name
 
 QWEN3_SHA = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+QWEN38_SHA = "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3"
 
 
 @pytest.fixture(scope="module")
 def qwen3():
     return TokenStore("qwen3")
+
+
+@pytest.fixture(scope="module")
+def qwen38():
+    return TokenStore("qwen38")
+
+
+@pytest.fixture(scope="module")
+def native():
+    return renderer_for("native_jinja", {"native_template": "qwen38"})
 
 
 @pytest.fixture(scope="module")
@@ -189,3 +209,51 @@ def test_token_commands_refuse_main_without_freeze(tmp_path, monkeypatch):
     ):
         r = CliRunner().invoke(app, args)
         assert r.exit_code == 2
+
+
+def test_qwen38_file_is_the_pinned_one(qwen38):
+    assert qwen38.sha256 == QWEN38_SHA
+    assert qwen38.tok.special(IM_START) == [248045]
+    assert qwen38.tok.special(IM_END) == [248046]
+
+
+@pytest.mark.parametrize("conv", [NCONV1, NCONV2, NCONV3])
+def test_qwen38_native_golden_chunkwise_equals_whole(qwen38, native, conv):
+    t, c = one_call(conv)
+    chunks = native.chunks(t, c)
+    a = qwen38.chunkwise_ids(chunks)
+    assert a.tolist() == qwen38.whole_ids(chunks).tolist()
+    assert a[0] == 248045
+
+
+# Messages the native template accepts anywhere after the system message and the task.
+NATIVE_MSGS = [
+    *(m for m in NCONV1 + NCONV2 + NCONV3 if m.role not in ("system", "tools")),
+    *(m for m in FIXTURE_MSGS if m.role not in ("system", "tools")),
+]
+NATIVE_SYSTEMS = [m for m in NCONV1 + NCONV3 + FIXTURE_MSGS if m.role == "system"]
+
+
+@settings(
+    max_examples=150, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
+@given(
+    picks=st.lists(st.sampled_from(range(len(NATIVE_MSGS))), max_size=12),
+    system=st.one_of(st.none(), st.sampled_from(range(len(NATIVE_SYSTEMS)))),
+    tools=st.booleans(),
+    task=st.text(max_size=40),
+    gen=st.booleans(),
+)
+def test_qwen38_native_chunkwise_equals_whole_string(
+    qwen38, native, picks, system, tools, task, gen
+):
+    msgs = [NCONV1[0]] if tools else []
+    if system is not None:
+        msgs.append(NATIVE_SYSTEMS[system])
+    msgs.append(Message.make("user", task or "task"))
+    msgs += [NATIVE_MSGS[i] for i in picks]
+    table = MessageTable()
+    idx = [table.add(m) for m in msgs]
+    t = Trajectory("t", "d", "s", None, None, None, None, "exact", table.msgs, [Call(0, idx)])
+    chunks = native.chunks(t, t.calls[0], generation_prompt=gen)
+    assert qwen38.chunkwise_ids(chunks).tolist() == qwen38.whole_ids(chunks).tolist()
