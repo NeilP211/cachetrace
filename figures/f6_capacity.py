@@ -1,0 +1,99 @@
+"""F6: hit ratio relative to the unbounded cache vs capacity / W, lru and clairvoyant.
+
+Reads results/<split>/e6_fleet.json; writes results/<split>/fig/f6_capacity.{pdf,png}. One
+panel per cell (scaffold and model entry); one line per policy, publish setting, concurrency
+and block size; the band is the range over seeds.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+from cachetrace import cli  # noqa: E402
+
+# Okabe-Ito
+POLICY = {"lru": "#0072B2", "clairvoyant": "#D55E00"}
+DASH = {"done": "-", "arrive": "--"}
+PREFIX = "20260217_mini-v2.0.0_"
+
+
+def capacity_rows(cell: dict) -> dict:
+    """(policy, publish, concurrency, B) -> sorted [(capacity_x, lo, hi)] over finite capacities."""
+    lines: dict = {}
+    for r in cell["rows"]:
+        if r["scope"] != "global" or r["ttl_s"] != "none" or r["capacity_x"] == "inf":
+            continue
+        if r["gap_scale"] not in (None, 1.0) or r["R_rel_ideal_range"] is None:
+            continue
+        key = (r["policy"], r["publish"], r["concurrency"], r["block_size"])
+        lo, hi = r["R_rel_ideal_range"]
+        lines.setdefault(key, []).append((float(r["capacity_x"]), lo, hi))
+    return {k: sorted(v) for k, v in lines.items()}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--split", default="dev")
+    args = ap.parse_args()
+    doc = json.loads((cli.RESULTS_DIR / args.split / "e6_fleet.json").read_text())
+    cells = doc["cells"]
+    ncol = min(4, len(cells))
+    nrow = math.ceil(len(cells) / ncol)
+    fig, axes = plt.subplots(
+        nrow, ncol, figsize=(3.0 * ncol, 2.4 * nrow), squeeze=False, constrained_layout=True
+    )
+    configs = set()
+    for ax, cell in zip(axes.flat, cells, strict=False):
+        for (policy, publish, conc, b), pts in capacity_rows(cell).items():
+            configs.add((conc, b))
+            xs = [p[0] for p in pts]
+            ax.fill_between(
+                xs, [p[1] for p in pts], [p[2] for p in pts], color=POLICY[policy], alpha=0.15, lw=0
+            )
+            ax.plot(
+                xs,
+                [(p[1] + p[2]) / 2 for p in pts],
+                DASH[publish],
+                color=POLICY[policy],
+                lw=1.2,
+                marker="o",
+                ms=3,
+            )
+        ax.set_xscale("log", base=2)
+        ax.set_ylim(0, 1.02)
+        ax.grid(alpha=0.3)
+        ax.set_title(f"{cell['dataset']} {cell['entry'].removeprefix(PREFIX)}", fontsize=8)
+        ax.set_xlabel("capacity / W")
+        ax.set_ylabel("hit ratio / unbounded")
+    for ax in list(axes.flat)[len(cells) :]:
+        ax.axis("off")
+    handles = [plt.Line2D([], [], color=c, lw=1.5) for c in POLICY.values()]
+    handles += [plt.Line2D([], [], color="black", ls=d, lw=1.2) for d in DASH.values()]
+    labels = list(POLICY) + [f"publish={p}" for p in DASH]
+    fig.legend(handles, labels, loc="outside lower center", ncol=4, fontsize=8, frameon=False)
+    configs_text = ", ".join(f"concurrency {c:g} B={b}" for c, b in sorted(configs))
+    fig.text(
+        0.01,
+        0.995,
+        f"split={doc['split']}; {configs_text}; band: range over seeds",
+        fontsize=7,
+        va="top",
+    )
+    out = cli.RESULTS_DIR / args.split / "fig"
+    out.mkdir(parents=True, exist_ok=True)
+    for ext in ("pdf", "png"):
+        p = out / f"f6_capacity.{ext}"
+        meta = {"CreationDate": None} if ext == "pdf" else {"Software": None}
+        fig.savefig(p, dpi=200 if ext == "png" else None, metadata=meta)
+        print(f"written: {p.relative_to(cli.RESULTS_DIR.parent)}")
+
+
+if __name__ == "__main__":
+    main()
