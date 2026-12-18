@@ -19,26 +19,6 @@ from cachetrace.store import PartWriter, part_path
 FLEET = ["fleet", "--split", "dev", "--dataset", "mini_v2"]
 
 
-def test_full_grid_settings():
-    grid = e6.load_config()
-    s = e6.settings(grid)
-    # Per publish: 5 finite capacities x 2 policies + the unbounded row, 3 finite TTLs,
-    # and the session-scope row.
-    assert len(s) == 2 * (5 * 2 + 1 + 3 + 1)
-    assert sum(x.is_ideal for x in s) == 2
-    assert {x.publish for x in s} == {"done", "arrive"}
-
-
-def test_grid_without_an_unbounded_capacity_still_has_the_ideal():
-    grid = {**e6.load_config(), "capacity_x": [1.0], "ttl_s": [math.inf], "scopes": ["global"]}
-    s = e6.settings(grid)
-    assert [(x.capacity_x, x.policy) for x in s if x.publish == "done"] == [
-        (1.0, "lru"),
-        (1.0, "clairvoyant"),
-        (math.inf, "lru"),
-    ]
-
-
 def test_profile_capacity_is_a_multiple_of_the_working_set():
     grid = e6.load_config()
     p = e6.Setting(0.5, "lru", None, "global", "done").profile(64, 10_000.0, grid)
@@ -111,14 +91,15 @@ def fleet_input(tmp_path, monkeypatch):
 
 
 def test_fleet_command_checks_and_writes_rows(fleet_input):
-    args = [*FLEET, "--concurrency", "4", "--capacity-x", "0.25,1,inf", "--block", "16"]
+    args = [*FLEET, "--concurrency", "4,64", "--capacity-x", "0.25,1,inf", "--block", "64"]
     r = CliRunner().invoke(cli.app, [*args, "--ttl", "5,inf", "--seeds", "2"])
     assert r.exit_code == 0, (r.output, r.exception)
     out = re.sub(r"\x1b\[[0-9;]*m", "", r.output)
-    assert "longest match over all earlier requests: ok (4 fleets, tolerance 0)" in out
-    assert "vs E1 best scope: ok (4 fleets, tolerance 0)" in out
-    assert "vs results e1_census.json: ok (4 fleets, tolerance 0)" in out
-    assert "simulated requests per second" in out and "est_main_s" in out
+    # 2 cells x 2 concurrency levels x 2 seeds; fleets without a session row run it as a check.
+    assert "longest match over all earlier requests: ok (8 fleets, tolerance 0)" in out
+    assert "vs E1 best scope: ok (8 fleets, tolerance 0)" in out
+    assert "vs results e1_census.json: ok (8 fleets, tolerance 0)" in out
+    assert "simulated requests per second" in out and "est_main_s total" in out
     doc = json.loads(fleet_input.read_text())
     assert doc["split"] == "dev" and len(doc["cells"]) == 2
     cell = doc["cells"][0]
@@ -126,8 +107,17 @@ def test_fleet_command_checks_and_writes_rows(fleet_input):
     assert cell["static_prefix_tokens"] > 100
     publishes = {r["publish"] for r in cell["rows"]}
     assert publishes == {"done", "arrive"}
+    # Core: 2 concurrency levels x (2 capacities x 2 policies + unbounded) x 2 publish settings.
+    # Sensitivity at concurrency 64: one TTL row and the session row per publish setting.
+    assert cell["grid_cells"] == {"core": 2 * 2 * 5 * 2, "sensitivity": 2 * 2}
+    tiers = {(r["tier"], r["group"]) for r in cell["rows"]}
+    assert tiers == {("core", "core"), ("sensitivity", "ttl_and_scope")}
     for row in cell["rows"]:
-        assert len(row["overflow_blocks"]) == 2 and len(row["R"]) == 2
+        n = 2 if row["tier"] == "core" else 1
+        assert len(row["overflow_blocks"]) == n and len(row["R"]) == n
+        assert row["note"] is None
+        if row["tier"] == "sensitivity":
+            assert row["concurrency"] == 64 and row["seed"] == [20261214]
         if row["capacity_x"] == "inf" and row["scope"] == "global" and row["ttl_s"] == "none":
             assert row["R_rel_ideal"] == [1.0, 1.0]
 
@@ -151,14 +141,14 @@ def test_fleet_command_checks_and_writes_rows(fleet_input):
 def test_fleet_command_fails_on_a_check_difference(fleet_input, monkeypatch):
     real = e6.expected_global_cached
     monkeypatch.setattr(e6, "expected_global_cached", lambda f, b: real(f, b) + 1)
-    r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "16", "--seeds", "1"])
+    r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "64", "--seeds", "1"])
     assert r.exit_code == 1
     assert "FAILED (2 of 2 fleets differ)" in r.output
 
 
 @pytest.mark.parametrize("name", ["f6_capacity", "f7_ttl"])
 def test_figures_write_both_formats(fleet_input, monkeypatch, name):
-    args = [*FLEET, "--concurrency", "4", "--block", "16", "--ttl", "5,inf", "--seeds", "2"]
+    args = [*FLEET, "--concurrency", "4,64", "--block", "64", "--ttl", "5,inf", "--seeds", "2"]
     r = CliRunner().invoke(cli.app, args)
     assert r.exit_code == 0, (r.output, r.exception)
     script = Path(__file__).resolve().parents[1] / "figures" / f"{name}.py"
@@ -172,9 +162,37 @@ def test_figures_write_both_formats(fleet_input, monkeypatch, name):
 def test_fleets_smaller_than_the_cell_skip_only_the_whole_cell_check(fleet_input, monkeypatch):
     config = e6.load_config()
     monkeypatch.setattr(e6, "load_config", lambda: {**config, "max_sessions": 4})
-    r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "16", "--seeds", "1"])
+    r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "64", "--seeds", "1"])
     assert r.exit_code == 0, (r.output, r.exception)
     assert "longest match over all earlier requests: ok (2 fleets, tolerance 0)" in r.output
     assert "vs results e1_census.json: not run" in r.output
     doc = json.loads(fleet_input.read_text())
     assert {f["sessions"] for c in doc["cells"] for f in c["fleets"]} == {4}
+
+
+def test_fleet_command_runs_the_whole_tiered_grid(fleet_input):
+    r = CliRunner().invoke(cli.app, FLEET)
+    assert r.exit_code == 0, (r.output, r.exception)
+    out = re.sub(r"\x1b\[[0-9;]*m", "", r.output)
+    # 16 fleets per cell (15 core, 1 at B=16), 2 cells.
+    assert "longest match over all earlier requests: ok (32 fleets, tolerance 0)" in out
+    assert "vs E1 best scope: ok (32 fleets, tolerance 0)" in out
+    assert "vs results e1_census.json: ok (32 fleets, tolerance 0)" in out
+    assert "grid cells per mini_v2 cell: core 330 sensitivity 20" in out
+    for tier in ("core", "sensitivity", "prepare", "total"):
+        assert f"est_main_s {tier}: " in out
+    doc = json.loads(fleet_input.read_text())
+    for cell in doc["cells"]:
+        assert cell["grid_cells"] == {"core": 330, "sensitivity": 20}
+        tiers = [r["tier"] for r in cell["rows"]]
+        assert tiers.count("core") == 110 and tiers.count("sensitivity") == 20
+        assert {f["tier"] for f in cell["fleets"]} == {"core", "sensitivity"}
+        assert {s for r in cell["rows"] for s in r["seed"]} == {20261214, 20261215, 20261216}
+    est = doc["estimate_main"]
+    assert set(est["by_tier"]) == {"core", "sensitivity", "prepare"}
+    assert est["est_main_s"] == sum(est["by_tier"].values())
+
+
+def test_fleet_command_refuses_options_that_leave_no_cell(fleet_input):
+    r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "16"])
+    assert r.exit_code == 1 and "no grid cell" in r.output

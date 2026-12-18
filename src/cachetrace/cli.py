@@ -666,9 +666,13 @@ def fleet(
     ttl: str | None = typer.Option(None, "--ttl", help="seconds, or inf"),
     scope: str | None = typer.Option(None, "--scope", help="global,session"),
     publish: str | None = typer.Option(None, "--publish", help="done,arrive"),
-    seeds: int | None = typer.Option(None, "--seeds", min=1),
+    seeds: int | None = typer.Option(None, "--seeds", min=1, help="at most this many seeds"),
 ) -> None:
-    """E6: capacity, eviction, TTL and cross-trajectory sharing on fleets of sessions."""
+    """E6: capacity, eviction, TTL and cross-trajectory sharing on fleets of sessions.
+
+    The tier rules in config/experiments.toml choose the grid cells; the options replace axes,
+    so they can only remove cells.
+    """
     _guarded(split)
     from .experiments import e6_fleet as e6
     from .tokens import TokenizerFileError
@@ -695,7 +699,7 @@ def fleet(
     if publish is not None:
         grid["publish"] = _words(publish)
     if seeds is not None:
-        grid["seeds"] = seeds
+        grid["max_seeds"] = seeds
     if not set(grid["policies"]) <= {"lru", "clairvoyant"} or not grid["policies"]:
         raise typer.BadParameter("policies are lru and clairvoyant")
     if not set(grid["scopes"]) <= {"global", "session"} or "global" not in grid["scopes"]:
@@ -744,15 +748,24 @@ def fleet(
             typer.echo(
                 f"calibration B={b}: {v['sim_requests_per_s']:.0f} simulated requests per second, "
                 f"{v['fleet_s_per_request'] * 1e3:.3f} ms per request per fleet over "
-                f"{calib['settings']} settings PROVISIONAL"
+                f"{len(v['settings'])} settings PROVISIONAL"
             )
     est = doc["estimate_main"]
     if est:
+        for ds, n in est["grid_cells"].items():
+            typer.echo(
+                f"grid cells per {ds} cell: core {n.get('core', 0)} "
+                f"sensitivity {n.get('sensitivity', 0)}"
+            )
+        for tier, sec in est["by_tier"].items():
+            typer.echo(f"est_main_s {tier}: {sec:.1f} PROVISIONAL")
+        sizes = est["max_sessions"]
+        verdict = "within budget" if est["within_budget"] else "OVER BUDGET"
         typer.echo(
-            f"est_main_s: {est['est_main_s']:.1f} PROVISIONAL (full E6 grid, max_sessions "
-            f"{est['max_sessions']}, {est['workers']} workers, budget {est['budget_s']} s)"
+            f"est_main_s total: {est['est_main_s']:.1f} PROVISIONAL (tiered E6 grid, max_sessions "
+            f"{sizes['recorded']} recorded / {sizes['synthetic']} synthetic, {est['workers']} "
+            f"workers, budget {est['budget_s']} s: {verdict})"
         )
-        typer.echo(f"max_sessions within budget: {est['max_sessions_within_budget']}")
     typer.echo(f"cells computed: {doc['cells_computed']}")
     typer.echo(f"elapsed_s: {doc['elapsed_s']:.1f} PROVISIONAL")
     out = RESULTS_DIR / split / "e6_fleet.json"
