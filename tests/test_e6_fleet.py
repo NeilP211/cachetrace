@@ -62,6 +62,9 @@ def fleet_input(tmp_path, monkeypatch):
     (home / "tok").symlink_to(cache_root() / "tok", target_is_directory=True)
     monkeypatch.setenv("CACHETRACE_HOME", str(home))
     monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path / "results")
+    # Fleets hold whole cells here, whatever the configured fleet size.
+    config = e6.load_config()
+    monkeypatch.setattr(e6, "load_config", lambda: {**config, "max_sessions": 2000})
     ds = "mini_v2"
     led = ledger.DatasetLedger(ds)
     system = "You are a careful agent. " * 20
@@ -164,3 +167,14 @@ def test_figures_write_both_formats(fleet_input, monkeypatch, name):
     out = fleet_input.parent / "fig"
     assert (out / f"{name}.pdf").read_bytes().startswith(b"%PDF")
     assert (out / f"{name}.png").read_bytes().startswith(b"\x89PNG")
+
+
+def test_fleets_smaller_than_the_cell_skip_only_the_whole_cell_check(fleet_input, monkeypatch):
+    config = e6.load_config()
+    monkeypatch.setattr(e6, "load_config", lambda: {**config, "max_sessions": 4})
+    r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "16", "--seeds", "1"])
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert "longest match over all earlier requests: ok (2 fleets, tolerance 0)" in r.output
+    assert "vs results e1_census.json: not run" in r.output
+    doc = json.loads(fleet_input.read_text())
+    assert {f["sessions"] for c in doc["cells"] for f in c["fleets"]} == {4}
