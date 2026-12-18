@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .. import ledger, reuse, reuse_reference
 from ..config import cache_root, dataset_config, probe_exclusions
-from ..render import ChatMLGeneric, renderer_for
+from ..render import ChatMLGeneric, NativeJinja, renderer_for
 from ..schema import Trajectory, split_of
 from ..stats import MIN_N_FOR_CI, N_BOOT, SEED, reuse_stats
 from ..store import iter_dataset
@@ -54,7 +54,19 @@ def check_monotone(counts: Sequence[int]) -> None:
         raise ValueError(f"cached tokens not monotone in B: {counts}")
 
 
-def measure(t: Trajectory, renderer: ChatMLGeneric, store: TokenStore, *, check: bool) -> Totals:
+def verification_key(tokenizer: str, dataset: str, renderer: str = "chatml_generic") -> str:
+    """Run key in ``verify_tokens.json``; renderers other than chatml_generic add their name."""
+    key = f"{tokenizer}/{dataset}"
+    return key if renderer == "chatml_generic" else f"{key}/{renderer}"
+
+
+def cell_renderer(cell: dict) -> str:
+    return cell.get("renderer", "chatml_generic")
+
+
+def measure(
+    t: Trajectory, renderer: ChatMLGeneric | NativeJinja, store: TokenStore, *, check: bool
+) -> Totals:
     """The block-floor identity gives exact counts without building hash arrays."""
     prompts, outputs = reuse.tokenize_calls(t, renderer, store)
     records = reuse.records_from_ids(t, prompts, outputs, tokenizer_id=store.tokenizer_id)
@@ -171,14 +183,16 @@ def _verified_mismatches(path: Path, expected: dict) -> int:
     tok, ds = expected["tokenizer"], expected["dataset"]
     doc = json.loads(path.read_text()) if path.exists() else {}
     runs = doc.get("runs") if isinstance(doc, dict) else None
-    run = runs.get(f"{tok}/{ds}") if isinstance(runs, dict) else None
+    key = verification_key(tok, ds, expected.get("renderer", "chatml_generic"))
+    run = runs.get(key) if isinstance(runs, dict) else None
     if isinstance(run, dict) and all(run.get(k) == v for k, v in expected.items()):
         bad = run.get("mismatches")
         if type(bad) is int and 0 <= bad <= expected["calls_checked"]:
             return bad
     raise ValueError(
-        f"missing or stale verification for {tok}/{ds}, run "
-        f"make verify-tokens SPLIT={expected['split']} DATASETS={ds} TOKENIZER={tok}"
+        f"missing or stale verification for {key}, run "
+        f"make verify-tokens SPLIT={expected['split']} DATASETS={ds} TOKENIZER={tok} "
+        f"RENDERER={expected.get('renderer', 'chatml_generic')}"
     )
 
 
@@ -188,6 +202,7 @@ def run(
     tokenizers: list[str],
     results_dir: Path,
     echo: Callable[[str], None],
+    renderer_name: str = "chatml_generic",
 ) -> dict:
     start = time.perf_counter()
     sizes, fingerprints, sample, coverage = _index(datasets, split)
@@ -204,7 +219,7 @@ def run(
         cfg = dataset_config(ds)
         revisions[ds] = cfg.get("revision", "S3 ETag per file in manifest.jsonl")
         calls_all += sum(e.calls for e in ledger.load(ds).entries.values())
-        renderer = renderer_for("chatml_generic", cfg)
+        renderer = renderer_for(renderer_name, cfg)
         for tok in tokenizers:
             store = TokenStore(tok, max_entries=10_000)
             options = {
@@ -276,7 +291,7 @@ def run(
                     f"{share} ({full['lcp_prev_eq_n_prev']}/{full['calls_after_first']})"
                 )
             echo(
-                f"{ds} {tok}: cells {len(finished)} trajectories "
+                f"{ds} {tok} {renderer.id}: cells {len(finished)} trajectories "
                 f"{sum(c['trajectories'] for c in finished)} calls {calls} "
                 f"prompt tokens {sum(c['prompt_tokens'] for c in finished)}"
             )
@@ -313,28 +328,29 @@ def run(
         "reference": "input_only",
         "min_prefill": 0,
         "reference_trajectories": len(sample),
-        "cells": sorted(
-            cells, key=lambda c: (c["dataset"], c["scaffold"], c["entry"], c["tokenizer"])
-        ),
+        "cells": sorted(cells, key=_cell_order),
     }
 
 
+def _cell_order(c: dict) -> tuple:
+    return (c["dataset"], c["scaffold"], c["entry"], c["tokenizer"], cell_renderer(c))
+
+
 def merge(old: dict | None, new: dict) -> dict:
-    """Replace the cells of the (dataset, tokenizer) pairs just computed and keep the rest.
+    """Replace the cells of the (dataset, tokenizer, renderer) triples just computed and keep the
+    rest.
 
     A kept cell carries the source hash it was computed with, so mixed code versions stay visible.
     """
     if not old or old.get("split") != new["split"]:
         return new
-    done = {(c["dataset"], c["tokenizer"]) for c in new["cells"]}
+    done = {(c["dataset"], c["tokenizer"], cell_renderer(c)) for c in new["cells"]}
     kept = []
     for c in old.get("cells", []):
-        if (c["dataset"], c["tokenizer"]) in done:
+        if (c["dataset"], c["tokenizer"], cell_renderer(c)) in done:
             continue
         kept.append({"source_sha256": old.get("source_sha256"), **c})
     out = dict(new)
     out["dataset_revisions"] = {**old.get("dataset_revisions", {}), **new["dataset_revisions"]}
-    out["cells"] = sorted(
-        kept + new["cells"], key=lambda c: (c["dataset"], c["scaffold"], c["entry"], c["tokenizer"])
-    )
+    out["cells"] = sorted(kept + new["cells"], key=_cell_order)
     return out

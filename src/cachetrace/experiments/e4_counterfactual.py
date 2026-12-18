@@ -209,7 +209,11 @@ def check_identity(cells: list[dict], e1_doc: dict | None, tokenizer: str) -> No
     """Identity totals must equal the E1 census exactly (best scope, m = 0, every B)."""
     if not e1_doc:
         raise ValueError("no E1 census results, run `cachetrace census` for these datasets first")
-    index = {(c["dataset"], c["scaffold"], c["entry"], c["tokenizer"]): c for c in e1_doc["cells"]}
+    index = {
+        (c["dataset"], c["scaffold"], c["entry"], c["tokenizer"]): c
+        for c in e1_doc["cells"]
+        if e1.cell_renderer(c) == "chatml_generic"
+    }
     for cell in cells:
         if cell["level"] != "entry":
             continue

@@ -3,6 +3,8 @@
 SPLIT ?= dev
 DATASETS ?= mini_v2
 TOKENIZER ?= qwen3
+# qwen38 is the D4 teacher's tokenizer and is checked with its own chat template by default.
+RENDERER ?= $(if $(filter qwen38,$(TOKENIZER)),native_jinja,chatml_generic)
 
 test:
 	uv run pytest -q
@@ -49,7 +51,7 @@ fetch-tok:
 	uv run cachetrace fetch-tokenizer all
 
 verify-tokens:
-	uv run cachetrace verify-tokens --split $(SPLIT) --datasets $(DATASETS) --tokenizer $(TOKENIZER)
+	uv run cachetrace verify-tokens --split $(SPLIT) --datasets $(DATASETS) --tokenizer $(TOKENIZER) --renderer $(RENDERER)
 
 provider:
 	uv run cachetrace provider --split $(SPLIT)

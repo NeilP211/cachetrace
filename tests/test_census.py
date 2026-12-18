@@ -279,3 +279,107 @@ def test_census_merges_cells_of_other_datasets(census_input):
     assert stale not in doc["cells"] and len(doc["cells"]) == 3
     assert set(doc["dataset_revisions"]) == {"exgentic_v2", "mini_v2"}
     assert e1_census.merge({"split": "main", "cells": [foreign]}, doc) == doc
+
+
+NATIVE = ["--datasets", "open_swe_traces", "--tokenizers", "qwen38"]
+
+
+@pytest.fixture
+def native_input(tmp_path, monkeypatch):
+    """Reconstructed D4-style trajectories (tools, system, task, two assistant turns)."""
+    home = tmp_path / "data"
+    home.mkdir()
+    (home / "tok").symlink_to(cache_root() / "tok", target_is_directory=True)
+    monkeypatch.setenv("CACHETRACE_HOME", str(home))
+    monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path / "results")
+    ds = "open_swe_traces"
+    led = ledger.DatasetLedger(ds)
+    tools = '[{"type":"function","function":{"name":"bash"}}]'
+    with PartWriter(part_path(ds, "part")) as writer:
+        n = i = 0
+        while n < 21:
+            i += 1
+            msgs = [
+                Message.make("tools", tools),
+                Message.make("system", "You fix bugs."),
+                Message.make("user", f"Task {i}"),
+                Message.make("assistant", "", "look", (("bash", '{"command": "ls"}'),)),
+                Message.make("tool", "a.py"),
+                Message.make("assistant", "Done.", "finish"),
+            ]
+            t = Trajectory(
+                f"traj-{i}",
+                ds,
+                "sweagent",
+                None,
+                "scale-swe",
+                f"task-{i}",
+                "qwen38_27b",
+                "reconstructed",
+                msgs,
+                [Call(0, [0, 1, 2], output=3), Call(1, [0, 1, 2, 3, 4], output=5)],
+                final_transcript=[0, 1, 2, 3, 4, 5],
+                flags={"entry": "sweagent/qwen38_27b"},
+            )
+            if split_of(t) != "dev":
+                continue
+            writer.write(t, "dev")
+            e = led.entry("sweagent/qwen38_27b")
+            e.listed += 1
+            e.kept += 1
+            e.calls += 2
+            n += 1
+    ledger.save(led)
+    return tmp_path / "results" / "dev"
+
+
+def test_native_renderer_census_needs_its_own_verification(native_input):
+    runner = CliRunner()
+    r = runner.invoke(cli.app, ["census", "--split", "dev", *NATIVE, "--renderer", "native_jinja"])
+    assert r.exit_code == 1 and "RENDERER=native_jinja" in r.output
+    v = runner.invoke(
+        cli.app,
+        ["verify-tokens", "--split", "dev", "--datasets", "open_swe_traces"]
+        + ["--tokenizer", "qwen38", "--renderer", "native_jinja"],
+    )
+    assert v.exit_code == 0, (v.output, v.exception)
+    assert "calls checked: 42" in v.output and "mismatches: 0" in v.output
+    runs = json.loads((native_input / "verify_tokens.json").read_text())["runs"]
+    assert set(runs) == {"qwen38/open_swe_traces/native_jinja"}
+    assert runs["qwen38/open_swe_traces/native_jinja"]["template_sha256"].startswith("af16f6")
+    # The chatml_generic census with the same tokenizer is not covered by that run.
+    r = runner.invoke(cli.app, ["census", "--split", "dev", *NATIVE])
+    assert r.exit_code == 1 and "verify-tokens" in r.output
+    r = runner.invoke(cli.app, ["census", "--split", "dev", *NATIVE, "--renderer", "native_jinja"])
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert "reference agreement: ok" in r.output
+    doc = json.loads((native_input / "e1_census.json").read_text())
+    (cell,) = doc["cells"]
+    assert cell["renderer"] == "native_jinja" and cell["tokenizer"] == "qwen38"
+    assert cell["template_kwargs"] == {} and cell["trajectories"] == 21
+    # Call 2 starts with every token of call 1, generation prompt included: the template's
+    # "<|im_start|>assistant\n<think>\n" is also how the next prompt opens that turn.
+    assert cell["prev_full_prefix"]["share"] == 1.0
+    assert 0 < cell["grid"]["best"]["0"][0]["R"] < 1
+
+
+def test_native_renderer_is_refused_for_other_datasets(census_input):
+    r = CliRunner().invoke(cli.app, [*ARGS, "--renderer", "native_jinja"])
+    assert r.exit_code == 1 and "native_template" in r.output
+
+
+def test_merge_keeps_cells_of_other_renderers():
+    native = {"dataset": "d", "tokenizer": "t", "renderer": "native_jinja", "scaffold": "s"}
+    old = {"split": "dev", "source_sha256": "old", "cells": [native | {"entry": "e"}]}
+    new = {
+        "split": "dev",
+        "dataset_revisions": {},
+        "cells": [
+            {"dataset": "d", "tokenizer": "t", "renderer": "chatml_generic"}
+            | {"scaffold": "s", "entry": "e"}
+        ],
+    }
+    merged = e1_census.merge(old, new)
+    assert len(merged["cells"]) == 2
+    assert e1_census.verification_key("t", "d") == "t/d"
+    assert e1_census.verification_key("t", "d", "native_jinja") == "t/d/native_jinja"

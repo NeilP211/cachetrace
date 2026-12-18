@@ -305,6 +305,7 @@ def verify_tokens(
     """Check chunk-wise ids against whole-string ids on every call; write the counts."""
     import hashlib
 
+    from .experiments.e1_census import verification_key
     from .render import renderer_for
     from .tokens import TokenStore
 
@@ -344,7 +345,7 @@ def verify_tokens(
                 "call of each trajectory and any call that is not a chunk prefix of it); every "
                 "other call's chunk list is checked to be a prefix of the last call's"
             )
-        doc["runs"][f"{tokenizer}/{ds}"] = {
+        doc["runs"][verification_key(tokenizer, ds, r.id)] = {
             "dataset": ds,
             "split": split,
             "tokenizer": tokenizer,
@@ -435,6 +436,9 @@ def census(
     split: str = typer.Option("dev", "--split"),
     datasets: str = typer.Option("mini_v2,exgentic_v2", "--datasets", help="comma-separated"),
     tokenizers: str = typer.Option("qwen3,o200k", "--tokenizers", help="comma-separated"),
+    renderer: str = typer.Option(
+        "chatml_generic", "--renderer", help="chatml_generic, or native_jinja (D4 only)"
+    ),
 ) -> None:
     """E1: reusable input prefixes by scaffold, model entry and tokenizer."""
     _guarded(split)
@@ -450,7 +454,7 @@ def census(
     if not set(toks).issubset(tokenizers_config()):
         raise typer.BadParameter(f"choose tokenizers from {sorted(tokenizers_config())}")
     try:
-        doc = e1.run(split, names, toks, RESULTS_DIR, typer.echo)
+        doc = e1.run(split, names, toks, RESULTS_DIR, typer.echo, renderer)
     except (OSError, ValueError, TokenizerFileError) as e:
         typer.echo(f"census failed: {e}", err=True)
         raise typer.Exit(1) from e
