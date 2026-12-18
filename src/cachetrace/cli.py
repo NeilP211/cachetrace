@@ -304,9 +304,8 @@ def verify_tokens(
 ) -> None:
     """Check chunk-wise ids against whole-string ids on every call; write the counts."""
     import hashlib
-    from itertools import batched
 
-    from .render import render_text, renderer_for
+    from .render import renderer_for
     from .tokens import TokenStore
 
     _guarded(split)
@@ -323,24 +322,28 @@ def verify_tokens(
         calls = bad = n_tok = n_traj = 0
         inputs = hashlib.sha256()
         examples: list[dict] = []
+        last_call = dataset_config(ds).get("exactness") == "reconstructed"
+        n_whole = 0
         for t in iter_dataset(ds, split):
             n_traj += 1
             inputs.update(t.dumps().encode())
-            # Bound the number of long Exgentic prompts held in memory at once.
-            for batch in batched(t.calls, 16):
-                chunk_lists = [r.chunks(t, c) for c in batch]
-                whole = store.tok.encode_whole_batch([render_text(ch) for ch in chunk_lists])
-                for c, ch, w in zip(batch, chunk_lists, whole, strict=True):
-                    a = store.chunkwise_ids(ch)
-                    calls += 1
-                    n_tok += len(w)
-                    if a.size != len(w) or not (a == w).all():
-                        bad += 1
-                        if len(examples) < 20:
-                            examples.append({"traj_id": t.traj_id, "call": c.idx})
+            c_n, c_bad, c_tok, c_whole, bad_idx = verify_trajectory(t, r, store, last_call)
+            calls += c_n
+            bad += c_bad
+            n_tok += c_tok
+            n_whole += c_whole
+            for idx in bad_idx:
+                if len(examples) < 20:
+                    examples.append({"traj_id": t.traj_id, "call": idx})
         typer.echo(
             f"{ds}: trajectories {n_traj} calls checked: {calls} tokens {n_tok} mismatches: {bad}"
         )
+        if last_call:
+            typer.echo(
+                f"{ds}: mode last_call_prefix: whole-string encoding of {n_whole} calls (the last "
+                "call of each trajectory and any call that is not a chunk prefix of it); every "
+                "other call's chunk list is checked to be a prefix of the last call's"
+            )
         doc["runs"][f"{tokenizer}/{ds}"] = {
             "dataset": ds,
             "split": split,
@@ -352,6 +355,8 @@ def verify_tokens(
             "calls_checked": calls,
             "tokens_checked": n_tok,
             "mismatches": bad,
+            "mode": "last_call_prefix" if last_call else "every_call",
+            "calls_encoded_whole": n_whole,
             "fallback": "whole-call" if bad else None,
             "mismatch_examples": examples,
             "commit": _git_commit(),
@@ -369,6 +374,60 @@ def verify_tokens(
     typer.echo(f"written: {out_path.relative_to(RESULTS_DIR.parent)}")
     if total_calls == 0:
         raise typer.Exit(1)
+
+
+def verify_trajectory(t, r, store, last_call: bool = False):
+    """Chunk-wise ids against whole-string ids for one trajectory.
+
+    Returns (calls covered, mismatching calls, tokens encoded whole, calls encoded whole,
+    indices of mismatching calls). With ``last_call`` (append-only reconstructions) only the
+    last call is encoded whole; every other call whose chunk list is the last call's message
+    chunks cut at a message boundary plus the same generation-prompt chunks is covered by it,
+    because chunks start and end at framing tokens. A call that is not such a prefix is encoded
+    whole as well. A mismatch on the last call counts every call it covers.
+    """
+    from itertools import batched
+
+    from .render import render_text
+
+    def check(batch):
+        chunk_lists = [r.chunks(t, c) for c in batch]
+        whole = store.tok.encode_whole_batch([render_text(ch) for ch in chunk_lists])
+        out = []
+        for c, ch, w in zip(batch, chunk_lists, whole, strict=True):
+            a = store.chunkwise_ids(ch)
+            out.append((c, len(w), a.size != len(w) or not (a == w).all()))
+        return out
+
+    if not t.calls:
+        return 0, 0, 0, 0, []
+    if not last_call:
+        bad_idx, n_tok = [], 0
+        # Bound the number of long prompts held in memory at once.
+        for batch in batched(t.calls, 16):
+            for c, n, is_bad in check(batch):
+                n_tok += n
+                if is_bad:
+                    bad_idx.append(c.idx)
+        return len(t.calls), len(bad_idx), n_tok, len(t.calls), bad_idx
+    last = t.calls[-1]
+    last_chunks = r.chunks(t, last)
+    body, tail = last_chunks[:-2], last_chunks[-2:]
+    covered, separate = [], []
+    for c in t.calls[:-1]:
+        ch = r.chunks(t, c)
+        if ch[-2:] == tail and ch[:-2] == body[: len(ch) - 2]:
+            covered.append(c)
+        else:
+            separate.append(c)
+    results = check([last])
+    for batch in batched(separate, 16):
+        results += check(batch)
+    (_, n_last, last_bad), rest = results[0], results[1:]
+    n_tok = n_last + sum(n for _, n, _ in rest)
+    bad_idx = ([last.idx] + [c.idx for c in covered]) if last_bad else []
+    bad_idx += [c.idx for c, _, is_bad in rest if is_bad]
+    return len(t.calls), len(bad_idx), n_tok, 1 + len(separate), sorted(bad_idx)
 
 
 @app.command()

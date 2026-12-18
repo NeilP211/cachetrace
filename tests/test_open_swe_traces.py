@@ -300,3 +300,37 @@ def test_marker_scan_ignores_assistant_text():
     r["messages"].append(msg("assistant", "Old environment output: (1 lines omitted)"))
     t = oswt.parse_row(r, "sweagent", "t1", "open_swe_traces")
     assert t.flags["elision_markers_seen"] == []
+
+
+def test_verify_last_call_mode_covers_every_call():
+    import dataclasses
+
+    import numpy as np
+
+    from cachetrace.cli import verify_trajectory
+    from cachetrace.render import ChatMLGeneric
+    from cachetrace.tokens import TokenStore
+
+    t = oswt.parse_row(row("p_f_pr6", "t7", steps=4), "sweagent", "t1", "open_swe_traces")
+    r, store = ChatMLGeneric(), TokenStore("qwen3")
+    every = verify_trajectory(t, r, store, last_call=False)
+    last = verify_trajectory(t, r, store, last_call=True)
+    assert every[:2] == last[:2] == (len(t.calls), 0)
+    assert every[3] == len(t.calls) and last[3] == 1
+    assert last[2] < every[2]
+    # A call that is not a chunk prefix of the last call is encoded whole as well.
+    odd = dataclasses.replace(t.calls[1], input=list(reversed(t.calls[1].input)))
+    t2 = dataclasses.replace(t, calls=[t.calls[0], odd, *t.calls[2:]])
+    assert verify_trajectory(t2, r, store, last_call=True)[3] == 2
+    # A mismatch on the last call counts every call it covers.
+    real = store.chunkwise_ids
+
+    def wrong(chunks):
+        ids = real(chunks)
+        return (
+            np.concatenate([ids, ids[:1]]) if len(chunks) == len(r.chunks(t, t.calls[-1])) else ids
+        )
+
+    store.chunkwise_ids = wrong
+    n, bad, _, _, idx = verify_trajectory(t, r, store, last_call=True)
+    assert bad == n == len(t.calls) and idx == [c.idx for c in t.calls]
