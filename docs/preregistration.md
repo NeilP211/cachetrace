@@ -140,7 +140,26 @@ reason and the before and after numbers.
 - The unit is the trajectory. Cell statistics are ratios of sums; CIs are percentile bootstrap with
   2,000 resamples of trajectories within a cell, seed 20261214. Paired contrasts resample pairs.
 - Cells with fewer than 30 trajectories are listed without CI and never support a claim.
-- Fleet results repeat over 5 seeds and report the range.
+- Fleet results repeat over 5 seeds and report the range. Changed 2026-12-18, see "E6 grid tiers"
+  below: 3 seeds for core cells, 1 for sensitivity cells.
 - Numbers are per dataset and per scaffold cell, never pooled across datasets.
 - Denominators come from the ledger: listed, fetched, parsed, kept, and each drop reason;
   `listed == kept + sum(dropped)` is checked.
+
+## E6 grid tiers (dated change, 2026-12-18)
+
+Reason: compute budget. Decided from dev-split timing estimates only; no main-split E6 result
+existed. The cells are written in `config/experiments.toml` (`[[e6.tiers]]`) and every result row
+carries its `tier`.
+
+- Fleet size follows the concurrency axis, not the budget: at most 2,000 sessions per fleet, 1,000
+  for synthetic timing (D4), whose rows at concurrency 256 are labeled "short steady state".
+- Core cells (scored: H4 and the concurrency statements): every finite capacity of the sweep and
+  the unbounded row, both policies, both publish settings, B = 64, concurrency 1, 4, 16, 64 and 256,
+  3 seeds (20261214, 20261215, 20261216), gap scale 1 for synthetic timing.
+- Sensitivity cells (reported, never scored), each at B = 64, concurrency 64, seed 20261214, gap
+  scale 1 and both publish settings unless stated: (a) the finite-TTL rows and the session-scope
+  rows; (b) B = 16: the lru capacity sweep and the unbounded row; (c) gap scales 0.25 and 4,
+  synthetic timing only: the lru capacity sweep and the unbounded row.
+- Not run: seeds 20261217 and 20261218, and every combination not listed above.
+- Main-split budget for E6: 4 hours of wall time with 2 workers.
