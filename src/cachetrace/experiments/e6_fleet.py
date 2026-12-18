@@ -58,6 +58,8 @@ TIMING = {
     "open_swe_traces": "synthetic",
 }
 GAPS_FROM = "mini_v2"
+# Upper end of the search for the largest max_sessions whose estimate fits the budget.
+SEARCH_MAX_SESSIONS = 10_000
 INF = math.inf
 
 
@@ -561,7 +563,7 @@ def estimate_main(opts: dict, results_dir: Path, build_per_call: float, calib: d
 
     est, detail = total(full["max_sessions"])
     fit = None
-    lo, hi = 1, full["max_sessions"]
+    lo, hi = 1, SEARCH_MAX_SESSIONS
     if total(lo)[0] <= full["budget_s"]:
         while lo < hi:
             mid = (lo + hi + 1) // 2
