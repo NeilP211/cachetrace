@@ -514,6 +514,41 @@ def provider(
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
+@app.command()
+def counterfactual(
+    split: str = typer.Option("dev", "--split"),
+    datasets: str = typer.Option("mini_v2", "--datasets", help="comma-separated"),
+    tokenizer: str = typer.Option("qwen3", "--tokenizer"),
+    transforms_opt: str = typer.Option(
+        "all", "--transforms", help="comma-separated kinds: elide,window,compact,dynamic,reorder"
+    ),
+) -> None:
+    """E4: total and uncached prompt tokens under counterfactual context transforms."""
+    _guarded(split)
+    from .experiments import e4_counterfactual as e4
+    from .tokens import TokenizerFileError, tokenizers_config
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("counterfactual requires a single split")
+    names = list(dict.fromkeys(d.strip() for d in datasets.split(",")))
+    if not set(names).issubset(e4.DATASETS):
+        raise typer.BadParameter(f"choose datasets from {e4.DATASETS}")
+    if tokenizer not in tokenizers_config():
+        raise typer.BadParameter(f"choose a tokenizer from {sorted(tokenizers_config())}")
+    kinds = list(e4.KINDS) if transforms_opt == "all" else transforms_opt.split(",")
+    if not set(kinds).issubset(e4.KINDS):
+        raise typer.BadParameter(f"choose transforms from {e4.KINDS}")
+    try:
+        doc = e4.run(split, names, tokenizer, kinds, RESULTS_DIR, typer.echo)
+    except (OSError, ValueError, TokenizerFileError) as e:
+        typer.echo(f"counterfactual failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    out = RESULTS_DIR / split / "e4_counterfactual.json"
+    old = json.loads(out.read_text()) if out.exists() else None
+    e4.write_json(out, e4.merge(old, doc))
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+
+
 @app.command("transform-check")
 def transform_check(
     dataset: str = typer.Option("sweagent", "--dataset"),
