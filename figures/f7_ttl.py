@@ -101,12 +101,12 @@ def main() -> None:
     for ax in (ax1, ax2):
         if ax.get_legend_handles_labels()[0]:
             ax.legend(fontsize=6, frameon=False, ncol=2, loc="lower right")
-    fig.text(
-        0.01,
-        0.005,
+    fig.suptitle(
         f"split={doc['split']}; publish={args.publish}; lru, unbounded "
         "capacity at the concurrency and B of the TTL rows; band: range over seeds",
         fontsize=7,
+        x=0.01,
+        ha="left",
     )
     out = cli.RESULTS_DIR / args.split / "fig"
     out.mkdir(parents=True, exist_ok=True)
