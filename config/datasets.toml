@@ -135,6 +135,9 @@ columns = [
     "metadata.teacher_model",
     "hf_dataset_name",
 ]
+# Rendered with chatml_generic like every dataset, and also with the teacher's own chat template
+# (native_jinja) and tokenizer, which only this dataset allows.
+native_template = "qwen38"
 # Per row group (selected columns, compressed) and per dataset.
 per_file_cap_bytes = 60_000_000
 cap_bytes = 1_400_000_000
@@ -170,4 +173,15 @@ url = "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken"
 license = "MIT"
 # The hash tiktoken itself pins for this file.
 sha256 = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
+per_file_cap_bytes = 20_000_000
+
+# The D4 teacher model's own tokenizer and chat template (the native_jinja renderer reads the
+# template from this folder; both hashes are checked on every load).
+[tokenizers.qwen38]
+kind = "hf_tokenizers"
+repo = "Qwen/Qwen3.8-27B"
+revision = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+license = "Apache-2.0"
+files = ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja"]
+sha256 = { "tokenizer.json" = "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3", "chat_template.jinja" = "af16f654968d47d09a6c604e00370b12dbc21f76456f59c9e98b82e84d9f6375" }
 per_file_cap_bytes = 20_000_000
