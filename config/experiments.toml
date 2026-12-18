@@ -5,7 +5,9 @@
 tokenizer = "qwen3"
 renderer = "chatml_generic"
 # Fleet sizes: at most this many sessions (one per task) are drawn from a cell per fleet.
-max_sessions = 2000
+# Lowered from 2000 to 9 on 2026-12-18 so that the dev estimate of the full grid on the main
+# split (est_main_s from `cachetrace fleet`) stays within budget_s with the configured workers.
+max_sessions = 9
 seeds = 5
 seed_base = 20261214
 concurrency = [1, 4, 16, 64, 256]
