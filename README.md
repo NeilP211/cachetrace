@@ -9,8 +9,8 @@ runs from the SWE-bench bash-only leaderboard, the Exgentic v2 spans, SWE-agent 
 their exact per-step inputs and the LMCache agentic sessions, the pre-registered
 analysis plan (`docs/preregistration.md`), a generic ChatML renderer, a renderer that runs the D4
 teacher model's own chat template, and a memoized chunk tokenizer for `qwen3`, `o200k` and
-`qwen38`. Dev results include the tokenization check, the reuse census (E1)
-and the provider delivery analysis (E5).
+`qwen38`, and the reference cache simulator. Dev results include the tokenization check, the reuse
+census (E1) and the provider delivery analysis (E5).
 
 ## Quick start
 
@@ -162,6 +162,40 @@ uv run cachetrace provider --infer-profiles --split dev   # writes inferred valu
 uv run cachetrace provider --split dev                    # results/dev/e5_provider.json
 uv run python figures/f5_provider.py --split dev          # results/dev/fig/f5_provider.{pdf,png}
 ```
+
+## Cache simulator (reference)
+
+`sim/reference.py` defines what a simulated engine cache does with a stream of requests; its module
+docstring lists the rules and is the definition every simulated count inherits. It is written to be
+read, not to be fast: a block is a tree node holding its own raw tokens, lookups scan child lists,
+eviction and expiry scan every block, and nothing is hashed. Each request has an ARRIVE and a DONE
+event, ordered by (time, DONE before ARRIVE, session, idx). The hit is the longest cached prefix of
+the first `(n_prompt - min_prefill) // B` blocks; hit blocks are pinned until DONE. New blocks become
+visible at arrival or at DONE (`publish`), every block a request held is stamped with its DONE time,
+and victims are unpinned leaves (`lru`: oldest stamp, deeper first; `clairvoyant`: farthest next
+reference). Capacity counts either every block or only unpinned ones (`capacity_counts`).
+
+`sim/profile.py` holds the request, outcome and profile types and three profiles: `ideal` (one-token
+blocks, unbounded, nothing recomputed, blocks visible at arrival), `vllm_like` (B = 16, one shared
+pool, blocks cached at allocation) and `slipstream` (B = 16, blocks shared once committed, capacity
+bounding only unreferenced blocks). Tests: hand-computed scenarios for every rule
+(`tests/test_sim_reference.py`), hypothesis properties (`tests/test_sim_properties.py`), and an
+exhaustive search over victim choices on tiny instances that bounds `clairvoyant` from above
+(`tests/sim_optimum.py`).
+
+On real data the simulator is checked against the census: with `ideal` and `cache_output=False`,
+one fresh cache per trajectory and calls issued one at a time, every call's simulated hit must equal
+its `lcp_best`. The check does not run or rewrite the census. `--limit N` takes the first N
+trajectories of each dataset in store order.
+
+```
+uv run cachetrace census --split dev --datasets mini_v2 --check-sim reference --limit 50
+```
+
+On the first 50 dev trajectories of mini_v2 (two model entries, both fully append-only, so this
+exercises the append path; branching histories are covered by a hypothesis test on random token
+sequences in `tests/test_sim_census_check.py`) it prints `sim vs census: 0 differences` over 2,568
+calls per tokenizer for `qwen3` and `o200k`.
 
 ## Rendering and tokenization
 
