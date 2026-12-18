@@ -77,14 +77,16 @@ def main() -> None:
     handles = [plt.Line2D([], [], color=c, lw=1.5) for c in POLICY.values()]
     handles += [plt.Line2D([], [], color="black", ls=d, lw=1.2) for d in DASH.values()]
     labels = list(POLICY) + [f"publish={p}" for p in DASH]
-    fig.legend(handles, labels, loc="outside lower center", ncol=4, fontsize=8, frameon=False)
     configs_text = ", ".join(f"concurrency {c:g} B={b}" for c, b in sorted(configs))
-    fig.text(
-        0.01,
-        0.995,
-        f"split={doc['split']}; {configs_text}; band: range over seeds",
-        fontsize=7,
-        va="top",
+    fig.legend(
+        handles,
+        labels,
+        loc="outside lower center",
+        ncol=4,
+        fontsize=8,
+        frameon=False,
+        title=f"split={doc['split']}; {configs_text}; band: range over seeds",
+        title_fontsize=7,
     )
     out = cli.RESULTS_DIR / args.split / "fig"
     out.mkdir(parents=True, exist_ok=True)
