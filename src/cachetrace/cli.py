@@ -439,6 +439,14 @@ def census(
     renderer: str = typer.Option(
         "chatml_generic", "--renderer", help="chatml_generic, or native_jinja (D4 only)"
     ),
+    check_sim: str | None = typer.Option(
+        None,
+        "--check-sim",
+        help="compare the reference simulator with lcp_best instead of running the census",
+    ),
+    limit: int | None = typer.Option(
+        None, "--limit", min=1, help="with --check-sim: first N trajectories per dataset"
+    ),
 ) -> None:
     """E1: reusable input prefixes by scaffold, model entry and tokenizer."""
     _guarded(split)
@@ -453,6 +461,21 @@ def census(
         raise typer.BadParameter(f"choose datasets from {e1.DATASETS}")
     if not set(toks).issubset(tokenizers_config()):
         raise typer.BadParameter(f"choose tokenizers from {sorted(tokenizers_config())}")
+    if limit is not None and check_sim is None:
+        raise typer.BadParameter("--limit applies only with --check-sim")
+    if check_sim is not None:
+        if check_sim != "reference":
+            raise typer.BadParameter("--check-sim supports only reference")
+        from .sim import census_check
+
+        try:
+            n_diff, n_calls = census_check.run(split, names, toks, renderer, limit, typer.echo)
+        except (OSError, ValueError, TokenizerFileError) as e:
+            typer.echo(f"check-sim failed: {e}", err=True)
+            raise typer.Exit(1) from e
+        if n_diff or not n_calls:
+            raise typer.Exit(1)
+        return
     try:
         doc = e1.run(split, names, toks, RESULTS_DIR, typer.echo, renderer)
     except (OSError, ValueError, TokenizerFileError) as e:

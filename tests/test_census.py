@@ -204,6 +204,61 @@ def test_self_check_rejects_even_one_token_difference(census_input, monkeypatch)
     assert not census_input.exists()
 
 
+SIM_ARGS = [*ARGS, "--check-sim", "reference"]
+
+
+def test_check_sim_reports_zero_differences_without_writing_the_census(census_input):
+    r = CliRunner().invoke(cli.app, [*SIM_ARGS, "--limit", "5"])
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert "mini_v2 qwen3: trajectories 5 calls 7 " in r.output
+    assert "sim vs census: 0 differences" in r.output
+    assert not census_input.exists()
+
+
+def test_check_sim_without_limit_covers_the_whole_split(census_input):
+    r = CliRunner().invoke(cli.app, SIM_ARGS)
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert "mini_v2 qwen3: trajectories 31 calls 46 " in r.output
+    assert "sim vs census: 0 differences" in r.output
+
+
+def test_check_sim_fails_on_any_difference(census_input, monkeypatch):
+    from cachetrace.sim import census_check
+    from cachetrace.sim.profile import Outcome
+
+    real = census_check.simulate_trajectory
+
+    def shifted(traj, prompts):
+        out = real(traj, prompts)
+        if len(out) > 1:
+            o = out[1]
+            out[1] = Outcome(o.session, o.idx, o.cached_tokens - 1, o.prefill_tokens + 1)
+        return out
+
+    monkeypatch.setattr(census_check, "simulate_trajectory", shifted)
+    r = CliRunner().invoke(cli.app, [*SIM_ARGS, "--limit", "5"])
+    assert r.exit_code == 1
+    assert "sim vs census: 2 differences" in r.output
+    assert not census_input.exists()
+
+
+def test_limit_needs_check_sim(census_input):
+    r = CliRunner().invoke(cli.app, [*ARGS, "--limit", "5"])
+    assert r.exit_code == 2 and "--check-sim" in r.output
+    assert not census_input.exists()
+
+
+def test_check_sim_rejects_unknown_simulators(census_input):
+    r = CliRunner().invoke(cli.app, [*ARGS, "--check-sim", "fast"])
+    assert r.exit_code == 2 and "reference" in r.output
+
+
+def test_check_sim_on_main_is_refused_before_data_access(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "RESULTS_DIR", tmp_path / "results")
+    r = CliRunner().invoke(cli.app, ["census", "--split", "main", "--check-sim", "reference"])
+    assert r.exit_code == 2 and "results/FREEZE" in r.output
+
+
 def test_monotonicity_failure_is_fatal():
     from cachetrace.experiments.e1_census import check_monotone
 
