@@ -268,11 +268,14 @@ def run_fleet(
     clock: Clock,
     max_sessions: int,
     detail: dict | None = None,
+    check_only: bool = True,
 ):
     """Simulate one fleet under every setting; return (fleet info, per-setting totals, checks).
 
-    Settings in ``check_settings`` are simulated as well, for the checks only. ``detail``, when
-    given, receives the build time and the seconds per request of every setting.
+    With ``check_only`` the settings in ``check_settings`` are simulated as well, for the checks
+    only. Slot tables (per scope) and clairvoyant next-use indexes are built once per fleet,
+    before the settings run. ``detail``, when given, receives the build time and the seconds
+    per request of that preparation and of every setting.
     """
     start = time.perf_counter()
     f = build_fleet(
@@ -285,15 +288,27 @@ def run_fleet(
     )
     sim = FastSim(f.trace)
     build_s = time.perf_counter() - start
+    n = max(len(f.trace), 1)
+    used = [*grid_settings, *(check_settings(grid_settings, grid) if check_only else [])]
+    prepare = {}
+    for scope in dict.fromkeys(s.scope for s in used):
+        t0 = time.perf_counter()
+        sim.slots(scope)
+        prepare[f"slots/{scope}"] = (time.perf_counter() - t0) / n
+    for scope in dict.fromkeys(s.scope for s in used if s.policy == "clairvoyant"):
+        t0 = time.perf_counter()
+        sim.references(scope, grid["min_prefill"])
+        prepare[f"references/{scope}"] = (time.perf_counter() - t0) / n
+    clock.sim_s += sum(prepare.values()) * n
     per_setting = {}
     totals = {}
-    for s in [*grid_settings, *check_settings(grid_settings, grid)]:
+    for s in used:
         t0 = time.perf_counter()
         out = sim.run(s.profile(block_size, f.w_tokens, grid))
         dt = time.perf_counter() - t0
         clock.sim_s += dt
         clock.sim_requests += len(out)
-        per_setting[setting_key(s)] = dt / max(len(out), 1)
+        per_setting[setting_key(s)] = dt / n
         totals[s] = {
             "cached": sum(o.cached_tokens for o in out),
             "evicted": sum(o.evicted for o in out),
@@ -315,7 +330,14 @@ def run_fleet(
     clock.fleet_s += time.perf_counter() - start
     clock.fleet_requests += len(f.trace)
     if detail is not None:
-        detail.update({"build_s": build_s, "requests": len(f.trace), "settings": per_setting})
+        detail.update(
+            {
+                "build_s": build_s,
+                "requests": len(f.trace),
+                "prepare": prepare,
+                "settings": per_setting,
+            }
+        )
     info = {
         "concurrency": conc,
         "seed": seed,
@@ -365,6 +387,7 @@ def run_cell(cell, sessions, ds, grid, opts, gaps, e1_index, clocks: dict) -> di
             [m.setting for m in members],
             clocks[b],
             fleet_size(grid, timing_kind),
+            check_only=opts["split"] == "dev",
         )
         tier = "core" if any(m.tier == "core" for m in members) else "sensitivity"
         fleets.append({**info, "gap_scale": gap_scale, "tier": tier})
@@ -517,7 +540,7 @@ def run(
         gaps = None
         if TIMING[ds] == "synthetic" and gaps_path.exists():
             gaps = np.array(json.loads(gaps_path.read_text())["gaps"])
-        cell_opts = {**opts, "cell_options": options}
+        cell_opts = {**opts, "cell_options": options, "split": split}
         keyed = {
             key: work
             / (
@@ -657,7 +680,7 @@ def calibrate(prepared, opts: dict, echo: Callable[[str], None]) -> dict:
     """Seconds per request of fleet building and of every setting of the tiered grid, per B.
 
     One fleet of the first prepared cell at concurrency 16 runs every setting that any grid cell
-    (either timing kind) or check uses at that block size.
+    (either timing kind) uses at that block size, without check-only runs, as on the main split.
     """
     ds, sessions = prepared
     full = opts["full_grid"]
@@ -673,12 +696,13 @@ def calibrate(prepared, opts: dict, echo: Callable[[str], None]) -> dict:
     for b, chosen in sorted(by_b.items()):
         clock = Clock()
         detail: dict = {}
-        run_fleet(
-            sessions, b, conc, timing, full["seed_base"], full, list(chosen), clock, size, detail
-        )
+        seed = full["seed_base"]
+        args = (sessions, b, conc, timing, seed, full, list(chosen), clock, size, detail)
+        run_fleet(*args, check_only=False)
         per[str(b)] = {
             "requests": detail["requests"],
             "build_s_per_request": detail["build_s"] / max(detail["requests"], 1),
+            "prepare_s_per_request": detail["prepare"],
             "settings": detail["settings"],
             "sim_requests_per_s": clock.sim_requests / clock.sim_s if clock.sim_s else None,
             "fleet_s_per_request": clock.fleet_s / max(clock.fleet_requests, 1),
@@ -691,9 +715,10 @@ def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) ->
     """Main-split seconds of the tiered grid with the configured workers.
 
     ``workload`` maps a dataset to (main sessions, calls per session) per cell. Each fleet holds
-    at most ``fleet_size`` sessions and is charged the calibrated build seconds per request; each
-    grid cell is charged its setting's seconds per request, under its own tier; check-only runs
-    and fleet building go to the fleet's tier (core when any of its cells is core). Preparation
+    at most ``fleet_size`` sessions. Per fleet, charged to the fleet's tier (core when any of its
+    cells is core): building it, the slot table of each scope its cells use, and the clairvoyant
+    next-use index when a cell uses that policy. Each grid cell is charged its setting's seconds
+    per request under its own tier. The main split runs no check-only simulations. Preparation
     (tokenizing and hashing) covers every main session once.
     """
     per_b = {int(b): v for b, v in calib["per_block_size"].items()}
@@ -714,11 +739,14 @@ def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) ->
         for fleet, members in by_fleet.items():
             cost = per_b[fleet[3]]
             own = "core" if any(m.tier == "core" for m in members) else "sensitivity"
-            tiers[own] += requests * cost["build_s_per_request"]
+            prep = cost["prepare_s_per_request"]
+            fixed = cost["build_s_per_request"]
+            fixed += sum(prep[f"slots/{sc}"] for sc in {m.setting.scope for m in members})
+            clv = {m.setting.scope for m in members if m.setting.policy == "clairvoyant"}
+            fixed += sum(prep[f"references/{sc}"] for sc in clv)
+            tiers[own] += requests * fixed
             for m in members:
                 tiers[m.tier] += requests * cost["settings"][setting_key(m.setting)]
-            for s in check_settings([m.setting for m in members], full):
-                tiers[own] += requests * cost["settings"][setting_key(s)]
         prep = calls_all * prep_s_per_call
         detail[ds] = {
             "timing": timing,

@@ -4,8 +4,10 @@ import math
 from collections import Counter
 
 import pytest
+from test_sim_fleet import session
 
 from cachetrace.experiments import e6_fleet as e6
+from cachetrace.sim.fleet import TimingModel
 
 SEED = 20261214
 
@@ -143,14 +145,19 @@ def test_check_settings_fill_in_only_the_missing_check_rows():
     assert e6.check_settings([done], {**grid, "min_prefill": 1}) == []
 
 
-def _calibration(grid, s_per_request, build=0.0):
+def _calibration(grid, s_per_request, build=0.0, prepare=0.0):
     per = {}
     for b in grid["block_sizes"]:
-        keys = {
-            e6.setting_key(c.setting) for t in ("recorded", "synthetic") for c in e6.expand(grid, t)
+        keys = set()
+        for t in ("recorded", "synthetic"):
+            keys |= {e6.setting_key(c.setting) for c in e6.expand(grid, t)}
+        per[str(b)] = {
+            "build_s_per_request": build,
+            "prepare_s_per_request": dict.fromkeys(
+                ["slots/global", "slots/session", "references/global"], prepare
+            ),
+            "settings": dict.fromkeys(keys, s_per_request),
         }
-        keys |= {e6.setting_key(s) for s in e6.check_settings([], grid)}
-        per[str(b)] = {"build_s_per_request": build, "settings": dict.fromkeys(keys, s_per_request)}
     return {"per_block_size": per}
 
 
@@ -158,26 +165,58 @@ def test_estimate_by_tier_by_hand():
     grid = e6.load_config()
     # One recorded cell: 100 main sessions of 10 calls, so 1,000 requests per fleet.
     est = e6.estimate(grid, {"mini_v2": [(100.0, 10.0)]}, _calibration(grid, 1e-3), 0.0)
-    # Core: 15 fleets x 22 rows, plus a check-only session row on the 14 core fleets that have
-    # no session row: 344 simulations. Sensitivity: 8 rows on a core fleet, then the B=16 fleet
-    # with 12 rows and its check-only session row: 21. One second per simulation, 2 workers.
-    assert est["by_tier"]["core"] == pytest.approx(344 / 2)
-    assert est["by_tier"]["sensitivity"] == pytest.approx(21 / 2)
+    # One second per simulation, 2 workers: 330 core cells and 20 sensitivity cells. The main
+    # split runs no check-only simulations.
+    assert est["by_tier"]["core"] == pytest.approx(330 / 2)
+    assert est["by_tier"]["sensitivity"] == pytest.approx(20 / 2)
     assert est["by_tier"]["prepare"] == 0
-    assert est["est_main_s"] == pytest.approx(365 / 2)
+    assert est["est_main_s"] == pytest.approx(350 / 2)
     assert est["within_budget"] is True
     assert est["grid_cells"]["mini_v2"] == {"core": 330, "sensitivity": 20}
 
 
-def test_estimate_caps_fleets_and_charges_preparation_for_every_call():
+def test_estimate_charges_fleet_costs_once_per_fleet_and_its_scopes():
     grid = e6.load_config()
-    calib = _calibration(grid, 0.0, build=1e-3)
+    calib = _calibration(grid, 0.0, build=1e-3, prepare=1e-3)
     est = e6.estimate(grid, {"open_swe_traces": [(1500.0, 2.0)]}, calib, 1e-3)
-    # Fleets hold 1,000 of the 1,500 sessions (synthetic timing): 2,000 requests per fleet,
-    # 2 s of fleet building each; 15 core fleets and 3 sensitivity-only fleets.
-    assert est["by_tier"]["core"] == pytest.approx(15 * 2.0 / 2)
-    assert est["by_tier"]["sensitivity"] == pytest.approx(3 * 2.0 / 2)
+    # Fleets hold 1,000 of the 1,500 sessions (synthetic timing): 2,000 requests, so 2 s per
+    # charge. Core fleets: build, global slots and the clairvoyant index (3 charges) on 15
+    # fleets, plus session slots on the one that also holds the session rows. Sensitivity-only
+    # fleets (B=16 and two gap scales, lru only): build and global slots on 3 fleets.
+    assert est["by_tier"]["core"] == pytest.approx((15 * 3 + 1) * 2.0 / 2)
+    assert est["by_tier"]["sensitivity"] == pytest.approx(3 * 2 * 2.0 / 2)
     # Preparation tokenizes every main session, not only the fleet: 3,000 calls.
     assert est["by_tier"]["prepare"] == pytest.approx(3.0 / 2)
     over = e6.estimate({**grid, "budget_s": 1}, {"open_swe_traces": [(1500.0, 2.0)]}, calib, 1e-3)
     assert over["within_budget"] is False
+
+
+def test_check_only_runs_are_optional_and_preparation_is_timed():
+    grid = e6.load_config()
+    sessions = [
+        session(f"s{i}", f"t{i}", [[1, 2, 3, 4], [1, 2, 3, 4, 5, i]], arrive=[0, 2], done=[1, 3])
+        for i in range(4)
+    ]
+    ideal = e6.Setting(math.inf, "lru", None, "global", "arrive")
+    clv = e6.Setting(1.0, "clairvoyant", None, "global", "arrive")
+    for check_only, names in ((True, {"global", "session"}), (False, {"global"})):
+        detail = {}
+        _, totals, checks = e6.run_fleet(
+            sessions,
+            2,
+            4,
+            TimingModel("recorded"),
+            1,
+            grid,
+            [ideal, clv],
+            e6.Clock(),
+            10,
+            detail,
+            check_only=check_only,
+        )
+        assert set(totals) == {ideal, clv} and set(checks) == names
+        assert all(got == want for got, want in checks.values())
+        scopes = {"slots/global", "references/global"} | (
+            {"slots/session"} if check_only else set()
+        )
+        assert set(detail["prepare"]) == scopes
