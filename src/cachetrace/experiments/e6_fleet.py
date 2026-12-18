@@ -1,12 +1,13 @@
 """E6: cross-trajectory sharing, capacity, eviction and TTL on fleets of concurrent sessions.
 
-One fleet per (cell, concurrency, timing, seed): sessions of one cell interleaved in time
-(``sim/fleet.py``). Every fleet is simulated at each block size under each setting of the grid
-in ``config/experiments.toml``:
+A fleet is one (cell, concurrency, timing, seed, block size): sessions of one cell interleaved in
+time (``sim/fleet.py``). A grid cell is one fleet simulated under one setting. The tier rules in
+``config/experiments.toml`` choose the grid cells (``expand``), each labeled ``core`` (scored) or
+``sensitivity`` (reported, never scored). Row kinds:
 
-- capacity sweep: capacity in multiples of the fleet's working set W, each eviction policy
-  (the unbounded row once, as the ideal every other row is compared with);
-- TTL sweep: unbounded capacity, lru, each finite TTL;
+- capacity sweep: capacity in multiples of the fleet's working set W, each eviction policy;
+- the unbounded row, the ideal every other row of the same fleet is compared with;
+- TTL sweep: unbounded capacity, each finite TTL;
 - scope: unbounded capacity with ``scope="session"`` (no sharing between trajectories), which
   gives the cross-trajectory share of saved tokens;
 
@@ -14,8 +15,9 @@ each under both ``publish`` settings. The cache rules shared by every row (input
 reference, nothing recomputed) match the E1 census, so two exact checks hold on every fleet:
 the unbounded global row with ``publish="arrive"`` equals each prompt's longest match with any
 earlier prompt of the fleet (computed from tokens, not by the simulator), and the unbounded
-session row equals the E1 best-scope count. When a fleet holds every trajectory of its cell,
-the session row is also compared with ``results/<split>/e1_census.json``.
+session row equals the E1 best-scope count. A fleet whose rows lack one of these two settings
+simulates it for the check only (``check_settings``). When a fleet holds every trajectory of its
+cell, the session row is also compared with ``results/<split>/e1_census.json``.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import json
 import math
 import time
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -58,8 +60,8 @@ TIMING = {
     "open_swe_traces": "synthetic",
 }
 GAPS_FROM = "mini_v2"
-# Upper end of the search for the largest max_sessions whose estimate fits the budget.
-SEARCH_MAX_SESSIONS = 10_000
+TIERS = ("core", "sensitivity")
+ROW_KINDS = ("capacity", "unbounded", "ttl", "session")
 INF = math.inf
 
 
@@ -108,32 +110,132 @@ class Setting:
         )
 
 
-def settings(grid: dict) -> list[Setting]:
-    """The grid's settings; the unbounded global row is always present (it is the ideal)."""
+def setting_key(s: Setting) -> str:
+    lab = s.label()
+    return f"{s.publish}/{s.scope}/x={lab['capacity_x']}/{s.policy}/ttl={lab['ttl_s']}"
+
+
+@dataclass(frozen=True)
+class GridCell:
+    """One fleet (concurrency, gap scale, seed, block size) simulated under one setting."""
+
+    tier: str
+    group: str
+    concurrency: float
+    gap_scale: float | None  # None: recorded timing
+    seed: int
+    block_size: int
+    setting: Setting
+
+    @property
+    def fleet(self) -> tuple:
+        return (self.concurrency, self.gap_scale, self.seed, self.block_size)
+
+
+def fleet_size(grid: dict, timing: str) -> int:
+    """Sessions per fleet at most: fleets with synthetic timing are smaller."""
+    return int(grid["max_sessions"] if timing == "recorded" else grid["max_sessions_synthetic"])
+
+
+def row_note(grid: dict, timing: str, concurrency: float) -> str | None:
+    if timing == "synthetic" and concurrency in grid.get("short_steady_state_concurrency", []):
+        return "short steady state"
+    return None
+
+
+def exact_rules(grid: dict) -> bool:
+    """True when the cache rules are the census rules, so the exact checks apply."""
+    return grid["min_prefill"] == 0 and not grid["cache_output"]
+
+
+def _base_policy(grid: dict) -> str:
+    """Policy of the rows at unbounded capacity, where the policy never acts."""
     policies = list(grid["policies"])
-    first = "lru" if "lru" in policies else policies[0]
+    return "lru" if "lru" in policies else policies[0]
+
+
+def _rule_settings(rule: dict, grid: dict) -> list[Setting]:
+    first = _base_policy(grid)
+    policies = [p for p in grid["policies"] if p in rule.get("policies", grid["policies"])]
+    caps = sorted({float(x) for x in grid["capacity_x"] if math.isfinite(x)})
+    ttls = sorted({float(t) for t in grid["ttl_s"] if math.isfinite(t)})
     out = []
     for pub in grid["publish"]:
-        caps = sorted({float(x) for x in grid["capacity_x"]} | {INF})
-        for x in caps:
-            for pol in policies if math.isfinite(x) else [first]:
-                out.append(Setting(x, pol, None, "global", pub))
-        for ttl in grid["ttl_s"]:
-            if math.isfinite(ttl):
-                out.append(Setting(INF, first, float(ttl), "global", pub))
-        for scope in grid["scopes"]:
-            if scope != "global":
-                out.append(Setting(INF, first, None, scope, pub))
+        for kind in rule["rows"]:
+            if kind == "capacity":
+                out += [Setting(x, p, None, "global", pub) for x in caps for p in policies]
+            elif kind == "unbounded":
+                out.append(Setting(INF, first, None, "global", pub))
+            elif kind == "ttl":
+                out += [Setting(INF, first, t, "global", pub) for t in ttls]
+            elif kind == "session":
+                out += [Setting(INF, first, None, s, pub) for s in grid["scopes"] if s != "global"]
+            else:
+                raise ValueError(f"unknown row kind {kind!r}; choose from {ROW_KINDS}")
     return out
 
 
-def timings(ds: str, grid: dict, gaps: np.ndarray | None) -> list[tuple[float | None, TimingModel]]:
+def expand(grid: dict, timing: str) -> list[GridCell]:
+    """Every grid cell for one timing kind: the tier rules, within the grid's axes.
+
+    Concurrency, block size and gap scale must appear in both the rule and the axis; capacities,
+    TTLs, scopes and publish settings come from the axes; ``max_seeds`` (command line) caps the
+    seeds of every rule. Recorded timing counts as gap scale 1. A cell given by two rules keeps
+    the tier of the first. Every fleet must hold the unbounded row of each publish setting.
+    """
+    gap_axis = {float(g) for g in grid["gap_scale"]}
+    cells: dict[tuple, GridCell] = {}
+    for rule in grid["tiers"]:
+        if rule["tier"] not in TIERS:
+            raise ValueError(f"unknown tier {rule['tier']!r}; choose from {TIERS}")
+        rule_gaps = [float(g) for g in rule["gap_scale"]]
+        if timing == "recorded":
+            gaps = [None] if 1.0 in rule_gaps else []
+        else:
+            gaps = [g for g in rule_gaps if g in gap_axis]
+        seeds = min(int(rule["seeds"]), int(grid.get("max_seeds", rule["seeds"])))
+        rule_settings = _rule_settings(rule, grid)
+        for conc in [c for c in rule["concurrency"] if c in grid["concurrency"]]:
+            for gap in gaps:
+                for k in range(seeds):
+                    for b in [b for b in rule["block_sizes"] if b in grid["block_sizes"]]:
+                        for s in rule_settings:
+                            cell = GridCell(
+                                rule["tier"], rule["group"], conc, gap, grid["seed_base"] + k, b, s
+                            )
+                            cells.setdefault((cell.fleet, s), cell)
+    if not cells:
+        raise ValueError("no grid cell left after the command-line options")
+    held = defaultdict(set)
+    for fleet, s in cells:
+        held[fleet].add(s)
+    first = _base_policy(grid)
+    for fleet, present in held.items():
+        for pub in grid["publish"]:
+            if Setting(INF, first, None, "global", pub) not in present:
+                raise ValueError(f"fleet {fleet} has no unbounded row for publish={pub}")
+    return list(cells.values())
+
+
+def check_settings(present, grid: dict) -> list[Setting]:
+    """Settings a fleet simulates only for the exact checks, because no row of it has them."""
+    if not exact_rules(grid):
+        return []
+    first = _base_policy(grid)
+    have = set(present)
+    want = [
+        Setting(INF, first, None, "global", "arrive"),
+        Setting(INF, first, None, "session", "arrive"),
+    ]
+    return [s for s in want if s not in have]
+
+
+def timing_model(ds: str, gap_scale: float | None, gaps: np.ndarray | None) -> TimingModel:
     if TIMING[ds] == "recorded":
-        return [(None, TimingModel("recorded"))]
+        return TimingModel("recorded")
     if gaps is None or not len(gaps):
         raise ValueError(f"synthetic timing for {ds} needs the {GAPS_FROM} gaps: run it first")
-    gaps_t = tuple(float(g) for g in gaps)
-    return [(float(g), TimingModel("synthetic", float(g), gaps_t)) for g in grid["gap_scale"]]
+    return TimingModel("synthetic", float(gap_scale), tuple(float(g) for g in gaps))
 
 
 # ---------------------------------------------------------------- one cell
@@ -155,8 +257,23 @@ class Clock:
         self.fleet_requests += other.fleet_requests
 
 
-def run_fleet(sessions, block_size, conc, timing, seed, grid, grid_settings, clock: Clock):
-    """Simulate one fleet under every setting; return (fleet info, per-setting totals, checks)."""
+def run_fleet(
+    sessions,
+    block_size,
+    conc,
+    timing,
+    seed,
+    grid,
+    grid_settings,
+    clock: Clock,
+    max_sessions: int,
+    detail: dict | None = None,
+):
+    """Simulate one fleet under every setting; return (fleet info, per-setting totals, checks).
+
+    Settings in ``check_settings`` are simulated as well, for the checks only. ``detail``, when
+    given, receives the build time and the seconds per request of every setting.
+    """
     start = time.perf_counter()
     f = build_fleet(
         sessions,
@@ -164,15 +281,19 @@ def run_fleet(sessions, block_size, conc, timing, seed, grid, grid_settings, clo
         concurrency=conc,
         timing=timing,
         seed=seed,
-        max_sessions=grid["max_sessions"],
+        max_sessions=max_sessions,
     )
     sim = FastSim(f.trace)
+    build_s = time.perf_counter() - start
+    per_setting = {}
     totals = {}
-    for s in grid_settings:
+    for s in [*grid_settings, *check_settings(grid_settings, grid)]:
         t0 = time.perf_counter()
         out = sim.run(s.profile(block_size, f.w_tokens, grid))
-        clock.sim_s += time.perf_counter() - t0
+        dt = time.perf_counter() - t0
+        clock.sim_s += dt
         clock.sim_requests += len(out)
+        per_setting[setting_key(s)] = dt / max(len(out), 1)
         totals[s] = {
             "cached": sum(o.cached_tokens for o in out),
             "evicted": sum(o.evicted for o in out),
@@ -181,18 +302,20 @@ def run_fleet(sessions, block_size, conc, timing, seed, grid, grid_settings, clo
             "capacity_blocks": s.profile(block_size, f.w_tokens, grid).capacity_blocks,
         }
     checks = {}
-    exact_rules = grid["min_prefill"] == 0 and not grid["cache_output"]
-    for s in grid_settings:
-        if not (exact_rules and math.isinf(s.capacity_x) and s.ttl_s is None):
+    for s, tot in totals.items():
+        if not (exact_rules(grid) and math.isinf(s.capacity_x) and s.ttl_s is None):
             continue
         if s.publish != "arrive":
             continue
         if s.scope == "global":
-            checks["global"] = (totals[s]["cached"], expected_global_cached(f, block_size))
+            checks["global"] = (tot["cached"], expected_global_cached(f, block_size))
         else:
-            checks["session"] = (totals[s]["cached"], expected_session_cached(f, block_size))
+            checks["session"] = (tot["cached"], expected_session_cached(f, block_size))
+    totals = {s: totals[s] for s in grid_settings}
     clock.fleet_s += time.perf_counter() - start
     clock.fleet_requests += len(f.trace)
+    if detail is not None:
+        detail.update({"build_s": build_s, "requests": len(f.trace), "settings": per_setting})
     info = {
         "concurrency": conc,
         "seed": seed,
@@ -219,50 +342,68 @@ def static_prefix(sessions: list[Session]) -> int:
 
 
 def run_cell(cell, sessions, ds, grid, opts, gaps, e1_index, clocks: dict) -> dict:
-    grid_settings = settings(grid)
-    ideal_of = {s.publish: s for s in grid_settings if s.is_ideal}
+    timing_kind = TIMING[ds]
+    grid_cells = expand(grid, timing_kind)
+    by_fleet: dict[tuple, list[GridCell]] = defaultdict(list)
+    for c in grid_cells:
+        by_fleet[c.fleet].append(c)
+    models = {g: timing_model(ds, g, gaps) for g in {c.gap_scale for c in grid_cells}}
+    first = _base_policy(grid)
+    ideal_of = {pub: Setting(INF, first, None, "global", pub) for pub in grid["publish"]}
     fleets = []
     per = defaultdict(lambda: defaultdict(list))
+    labels = {}
     checks = {"global": [0, 0], "session": [0, 0], "e1_json": [0, 0]}
-    for conc in opts["concurrency"]:
-        for gap_scale, timing in timings(ds, grid, gaps):
-            for k in range(grid["seeds"]):
-                seed = grid["seed_base"] + k
-                for b in opts["block_sizes"]:
-                    info, totals, chk = run_fleet(
-                        sessions, b, conc, timing, seed, grid, grid_settings, clocks[b]
-                    )
-                    fleets.append({**info, "gap_scale": gap_scale})
-                    for s, tot in totals.items():
-                        row = per[(conc, gap_scale, b, s)]
-                        row["seed"].append(seed)
-                        row["prompt_tokens"].append(info["prompt_tokens"])
-                        row["w_tokens"].append(info["w_tokens"])
-                        for key, value in tot.items():
-                            row[key].append(value)
-                    for name, (got, want) in chk.items():
-                        checks[name][0] += 1
-                        checks[name][1] += int(got != want)
-                    if "session" in chk and info["sessions"] == len(sessions):
-                        ref = e1_index.get((cell.dataset, cell.scaffold, cell.entry))
-                        if ref is not None and b in ref["U"]:
-                            want_u = ref["U"][b]
-                            got_u = info["prompt_tokens"] - chk["session"][0]
-                            checks["e1_json"][0] += 1
-                            checks["e1_json"][1] += int(
-                                (got_u, info["prompt_tokens"]) != (want_u, ref["prompt_tokens"])
-                            )
+    for (conc, gap_scale, seed, b), members in by_fleet.items():
+        info, totals, chk = run_fleet(
+            sessions,
+            b,
+            conc,
+            models[gap_scale],
+            seed,
+            grid,
+            [m.setting for m in members],
+            clocks[b],
+            fleet_size(grid, timing_kind),
+        )
+        tier = "core" if any(m.tier == "core" for m in members) else "sensitivity"
+        fleets.append({**info, "gap_scale": gap_scale, "tier": tier})
+        for m in members:
+            labels[(conc, gap_scale, b, m.setting)] = (m.tier, m.group)
+        for s, tot in totals.items():
+            row = per[(conc, gap_scale, b, s)]
+            row["seed"].append(seed)
+            row["prompt_tokens"].append(info["prompt_tokens"])
+            row["w_tokens"].append(info["w_tokens"])
+            for key, value in tot.items():
+                row[key].append(value)
+        for name, (got, want) in chk.items():
+            checks[name][0] += 1
+            checks[name][1] += int(got != want)
+        if "session" in chk and info["sessions"] == len(sessions):
+            ref = e1_index.get((cell.dataset, cell.scaffold, cell.entry))
+            if ref is not None and b in ref["U"]:
+                want_u = ref["U"][b]
+                got_u = info["prompt_tokens"] - chk["session"][0]
+                checks["e1_json"][0] += 1
+                checks["e1_json"][1] += int(
+                    (got_u, info["prompt_tokens"]) != (want_u, ref["prompt_tokens"])
+                )
     rows = []
     for (conc, gap_scale, b, s), row in list(per.items()):
         ideal = per[(conc, gap_scale, b, ideal_of[s.publish])]
         r = [c / p if p else 0.0 for c, p in zip(row["cached"], row["prompt_tokens"], strict=True)]
-        r0 = [
-            c / p if p else 0.0
-            for c, p in zip(ideal["cached"], ideal["prompt_tokens"], strict=True)
-        ]
-        rel = [x / y if y else None for x, y in zip(r, r0, strict=True)]
+        r0 = {
+            sd: c / p if p else 0.0
+            for sd, c, p in zip(ideal["seed"], ideal["cached"], ideal["prompt_tokens"], strict=True)
+        }
+        rel = [x / r0[sd] if r0[sd] else None for x, sd in zip(r, row["seed"], strict=True)]
+        tier, group = labels[(conc, gap_scale, b, s)]
         rows.append(
             {
+                "tier": tier,
+                "group": group,
+                "note": row_note(grid, timing_kind, conc),
                 "concurrency": conc,
                 "gap_scale": gap_scale,
                 "block_size": b,
@@ -296,6 +437,7 @@ def run_cell(cell, sessions, ds, grid, opts, gaps, e1_index, clocks: dict) -> di
         "sessions_in_cell": len(sessions),
         "calls_in_cell": int(sum(len(s.idx) for s in sessions)),
         "static_prefix_tokens": static_prefix(sessions),
+        "grid_cells": dict(Counter(c.tier for c in grid_cells)),
         "fleets": fleets,
         "rows": rows,
         "checks": checks,
@@ -462,6 +604,7 @@ def run(
         "run_options": {
             "concurrency": opts["concurrency"],
             "block_sizes": opts["block_sizes"],
+            "max_seeds": grid.get("max_seeds"),
         },
         "service_model": "n_prefill / 5000 + n_out / 50 s; recorded completion stamps only: "
         "arrival = max(previous stamp, stamp - service)",
@@ -491,11 +634,19 @@ def _jsonable(v):
 def _cell_line(cell: dict, opts: dict) -> str:
     parts = [f"  {cell['dataset']} {cell['entry']}: sessions {cell['sessions_in_cell']}"]
     parts.append(f"calls {cell['calls_in_cell']} static prefix {cell['static_prefix_tokens']}")
+    concs = sorted({r["concurrency"] for r in cell["rows"]})
+    shown = 16 if 16 in concs else concs[0]
     for r in cell["rows"]:
         if r["capacity_x"] == 1 and r["policy"] == "lru" and r["scope"] == "global":
-            if r["R_rel_ideal_range"]:
+            if (
+                r["concurrency"] == shown
+                and r["gap_scale"] in (None, 1.0)
+                and r["R_rel_ideal_range"]
+            ):
                 lo, hi = r["R_rel_ideal_range"]
-                parts.append(f"| B={r['block_size']} {r['publish']} lru at W: {lo:.4f}..{hi:.4f}")
+                parts.append(
+                    f"| c={shown:g} B={r['block_size']} {r['publish']} lru at W: {lo:.4f}..{hi:.4f}"
+                )
     return " ".join(parts)
 
 
@@ -503,34 +654,108 @@ def _cell_line(cell: dict, opts: dict) -> str:
 
 
 def calibrate(prepared, opts: dict, echo: Callable[[str], None]) -> dict:
-    """Seconds per request for one fleet through the full grid's settings, per block size."""
+    """Seconds per request of fleet building and of every setting of the tiered grid, per B.
+
+    One fleet of the first prepared cell at concurrency 16 runs every setting that any grid cell
+    (either timing kind) or check uses at that block size.
+    """
     ds, sessions = prepared
     full = opts["full_grid"]
-    grid_settings = settings(full)
     conc = 16 if 16 in full["concurrency"] else full["concurrency"][0]
-    gaps = np.array([1.0])
-    _, timing = timings(ds, full, gaps)[0]
-    out = {"dataset": ds, "settings": len(grid_settings), "concurrency": conc}
+    timing = timing_model(ds, 1.0, np.array([1.0]))
+    by_b: dict[int, dict[Setting, None]] = defaultdict(dict)
+    for kind in ("recorded", "synthetic"):
+        for c in expand(full, kind):
+            by_b[c.block_size][c.setting] = None
+    size = fleet_size(full, TIMING[ds])
+    out = {"dataset": ds, "concurrency": conc, "max_sessions": size}
     per = {}
-    for b in full["block_sizes"]:
+    for b, chosen in sorted(by_b.items()):
         clock = Clock()
-        run_fleet(sessions, b, conc, timing, full["seed_base"], full, grid_settings, clock)
-        per[b] = {
-            "fleet_s_per_request": clock.fleet_s / clock.fleet_requests,
-            "sim_requests_per_s": clock.sim_requests / clock.sim_s,
-            "requests": clock.fleet_requests,
+        detail: dict = {}
+        run_fleet(
+            sessions, b, conc, timing, full["seed_base"], full, list(chosen), clock, size, detail
+        )
+        per[str(b)] = {
+            "requests": detail["requests"],
+            "build_s_per_request": detail["build_s"] / max(detail["requests"], 1),
+            "settings": detail["settings"],
+            "sim_requests_per_s": clock.sim_requests / clock.sim_s if clock.sim_s else None,
+            "fleet_s_per_request": clock.fleet_s / max(clock.fleet_requests, 1),
         }
-    out["per_block_size"] = {str(b): v for b, v in per.items()}
-    out["build_s_per_call"] = None
+    out["per_block_size"] = per
     return out
 
 
-def estimate_main(opts: dict, results_dir: Path, build_per_call: float, calib: dict) -> dict:
-    """Main-split seconds for the full grid with the configured workers, from dev measurements.
+def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) -> dict:
+    """Main-split seconds of the tiered grid with the configured workers.
 
-    Main cell sizes are the dev cells of the E1 census scaled by each dataset's main to dev
-    call ratio (ledger). Each fleet is charged the calibrated seconds per request at each
-    block size; preparation is charged per call.
+    ``workload`` maps a dataset to (main sessions, calls per session) per cell. Each fleet holds
+    at most ``fleet_size`` sessions and is charged the calibrated build seconds per request; each
+    grid cell is charged its setting's seconds per request, under its own tier; check-only runs
+    and fleet building go to the fleet's tier (core when any of its cells is core). Preparation
+    (tokenizing and hashing) covers every main session once.
+    """
+    per_b = {int(b): v for b, v in calib["per_block_size"].items()}
+    raw = {"core": 0.0, "sensitivity": 0.0, "prepare": 0.0}
+    detail = {}
+    counts = {}
+    for ds, cells in workload.items():
+        timing = TIMING[ds]
+        grid_cells = expand(full, timing)
+        counts[ds] = dict(Counter(c.tier for c in grid_cells))
+        cap = fleet_size(full, timing)
+        requests = sum(min(n, cap) * calls for n, calls in cells)
+        calls_all = sum(n * calls for n, calls in cells)
+        by_fleet: dict[tuple, list[GridCell]] = defaultdict(list)
+        for c in grid_cells:
+            by_fleet[c.fleet].append(c)
+        tiers = {"core": 0.0, "sensitivity": 0.0}
+        for fleet, members in by_fleet.items():
+            cost = per_b[fleet[3]]
+            own = "core" if any(m.tier == "core" for m in members) else "sensitivity"
+            tiers[own] += requests * cost["build_s_per_request"]
+            for m in members:
+                tiers[m.tier] += requests * cost["settings"][setting_key(m.setting)]
+            for s in check_settings([m.setting for m in members], full):
+                tiers[own] += requests * cost["settings"][setting_key(s)]
+        prep = calls_all * prep_s_per_call
+        detail[ds] = {
+            "timing": timing,
+            "fleet_size": cap,
+            "fleets_per_cell": len(by_fleet),
+            "main_requests_per_fleet_sum": requests,
+            "main_calls": calls_all,
+            "core_s": tiers["core"],
+            "sensitivity_s": tiers["sensitivity"],
+            "prepare_s": prep,
+        }
+        raw["core"] += tiers["core"]
+        raw["sensitivity"] += tiers["sensitivity"]
+        raw["prepare"] += prep
+    workers = full["workers"]
+    by_tier = {k: v / workers for k, v in raw.items()}
+    total = sum(by_tier.values())
+    return {
+        "est_main_s": total,
+        "by_tier": by_tier,
+        "within_budget": total <= full["budget_s"],
+        "workers": workers,
+        "budget_s": full["budget_s"],
+        "max_sessions": {
+            "recorded": full["max_sessions"],
+            "synthetic": full["max_sessions_synthetic"],
+        },
+        "grid_cells": counts,
+        "datasets": detail,
+    }
+
+
+def estimate_main(opts: dict, results_dir: Path, build_per_call: float, calib: dict) -> dict:
+    """``estimate`` for the main split, from dev measurements.
+
+    Main cell sizes are the dev cells of the E1 census scaled by each dataset's main to dev call
+    ratio (ledger).
     """
     full = opts["full_grid"]
     e1_index = e1_cells(results_dir, "dev", full["tokenizer"])
@@ -538,52 +763,25 @@ def estimate_main(opts: dict, results_dir: Path, build_per_call: float, calib: d
     for (ds, _, _), c in e1_index.items():
         if ds in DATASETS:
             by_ds[ds].append(c)
-    per_b = {int(b): v["fleet_s_per_request"] for b, v in calib["per_block_size"].items()}
-    missing = [ds for ds in DATASETS if ds not in by_ds]
-
-    def total(max_sessions: int) -> tuple[float, dict]:
-        detail = {}
-        seconds = 0.0
-        for ds, cs in by_ds.items():
-            led = ledger.load(ds)
-            calls_all = sum(e.calls for e in led.entries.values())
-            calls_dev = sum(c["calls"] for c in cs)
-            ratio = (calls_all - calls_dev) / calls_dev if calls_dev else 0.0
-            n_timing = 1 if TIMING[ds] == "recorded" else len(full["gap_scale"])
-            fleets_per_cell = len(full["concurrency"]) * full["seeds"] * n_timing
-            requests = 0.0
-            for c in cs:
-                sessions = min(c["trajectories"] * ratio, max_sessions)
-                requests += sessions * c["calls"] / c["trajectories"]
-            sim = sum(requests * fleets_per_cell * s for s in per_b.values())
-            build = requests * build_per_call
-            detail[ds] = {"main_requests_per_fleet_sum": requests, "sim_s": sim, "build_s": build}
-            seconds += sim + build
-        return seconds / full["workers"], detail
-
-    est, detail = total(full["max_sessions"])
-    fit = None
-    lo, hi = 1, SEARCH_MAX_SESSIONS
-    if total(lo)[0] <= full["budget_s"]:
-        while lo < hi:
-            mid = (lo + hi + 1) // 2
-            if total(mid)[0] <= full["budget_s"]:
-                lo = mid
-            else:
-                hi = mid - 1
-        fit = lo
-    return {
-        "est_main_s": est,
-        "workers": full["workers"],
-        "budget_s": full["budget_s"],
-        "max_sessions": full["max_sessions"],
-        "max_sessions_within_budget": fit,
-        "build_s_per_call": build_per_call,
-        "datasets": detail,
-        "datasets_without_dev_cells": missing,
-        "assumption": "seconds per request measured on the calibration fleet apply to every "
-        "dataset; PROVISIONAL",
-    }
+    workload = {}
+    for ds, cs in by_ds.items():
+        led = ledger.load(ds)
+        calls_all = sum(e.calls for e in led.entries.values())
+        calls_dev = sum(c["calls"] for c in cs)
+        ratio = (calls_all - calls_dev) / calls_dev if calls_dev else 0.0
+        workload[ds] = [
+            (c["trajectories"] * ratio, c["calls"] / c["trajectories"])
+            for c in cs
+            if c["trajectories"]
+        ]
+    out = estimate(full, workload, calib, build_per_call)
+    out["build_s_per_call"] = build_per_call
+    out["datasets_without_dev_cells"] = [ds for ds in DATASETS if ds not in by_ds]
+    out["assumption"] = (
+        "seconds per request measured on the calibration fleet apply to every dataset and fleet "
+        "size; work divides evenly over the workers; PROVISIONAL"
+    )
+    return out
 
 
 def merge(old: dict | None, new: dict) -> dict:
