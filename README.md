@@ -197,6 +197,40 @@ exercises the append path; branching histories are covered by a hypothesis test 
 sequences in `tests/test_sim_census_check.py`) it prints `sim vs census: 0 differences` over 2,568
 calls per tokenizer for `qwen3` and `o200k`.
 
+## Fast simulator and fleets (E6)
+
+`sim/cache.py` applies the same rules as the reference with data structures that scale: blocks are
+named by chain-hash ids mapped to dense slots, cache state is a set of numpy arrays, a lookup is one
+vectorized scan of the request's chain (the cache is prefix-closed, so present blocks form a prefix),
+and victims come from heaps of evictable leaves with lazy deletion. `sim/clairvoyant.py` indexes the
+next use of every block. The differential test (`tests/test_sim_cache.py`) requires the fast and
+reference simulators to return identical outcomes, field for field, on generated fleets (up to six
+sessions and eight calls over a 3-symbol alphabet, capacities 0 to 40, TTLs, both policies, both
+scopes, both `capacity_counts` and `publish` modes, B in {1, 2, 4}): 2,000 examples in `pytest`,
+50,000 in `make test-long`.
+
+`sim/fleet.py` builds a fleet from one cell: up to `max_sessions` sessions, one per task, started as a
+Poisson process with rate `concurrency / mean session duration`, each keeping its own call spacing.
+mini-swe-agent records only a completion stamp per call, so a call is taken to arrive one service time
+(`n_prefill / 5000 + n_out / 50` s) before its stamp, but not before the previous stamp. W is the
+time average of the summed prompt length of live sessions; capacities are multiples of W.
+
+```
+uv run cachetrace fleet --split dev --dataset mini_v2 --concurrency 16 --capacity-x 0.5,1,2,inf --policy lru,clairvoyant --block 64
+uv run python figures/f6_capacity.py --split dev
+uv run python figures/f7_ttl.py --split dev
+```
+
+Every fleet runs under both `publish` settings. E6 uses the census rules (input-only reference,
+nothing recomputed), so two checks with tolerance 0 run on every fleet: the unbounded global row with
+`publish="arrive"` must equal each prompt's longest match with any earlier prompt of the fleet
+(computed from tokens by a sorted-neighbour search, not by the simulator), and the unbounded session
+row must equal the E1 best-scope count. On dev both hold on all 60 fleets (12 model entries, 5 seeds).
+The command also prints simulated requests per second and `est_main_s`, an estimate of the main-split
+runtime of the full grid in `config/experiments.toml`. All timings are PROVISIONAL. `max_sessions` is
+set so that the estimate fits the 2,400 s budget with 2 workers (see `results/dev/e6_fleet.json`,
+`estimate_main`).
+
 ## Rendering and tokenization
 
 `render.py` turns each call into chunks: one text chunk per message (`role\n` + body) between
