@@ -3,6 +3,9 @@
 import json
 import math
 import re
+import runpy
+import sys
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -148,3 +151,16 @@ def test_fleet_command_fails_on_a_check_difference(fleet_input, monkeypatch):
     r = CliRunner().invoke(cli.app, [*FLEET, "--concurrency", "4", "--block", "16", "--seeds", "1"])
     assert r.exit_code == 1
     assert "FAILED (2 of 2 fleets differ)" in r.output
+
+
+@pytest.mark.parametrize("name", ["f6_capacity", "f7_ttl"])
+def test_figures_write_both_formats(fleet_input, monkeypatch, name):
+    args = [*FLEET, "--concurrency", "4", "--block", "16", "--ttl", "5,inf", "--seeds", "2"]
+    r = CliRunner().invoke(cli.app, args)
+    assert r.exit_code == 0, (r.output, r.exception)
+    script = Path(__file__).resolve().parents[1] / "figures" / f"{name}.py"
+    monkeypatch.setattr(sys, "argv", [str(script), "--split", "dev"])
+    runpy.run_path(str(script), run_name="__main__")
+    out = fleet_input.parent / "fig"
+    assert (out / f"{name}.pdf").read_bytes().startswith(b"%PDF")
+    assert (out / f"{name}.png").read_bytes().startswith(b"\x89PNG")
