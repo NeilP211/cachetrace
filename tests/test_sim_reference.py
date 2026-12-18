@@ -90,8 +90,8 @@ def test_only_leaves_are_evicted_oldest_stamp_first():
 def test_equal_stamps_evict_the_deeper_leaf_first():
     profile = replace(P1, capacity_blocks=3)
     reqs = [
-        req("s1", 0, 0, 1, "ab"),  # a, ab stamped 1
-        req("s2", 0, 0, 1, "x"),  # x stamped 1 as well
+        req("s1", 0, 0, 1, "x"),  # x stamped 1, released first
+        req("s2", 0, 0, 1, "ab"),  # a, ab stamped 1 as well, released second
         req("s3", 0, 2, 3, "y"),  # one victim: ab (depth 2) before x (depth 1)
         req("s4", 0, 4, 5, "ab"),
         req("s5", 0, 4, 5, "x"),
@@ -142,6 +142,19 @@ def test_ttl_counts_idle_time_from_the_release_and_spares_pinned_blocks():
     out = simulate(reqs, profile)
     assert col(out) == [0, 2, 0, 2, 2, 2]
     assert col(out, "expired") == [0, 0, 2, 0, 0, 0]
+
+
+def test_release_restamps_the_whole_chain_not_only_its_last_block():
+    profile = replace(P1, ttl_s=3.0)
+    reqs = [
+        req("s", 0, 0, 1, "ab"),  # a, ab stamped 1
+        req("s", 1, 2, 3, "ab"),  # both restamped 3
+        req("s", 2, 5, 6, "a"),  # a is 2 old (4 if only ab had been restamped); a restamped 6
+        req("s", 3, 6.5, 7, "ab"),  # ab is 3.5 old and expires; a stays
+    ]
+    out = simulate(reqs, profile)
+    assert col(out) == [0, 2, 1, 1]
+    assert col(out, "expired") == [0, 0, 0, 1]
 
 
 def test_ttl_expires_the_unpinned_tail_below_a_pinned_prefix():
@@ -286,6 +299,31 @@ def test_clairvoyant_evicts_the_leaf_referenced_farthest_ahead():
     assert col(simulate(reqs, replace(P1, capacity_blocks=2, policy="lru"))) == [0, 0, 0, 0, 0]
     out = simulate(reqs, replace(P1, capacity_blocks=2, policy="clairvoyant"))
     assert col(out) == [0, 0, 0, 1, 0]
+
+
+def test_clairvoyant_reference_needs_the_block_inside_the_hit_limit():
+    profile = replace(P1, capacity_blocks=2, min_prefill=1)
+    reqs = [
+        req("s", 0, 0, 1, "b"),
+        req("s", 1, 2, 3, "a"),
+        req("s", 2, 4, 5, "c"),  # victim: a, which no later request can hit
+        req("s", 3, 6, 7, "a"),  # one token, one recomputed: its hit limit is 0 blocks
+        req("s", 4, 8, 9, "bz"),  # can hit b
+    ]
+    assert col(simulate(reqs, replace(profile, policy="clairvoyant"))) == [0, 0, 0, 0, 1]
+    assert col(simulate(reqs, replace(profile, policy="lru"))) == [0, 0, 0, 0, 0]
+
+
+def test_clairvoyant_reference_stays_inside_the_session_scope():
+    profile = replace(P1, capacity_blocks=2, scope="session", policy="clairvoyant")
+    reqs = [
+        req("s1", 0, 0, 1, "a"),
+        req("s2", 0, 2, 3, "b"),
+        req("s3", 0, 4, 5, "c"),  # victim: the a of s1, which s2 asking for "a" cannot use
+        req("s2", 1, 6, 7, "a"),
+        req("s2", 2, 8, 9, "b"),
+    ]
+    assert col(simulate(reqs, profile)) == [0, 0, 0, 0, 1]
 
 
 def test_slipstream_rules():
