@@ -1,19 +1,24 @@
 """LaTeX tables for the results pack from the manifest, the ledger and the results files.
 
     uv run python tools/make_tables.py T1 T2
+    uv run python tools/make_tables.py T3 --split dev
 
 T1 (datasets): source, revision, license, files and bytes fetched (manifest), trajectories and
 calls kept (ledger), exactness. T2 (denominators): listed, kept and dropped by reason per ledger
-entry; the Exgentic (D2) cells are summed per harness. Only tabular bodies are written, no captions.
+entry; the Exgentic (D2) cells are summed per harness. T3 (sensitivity of the reuse fraction R to
+the tokenizer, the block size and the minimum cacheable length) from ``e1_census.json`` of one
+split. Only tabular bodies are written, no captions. Tables that read a results split go to
+``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for dev.
 """
 
 from __future__ import annotations
 
+import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
-from cachetrace import ledger
+from cachetrace import cli, ledger
 from cachetrace.config import cache_root, datasets_config
 from cachetrace.fetch import load_manifest
 
@@ -117,21 +122,122 @@ def t2(root: Path | None = None) -> str:
     return "".join(lines)
 
 
+# T3 rows pool the model entries of one scaffold where entries are models of one harness (D1,
+# D2, D5); D3 entries are different scaffold configurations and D4 entries different teachers, so
+# those rows are entries.
+POOLED_ENTRIES = {"mini_v2", "exgentic_v2", "lmcache"}
+T3_BLOCKS = (1, 16, 64, 128, 256)
+T3_MINIMUMS = ("1024", "4096")
+
+
+def _variant(cell: dict) -> tuple[str, str]:
+    return cell["tokenizer"], cell.get("renderer", "chatml_generic")
+
+
+def _variant_label(tok: str, renderer: str) -> str:
+    if renderer == "chatml_generic":
+        return tok
+    return f"{tok} (native template)" if renderer == "native_jinja" else f"{tok} ({renderer})"
+
+
+def _pct(cached_share: float) -> str:
+    return f"{100 * cached_share:.1f}"
+
+
+def t3(split: str) -> str:
+    """R = 1 - sum U / sum prompt tokens over the cells of a row (best scope, input only)."""
+    src = cli.RESULTS_DIR / split / "e1_census.json"
+    doc = json.loads(src.read_text())
+    if doc.get("split") != split:
+        raise ValueError(f"{src} holds split {doc.get('split')!r}, not {split!r}")
+    ids = {name: c.get("table_id", name) for name, c in datasets_config()["datasets"].items()}
+    rows: dict[tuple, list[dict]] = defaultdict(list)
+    for c in doc["cells"]:
+        group = c["scaffold"] if c["dataset"] in POOLED_ENTRIES else c["entry"]
+        rows[ids.get(c["dataset"], c["dataset"]), group, _variant(c)].append(c)
+
+    def order(key):
+        tid, group, (tok, renderer) = key
+        return tid, group, tok != "qwen3", tok != "o200k", tok, renderer
+
+    lines = [
+        HEADER.format(src=f"results/{split}/e1_census.json"),
+        "\\begin{tabular}{lllrr" + "r" * (len(T3_BLOCKS) + len(T3_MINIMUMS)) + "}\n\\toprule\n",
+        "Id & Cell & Tokenizer & Trajectories & Prompt tokens"
+        + "".join(f" & $B={b}$" for b in T3_BLOCKS)
+        + "".join(f" & $m={m}$" for m in T3_MINIMUMS)
+        + " \\\\\n\\midrule\n",
+    ]
+    for key in sorted(rows, key=order):
+        tid, group, (tok, renderer) = key
+        cells = rows[key]
+        prompt = sum(c["prompt_tokens"] for c in cells)
+        best = [c["grid"]["best"] for c in cells]
+        by_b = []
+        for b in T3_BLOCKS:
+            u = sum(next(r["U"] for r in g["0"] if r["B"] == b) for g in best)
+            by_b.append(_pct(1 - u / prompt))
+        by_m = []
+        for m in T3_MINIMUMS:
+            u = sum(next(r["U"] for r in g[m] if r["B"] == 1) for g in best)
+            by_m.append(_pct(1 - u / prompt))
+        lines.append(
+            f"{tid} & \\texttt{{{tex(group)}}} & {tex(_variant_label(tok, renderer))} & "
+            f"{num(sum(c['trajectories'] for c in cells))} & {num(prompt)} & "
+            + " & ".join(by_b + by_m)
+            + " \\\\\n"
+        )
+    lines.append("\\bottomrule\n\\end{tabular}\n")
+    lines.append(
+        "% R in percent: best earlier call, input only, m = 0 for the B columns and B = 1 for the "
+        "m columns. Rows pool entries as a ratio of sums for "
+        + ", ".join(sorted(ids[d] for d in POOLED_ENTRIES if d in ids))
+        + "; point estimates only.\n"
+    )
+    hashes = sorted({c.get("source_sha256", "unknown")[:12] for c in doc["cells"]})
+    lines.append(f"% Census code versions (source_sha256 prefixes): {', '.join(hashes)}\n")
+    return "".join(lines)
+
+
 TABLES = {"T1": (t1, "t1_datasets.tex"), "T2": (t2, "t2_ledger.tex")}
+SPLIT_TABLES = {"T3": (t3, "t3_sensitivity.tex")}
 
 
 def main(argv: list[str]) -> int:
+    split = "main"
+    if "--split" in argv:
+        k = argv.index("--split")
+        if k + 1 >= len(argv):
+            print("--split needs a value", file=sys.stderr)
+            return 2
+        split = argv[k + 1]
+        argv = argv[:k] + argv[k + 2 :]
     names = argv or list(TABLES)
-    unknown = [n for n in names if n not in TABLES]
+    unknown = [n for n in names if n not in TABLES and n not in SPLIT_TABLES]
     if unknown:
-        print(f"unknown tables {unknown}; known: {sorted(TABLES)}", file=sys.stderr)
+        known = sorted(TABLES) + sorted(SPLIT_TABLES)
+        print(f"unknown tables {unknown}; known: {known}", file=sys.stderr)
         return 2
-    OUT.mkdir(parents=True, exist_ok=True)
+    if any(n in SPLIT_TABLES for n in names):
+        try:
+            cli.freeze_guard(split)
+        except (cli.FreezeError, ValueError) as e:
+            print(str(e), file=sys.stderr)
+            return 2
     for n in names:
-        fn, fname = TABLES[n]
-        path = OUT / fname
-        path.write_text(fn(), encoding="utf-8")
-        print(f"written: {path.relative_to(ROOT)}")
+        if n in TABLES:
+            fn, fname = TABLES[n]
+            path = OUT / fname
+            text = fn()
+        else:
+            fn, fname = SPLIT_TABLES[n]
+            out = OUT if split == "main" else cli.RESULTS_DIR / split / "tables"
+            path = out / fname
+            text = fn(split)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        shown = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+        print(f"written: {shown}")
     return 0
 
 
