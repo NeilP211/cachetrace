@@ -7,8 +7,9 @@ The repository holds the canonical trajectory schema, a
 listing-planned downloader with byte caps, the denominator ledger, loaders for mini-swe-agent v2
 runs from the SWE-bench bash-only leaderboard, the Exgentic v2 spans, SWE-agent runs that publish
 their exact per-step inputs and the LMCache agentic sessions, the pre-registered
-analysis plan (`docs/preregistration.md`), a generic ChatML renderer and a memoized chunk tokenizer
-for `qwen3` and `o200k`. Dev results include the tokenization check, the reuse census (E1)
+analysis plan (`docs/preregistration.md`), a generic ChatML renderer, a renderer that runs the D4
+teacher model's own chat template, and a memoized chunk tokenizer for `qwen3`, `o200k` and
+`qwen38`. Dev results include the tokenization check, the reuse census (E1)
 and the provider delivery analysis (E5).
 
 ## Quick start
@@ -131,6 +132,19 @@ generation-prompt chunks; a call that is not such a prefix is encoded whole as w
 counterfactual run applies the elision grid that `transform-check` validated on SWE-agent to the
 five harnesses; on D4 that is a sensitivity bound, not a measurement of what these harnesses sent.
 
+D4 can also be measured with the teacher's own chat template and tokenizer (Qwen/Qwen3.8-27B,
+pinned as `qwen38`; see Rendering and tokenization), and T3 sets the tokenizers side by side:
+
+```
+make verify-tokens SPLIT=dev DATASETS=open_swe_traces TOKENIZER=qwen38   # renderer native_jinja
+uv run cachetrace census --split dev --datasets open_swe_traces --tokenizers qwen38 --renderer native_jinja
+uv run python tools/make_tables.py T3 --split dev   # results/dev/tables/t3_sensitivity.tex
+```
+
+T3 gives R (best earlier call, input only) per cell and tokenizer at every block size with m = 0,
+and at B = 1 for m = 1024 and 4096. D1, D2 and D5 rows pool the model entries of one harness as a
+ratio of sums; D3 rows (scaffold configurations) and D4 rows (harness and teacher) are entries.
+
 ## Provider delivery (E5)
 
 `provider.py` compares, for consecutive calls t and t+1 of a mini-swe-agent run, the cache read the
@@ -159,6 +173,18 @@ checks on every call of a split that the chunk-wise ids equal tokenizing the who
 (the result goes to `results/<split>/verify_tokens.json`; on a mismatch the fallback is
 `--whole-call`). For `o200k` a message start is `<|endoftext|>`, a message end is no token, and
 text is encoded with `encode_ordinary`.
+
+`native_jinja` (D4 only, `native_template = "qwen38"` in `config/datasets.toml`) renders each call
+with the pinned `chat_template.jinja` of Qwen/Qwen3.8-27B and cuts the string at the framing tokens
+into chunks, so memoization and the chunk-wise check work as above. The template is treated as
+data: it runs in a Jinja `ImmutableSandboxedEnvironment` that raises `SecurityError` on any unsafe
+attribute access (such as `__class__`), with only the names the Hugging Face renderer defines
+(`raise_exception`, a non-escaping `tojson`, the `generation` tag, loop controls) and no clock.
+Tool definitions are passed as `tools`, reasoning as `reasoning_content`, tool-call arguments
+parsed into objects; no template options are set, so the template's defaults apply (reasoning
+effort `xhigh` instruction in the system turn, reasoning kept on every assistant turn, generation
+prompt `<|im_start|>assistant\n<think>\n`). Census cells and verification runs record the
+renderer, the template sha256 and the options.
 
 Data never enters the repository. Downloads, the manifest (url, ETag, bytes, sha256), the
 normalized store and the ledger live under `~/.cache/cachetrace/` (override with

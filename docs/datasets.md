@@ -243,6 +243,7 @@ a manifest row, and every load re-checks the pinned sha256.
 | Name | Source | Revision | Files | sha256 | License |
 |---|---|---|---|---|---|
 | `qwen3` | Hugging Face `Qwen/Qwen3-8B` | `b968826d9c46dd6066d109eabc6255188de91218` | `tokenizer.json` (11,422,654 bytes), `tokenizer_config.json` | `tokenizer.json`: `aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4` | Apache-2.0 |
+| `qwen38` | Hugging Face `Qwen/Qwen3.8-27B` (the D4 teacher) | `37561816e66b5b9153b1b64c10968c18c1e6f4a0` | `tokenizer.json` (12,809,320 bytes), `tokenizer_config.json`, `chat_template.jinja` (9,004 bytes) | `tokenizer.json`: `0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3`; `chat_template.jinja`: `af16f654968d47d09a6c604e00370b12dbc21f76456f59c9e98b82e84d9f6375` | Apache-2.0 |
 | `o200k` | tiktoken `o200k_base`, `https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken` | ETag at fetch time | the BPE file, stored under tiktoken's cache name so `TIKTOKEN_CACHE_DIR` finds it offline | `446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d` (the hash tiktoken pins) | MIT |
 
 The `qwen3` `tokenizer.json` has the same sha256 as the one in `mlx-community/Qwen3-0.6B-4bit`,
@@ -254,3 +255,7 @@ Rendering choices that touch the datasets:
   twelve entries. The static tool-definition prefix is therefore not part of D1 token counts.
 - D2 renders its tool definitions (they are recorded per call).
 - D4 renders its tool definitions (one `tools` message first in every reconstructed call).
+- D4 is also rendered with `native_jinja`, the teacher's own `chat_template.jinja` with the
+  template's default options, tokenized with `qwen38` (Census and T3 label these cells). Every D4
+  tool-call argument string in the dev split parses to a JSON object, as the template requires;
+  any other value stops the render with an error.
