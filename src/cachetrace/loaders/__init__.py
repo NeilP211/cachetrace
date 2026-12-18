@@ -10,7 +10,7 @@ from ..config import cache_root, dataset_config, probe_exclusions
 from ..fetch import load_manifest, load_plan
 from ..schema import split_key, split_of, split_of_key
 from ..store import PartWriter, iter_part, part_path
-from . import exgentic_v2, lmcache_agentic, mini_v2, sweagent_traj
+from . import exgentic_v2, lmcache_agentic, mini_v2, open_swe_traces, sweagent_traj
 
 
 class NormalizeError(RuntimeError):
@@ -381,11 +381,130 @@ def normalize_lmcache(
     return led
 
 
+def normalize_row_groups(
+    dataset: str, split: str = "all", echo: Callable[[str], None] = print
+) -> ledger_mod.DatasetLedger:
+    """Parse the fetched D4 row groups, one part file per (harness, teacher) entry.
+
+    Prints per entry the kept trajectories, calls, resolved count, elision and truncation
+    markers seen, then task-matched pair counts against the reference harness and the
+    trajectories per harness for each teacher. Rows are read 8 at a time.
+    """
+    from collections import Counter, defaultdict
+
+    import pyarrow.parquet as pq
+
+    cfg = dataset_config(dataset)
+    plan = load_plan(dataset)
+    root = cache_root()
+    forced_dev = probe_exclusions()
+    benchmark = cfg.get("benchmark", "scale-swe")
+    led = ledger_mod.DatasetLedger(dataset)
+    by_entry: dict[str, list[dict]] = defaultdict(list)
+    for it in plan["items"]:
+        by_entry[it["entry"]].append(it)
+    tasks: dict[str, Counter] = {}
+    for entry, items in by_entry.items():
+        harness, teacher = entry.split("/", 1)
+        e = led.entry(entry)
+        seen: set[str] = set()
+        elision: Counter = Counter()
+        truncation: Counter = Counter()
+        resolved = recon = 0
+        tasks[entry] = Counter()
+        with _writer(dataset, entry.replace("/", "__"), enabled=(split == "all")) as w:
+            for it in items:
+                path = root / it["path"]
+                if not path.exists():
+                    raise FileNotFoundError(f"{path} not fetched; run `cachetrace fetch {dataset}`")
+                pf = pq.ParquetFile(path)
+                if pf.metadata.num_rows != it["rows"]:
+                    raise NormalizeError(
+                        f"{it['iid']}: {pf.metadata.num_rows} rows on disk, plan says {it['rows']}"
+                    )
+                for batch in pf.iter_batches(batch_size=8, use_threads=False):
+                    for row in batch.to_pylist():
+                        traj_id = f"{entry}/{row.get('trajectory_id')}"
+                        iid = row.get("instance_id") or None
+                        s = split_of_task(iid, benchmark, dataset, traj_id, forced_dev)
+                        if split != "all" and s != split:
+                            continue
+                        e.listed += 1
+                        e.fetched += 1
+                        if traj_id in seen:
+                            e.drop("duplicate", traj_id)
+                            continue
+                        seen.add(traj_id)
+                        try:
+                            t = open_swe_traces.parse_row(row, harness, teacher, dataset, benchmark)
+                        except (ValueError, KeyError, TypeError) as exc:
+                            e.drop("parse_error", traj_id)
+                            echo(f"  parse_error {traj_id}: {exc}")
+                            continue
+                        e.parsed += 1
+                        if not t.calls:
+                            e.drop("no_calls", traj_id)
+                            continue
+                        e.kept += 1
+                        e.calls += len(t.calls)
+                        recon += t.exactness == "reconstructed"
+                        resolved += t.flags.get("resolved") == 1
+                        tasks[entry][t.task_id] += 1
+                        elision.update(t.flags["elision_markers_seen"])
+                        truncation.update(t.flags["truncation_markers_seen"])
+                        w.write(t, s)
+        if recon != e.kept:
+            raise NormalizeError(f"{entry}: {e.kept - recon} trajectories not reconstructed")
+        echo(
+            f"{entry}: listed {e.listed} kept {e.kept} dropped {sum(e.dropped.values())} "
+            f"{dict(e.dropped)} calls {e.calls} tasks {len(tasks[entry])} resolved {resolved} "
+            f"exactness reconstructed {recon}/{e.kept} listed==kept+dropped {e.balanced()}"
+        )
+        echo(
+            f"{entry}: elision markers seen: {'yes' if elision else 'no'}"
+            + (f" {dict(sorted(elision.items()))}" if elision else "")
+            + f" truncation markers {dict(sorted(truncation.items()))}"
+        )
+    ref = cfg.get("reference_harness", "minisweagent")
+    pairs = {}
+    teachers = sorted({entry.split("/", 1)[1] for entry in by_entry})
+    for teacher in teachers:
+        ref_entry = f"{ref}/{teacher}"
+        per_harness = {
+            entry.split("/", 1)[0]: led.entries[entry].kept
+            for entry in by_entry
+            if entry.endswith("/" + teacher)
+        }
+        echo(f"{teacher} trajectories per harness: {dict(sorted(per_harness.items()))}")
+        if ref_entry not in tasks:
+            continue
+        for entry in sorted(by_entry):
+            if not entry.endswith("/" + teacher) or entry == ref_entry:
+                continue
+            common = set(tasks[entry]) & set(tasks[ref_entry])
+            pairs[f"{entry} vs {ref_entry}"] = len(common)
+            echo(
+                f"task-matched vs {ref_entry}: {entry} common tasks {len(common)} "
+                f"trajectories {sum(tasks[entry][k] for k in common)} "
+                f"/ {sum(tasks[ref_entry][k] for k in common)}"
+            )
+    led.selection = {
+        "revision": plan.get("revision"),
+        "seed": plan.get("seed"),
+        "row_groups": {e: [it["iid"] for it in v] for e, v in by_entry.items()},
+        "rows_listed": plan.get("rows_listed"),
+        "task_matched_common_tasks": pairs,
+    }
+    led.check()
+    return led
+
+
 NORMALIZERS: dict[str, Callable] = {
     "s3_bash_only": normalize_s3_bash_only,
     "hf_parquet": normalize_hf_parquet,
     "s3_sweagent": normalize_s3_sweagent,
     "lmcache_parquet": normalize_lmcache,
+    "hf_row_groups": normalize_row_groups,
 }
 
 __all__ = [
@@ -394,6 +513,7 @@ __all__ = [
     "normalize_hf_parquet",
     "normalize_s3_sweagent",
     "normalize_lmcache",
+    "normalize_row_groups",
     "NormalizeError",
     "sweagent_traj",
     "lmcache_agentic",
