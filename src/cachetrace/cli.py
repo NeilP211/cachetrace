@@ -75,7 +75,19 @@ def _fetch_one(dataset: str, plan: bool) -> None:
             f"excluded among the first {cfg['n_select'] + 10} candidates: "
             f"{p['over_cap_in_first_n_plus_10']}"
         )
-    if "selected_by_entry" in p:
+    if "row_groups_listed" in p:
+        for entry, ids in p["selected_by_entry"].items():
+            typer.echo(
+                f"  {entry}: shards {p['listed_files'][entry]} row groups listed "
+                f"{p['row_groups_listed'][entry]} rows listed {p['rows_listed'][entry]} "
+                f"selected row groups {len(ids)}"
+            )
+            for it in (i for i in p["items"] if i["entry"] == entry):
+                typer.echo(f"    {it['iid']} rows {it['rows']} bytes {it['size']}")
+        for entry, dirs in p["skipped_directories"].items():
+            if dirs:
+                typer.echo(f"  {entry}: subdirectories not fetched {dirs}")
+    elif "selected_by_entry" in p:
         for entry, ids in p["selected_by_entry"].items():
             typer.echo(f"  {entry}: selected ids: {len(ids)}")
     else:

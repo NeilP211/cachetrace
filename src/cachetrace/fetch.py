@@ -43,6 +43,8 @@ class PlanItem:
     etag: str
     path: str  # relative to the cache root
     sha256: str | None = None  # expected content hash, when the listing publishes one
+    row_group: int | None = None  # set for a row group read out of a remote parquet file
+    rows: int | None = None  # rows in that row group (from the file footer)
 
 
 def user_agent() -> str:
@@ -270,6 +272,143 @@ def plan_sweagent(name: str, cfg: dict, lister: Callable[[str, str], list[Object
     }
 
 
+def _https():
+    import fsspec
+
+    return fsspec.filesystem("https", headers={"User-Agent": user_agent()})
+
+
+def read_remote_footer(url: str) -> list[dict]:
+    """Row groups of a remote parquet file from its footer (range reads only).
+
+    Returns one dict per row group: rows and the compressed bytes of each leaf column chunk.
+    """
+    import pyarrow.parquet as pq
+
+    with _https().open(url, block_size=1 << 16) as f:
+        md = pq.ParquetFile(f).metadata
+    out = []
+    for i in range(md.num_row_groups):
+        rg = md.row_group(i)
+        cols = {}
+        for j in range(rg.num_columns):
+            c = rg.column(j)
+            cols[c.path_in_schema] = cols.get(c.path_in_schema, 0) + c.total_compressed_size
+        out.append({"rows": rg.num_rows, "columns": cols})
+    return out
+
+
+def read_remote_row_group(url: str, row_group: int, columns: list[str]):
+    """One row group of a remote parquet file, selected columns only, through range reads."""
+    import pyarrow.parquet as pq
+
+    with _https().open(url, block_size=1 << 20) as f:
+        return pq.ParquetFile(f).read_row_group(row_group, columns=columns, use_threads=False)
+
+
+def selected_bytes(column_bytes: dict[str, int], columns: list[str]) -> int:
+    """Compressed bytes of the leaf column chunks under the selected (possibly nested) columns."""
+    return sum(
+        n
+        for path, n in column_bytes.items()
+        if any(path == c or path.startswith(c + ".") for c in columns)
+    )
+
+
+def plan_row_groups(
+    name: str,
+    cfg: dict,
+    lister: Callable[..., list[dict]] | None = None,
+    footer: Callable[[str], list[dict]] | None = None,
+) -> dict:
+    """Seeded random row groups per (harness, teacher) of a pinned HF parquet dataset.
+
+    Lists each directory at the pinned revision, reads every shard footer, enumerates all
+    (shard, row group) pairs in path order and samples ``row_groups`` of them with
+    ``random.Random(f"{seed}:{harness}/{teacher}")``. Planned bytes are the compressed sizes
+    of the selected columns, which is what the range reads transfer.
+    """
+    import random
+
+    lister = lister or hf_tree
+    footer = footer or read_remote_footer
+    repo, rev, cols = cfg["repo"], cfg["revision"], list(cfg["columns"])
+    cap = cfg["per_file_cap_bytes"]
+    items: list[PlanItem] = []
+    listed, rg_listed, rows_listed, skipped, selected, over = {}, {}, {}, {}, {}, {}
+    for teacher, tcfg in cfg["teachers"].items():
+        for harness in cfg["harnesses"]:
+            entry = f"{harness}/{teacher}"
+            path = tcfg["path_template"].format(harness=harness)
+            tree = lister(repo, rev, path)
+            files = sorted(
+                (r for r in tree if r.get("type") == "file" and r["path"].endswith(".parquet")),
+                key=lambda r: r["path"],
+            )
+            skipped[entry] = sorted(r["path"] for r in tree if r.get("type") == "directory")
+            if not files:
+                raise RuntimeError(f"{name}: no parquet files under {path}")
+            urls = [f"{HF_BASE}/datasets/{repo}/resolve/{rev}/{r['path']}" for r in files]
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                footers = list(ex.map(footer, urls))
+            pairs = [(k, g, rg) for k, fo in enumerate(footers) for g, rg in enumerate(fo)]
+            listed[entry] = len(files)
+            rg_listed[entry] = len(pairs)
+            rows_listed[entry] = sum(rg["rows"] for _, _, rg in pairs)
+            want = tcfg["row_groups"]
+            if len(pairs) < want:
+                raise RuntimeError(f"{entry}: {len(pairs)} row groups listed, need {want}")
+            rng = random.Random(f"{cfg['seed']}:{entry}")
+            picks = sorted(rng.sample(range(len(pairs)), want))
+            selected[entry] = []
+            for p in picks:
+                k, g, rg = pairs[p]
+                size = selected_bytes(rg["columns"], cols)
+                stem = files[k]["path"].rsplit("/", 1)[-1].removesuffix(".parquet")
+                iid = f"{stem}.rg{g:02d}"
+                if size > cap:
+                    over.setdefault(entry, []).append(iid)
+                    continue
+                selected[entry].append(iid)
+                lfs = files[k].get("lfs") or {}
+                items.append(
+                    PlanItem(
+                        entry=entry,
+                        iid=iid,
+                        url=f"{urls[k]}#row_group={g}",
+                        size=size,
+                        etag=lfs.get("oid") or files[k].get("oid", ""),
+                        path=f"raw/{name}/{entry}/{iid}.parquet",
+                        row_group=g,
+                        rows=rg["rows"],
+                    )
+                )
+    if over:
+        raise CapExceeded(f"{name}: row groups over the per-file cap {cap}: {over}")
+    planned = sum(it.size for it in items)
+    if planned > cfg["cap_bytes"]:
+        raise CapExceeded(f"{name}: planned {planned} bytes over dataset cap {cfg['cap_bytes']}")
+    return {
+        "dataset": name,
+        "planned_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "entries": list(selected),
+        "repo": repo,
+        "revision": rev,
+        "seed": cfg["seed"],
+        "columns": cols,
+        "per_file_cap_bytes": cap,
+        "listed_files": listed,
+        "row_groups_listed": rg_listed,
+        "rows_listed": rows_listed,
+        "skipped_directories": skipped,
+        "selected_by_entry": selected,
+        "over_cap_in_entry": over,
+        "missing": {},
+        "planned_bytes": planned,
+        "items": [asdict(it) for it in items],
+    }
+
+
 def plan_dataset(
     name: str,
     lister: Callable[[str, str], list[ObjectInfo]] | None = None,
@@ -277,6 +416,8 @@ def plan_dataset(
 ) -> dict:
     """Build a download plan from listings. Downloads nothing."""
     cfg = datasets_config()["datasets"][name]
+    if cfg["kind"] == "hf_row_groups":
+        return plan_row_groups(name, cfg, hf_lister)
     if cfg["kind"] in {"hf_parquet", "lmcache_parquet"}:
         return plan_hf_files(name, cfg, hf_lister)
     if cfg["kind"] == "s3_sweagent":
@@ -414,16 +555,48 @@ def is_current(item: PlanItem, manifest: dict[str, dict], root: Path) -> bool:
     p = root / item.path
     if row is None or not p.exists():
         return False
+    if item.row_group is not None:
+        # The local file re-encodes the row group, so its size is the manifest's, not the plan's.
+        if row.get("etag") != item.etag or row.get("source_bytes") != item.size:
+            return False
+        return p.stat().st_size == row.get("bytes") and sha256_file(p) == row.get("sha256")
     if row.get("etag") != item.etag or row.get("bytes") != item.size:
         return False
     return p.stat().st_size == item.size and sha256_file(p) == row.get("sha256")
 
 
-def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | None = None) -> dict:
-    """Fetch every plan item not already current. Returns counts."""
+ROW_GROUP_WORKERS = 3  # each worker holds one decoded row group (about 100 MB)
+
+
+def _fetch_row_group(it: PlanItem, plan: dict, reader: Callable) -> tuple[bytes, dict]:
+    import io
+
+    import pyarrow.parquet as pq
+
+    table = reader(it.url.split("#", 1)[0], it.row_group, plan["columns"])
+    if table.num_rows != it.rows:
+        raise RuntimeError(f"{it.url}: got {table.num_rows} rows, footer said {it.rows}")
+    buf = io.BytesIO()
+    pq.write_table(table, buf, compression="zstd", compression_level=9)
+    del table
+    return buf.getvalue(), {"source_bytes": it.size, "rows": it.rows, "row_group": it.row_group}
+
+
+def download(
+    plan: dict,
+    get: Callable[..., bytes] = http_get,
+    workers: int | None = None,
+    rg_reader: Callable | None = None,
+) -> dict:
+    """Fetch every plan item not already current. Returns counts.
+
+    Row-group items are read with range requests (selected columns only) and stored as one
+    local parquet file per row group; their manifest row also records the source bytes.
+    """
     root = cache_root()
     gcfg = datasets_config().get("global", {})
     workers = workers or gcfg.get("download_workers", 4)
+    rg_reader = rg_reader or read_remote_row_group
     cap = plan["per_file_cap_bytes"]
     manifest = load_manifest()
     items = [PlanItem(**it) for it in plan["items"]]
@@ -437,10 +610,17 @@ def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | No
         if it.size > cap:
             raise CapExceeded(f"{it.url}: listed size {it.size} over per-file cap {cap}")
 
+    if any(it.row_group is not None for it in todo):
+        workers = min(workers, ROW_GROUP_WORKERS)
+
     def one(it: PlanItem) -> dict:
-        data = get(it.url, max_bytes=cap)
-        if len(data) != it.size:
-            raise RuntimeError(f"{it.url}: got {len(data)} bytes, listing said {it.size}")
+        extra: dict = {}
+        if it.row_group is not None:
+            data, extra = _fetch_row_group(it, plan, rg_reader)
+        else:
+            data = get(it.url, max_bytes=cap)
+            if len(data) != it.size:
+                raise RuntimeError(f"{it.url}: got {len(data)} bytes, listing said {it.size}")
         digest = hashlib.sha256(data).hexdigest()
         if it.sha256 and digest != it.sha256:
             raise RuntimeError(f"{it.url}: sha256 {digest} differs from the listing {it.sha256}")
@@ -457,6 +637,7 @@ def download(plan: dict, get: Callable[..., bytes] = http_get, workers: int | No
             "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "path": it.path,
             "dataset": plan["dataset"],
+            **extra,
         }
 
     done = 0

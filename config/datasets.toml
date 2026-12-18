@@ -107,6 +107,48 @@ expected_bytes = 1_058_179_619
 per_file_cap_bytes = 555_802_662
 cap_bytes = 1_100_000_000
 
+# D4: nvidia/Open-SWE-Traces (CC BY 4.0), final message lists of five harnesses on one task
+# pool. Seeded random row groups per (harness, teacher), read with HTTP range requests; only the
+# columns below are transferred (the model and reference patches are not needed).
+[datasets.open_swe_traces]
+table_id = "D4"
+source = "Hugging Face nvidia/Open-SWE-Traces"
+license = "CC BY 4.0"
+exactness = "reconstructed"
+kind = "hf_row_groups"
+repo = "nvidia/Open-SWE-Traces"
+revision = "ff9795fd83e47a856aacbbe8c3775ba5ec3100c8"
+benchmark = "scale-swe"
+harnesses = ["claudecode", "minisweagent", "opencode", "openhands", "sweagent"]
+reference_harness = "minisweagent"
+seed = 20261214
+columns = [
+    "instance_id",
+    "trajectory_id",
+    "repo",
+    "license",
+    "language",
+    "messages",
+    "tools",
+    "resolved",
+    "metadata.category",
+    "metadata.teacher_model",
+    "hf_dataset_name",
+]
+# Per row group (selected columns, compressed) and per dataset.
+per_file_cap_bytes = 60_000_000
+cap_bytes = 1_400_000_000
+
+[datasets.open_swe_traces.teachers.qwen38_27b]
+path_template = "data/{harness}/qwen38_27b/scale-swe"
+row_groups = 12
+
+# The files directly under scale-swe; the thinking-low and thinking-medium subfolders are listed
+# in the plan and not fetched.
+[datasets.open_swe_traces.teachers.qwen38_flash_next]
+path_template = "data/{harness}/qwen38_flash_next/scale-swe"
+row_groups = 4
+
 # Tokenizer files, fetched into tok/<name>/ with sha256 checked against the pinned value.
 [tokenizers.qwen3]
 kind = "hf_tokenizers"
