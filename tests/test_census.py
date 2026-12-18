@@ -1,6 +1,7 @@
 """Exercise E1 and F1 with local handwritten data and the pinned tokenizer."""
 
 import json
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -244,7 +245,9 @@ def test_check_sim_fails_on_any_difference(census_input, monkeypatch):
 
 def test_limit_needs_check_sim(census_input):
     r = CliRunner().invoke(cli.app, [*ARGS, "--limit", "5"])
-    assert r.exit_code == 2 and "--check-sim" in r.output
+    # CI forces colored help output, which wraps option names in escape codes.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", r.output)
+    assert r.exit_code == 2 and "--limit applies only with --check-sim" in plain
     assert not census_input.exists()
 
 
