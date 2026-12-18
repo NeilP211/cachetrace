@@ -17,9 +17,14 @@ import matplotlib.pyplot as plt  # noqa: E402
 STYLES = {1: ("#0072B2", "o", -0.23), 64: ("#D55E00", "s", 0), 128: ("#009E73", "^", 0.23)}
 
 
+def variant(cell: dict) -> tuple[str, str]:
+    return cell["tokenizer"], cell.get("renderer", "chatml_generic")
+
+
 def plot(doc: dict):
     cells = doc["cells"]
-    tokenizers = sorted({c["tokenizer"] for c in cells}, key=lambda t: (t != "qwen3", t))
+    # One panel per tokenizer and renderer (the native template is a separate panel).
+    tokenizers = sorted({variant(c) for c in cells}, key=lambda v: (v[0] != "qwen3", v))
     index = {(c["dataset"], c["scaffold"], c["entry"]): c["trajectories"] for c in cells}
     positions = {}
     headings = {}
@@ -58,7 +63,8 @@ def plot(doc: dict):
         ax.tick_params(axis="y", length=0, labelleft=j == 0, labelsize=8.5, pad=10)
         ax.tick_params(axis="x", length=0, labelsize=8.5, labeltop=True)
         ax.spines[:].set_visible(False)
-        ax.set_title(tok, fontsize=11, weight="bold", pad=8)
+        title = tok[0] if tok[1] == "chatml_generic" else f"{tok[0]} ({tok[1]})"
+        ax.set_title(title, fontsize=11, weight="bold", pad=8)
         ax.set_xlabel("Reused prompt tokens (%)", fontsize=9)
         ax.grid(axis="x", color="#DEE3E7", lw=0.6)
         for line, title in headings.items():
@@ -75,7 +81,7 @@ def plot(doc: dict):
                     transform=ax.get_yaxis_transform(),
                 )
         for c in cells:
-            if c["tokenizer"] != tok:
+            if variant(c) != tok:
                 continue
             row = positions[c["dataset"], c["scaffold"], c["entry"]]
             for metric in c["grid"]["best"]["0"]:
