@@ -26,15 +26,14 @@ from __future__ import annotations
 
 import heapq
 import math
-from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 
 import numpy as np
 
+from .clairvoyant import NextUse
 from .profile import EngineProfile, Outcome, Request
 
 DONE, ARRIVE = 0, 1
-NEVER = math.inf
 
 
 class Trace:
@@ -137,26 +136,6 @@ class _Slots:
         self.chains = np.split(inverse, np.cumsum(lengths)[:-1]) if len(lengths) else []
 
 
-class _References:
-    """For clairvoyant: the ARRIVE positions whose hit could include each slot."""
-
-    def __init__(self, trace: Trace, slots: _Slots, arrive_pos: list[int], min_prefill: int):
-        size = trace.block_size
-        limits = [max(m - min_prefill, 0) // size for m in trace.n_prompt]
-        parts = [c[:k] for c, k in zip(slots.chains, limits, strict=True)]
-        flat = np.concatenate(parts) if parts else np.zeros(0, dtype=np.int64)
-        when = np.repeat(np.array(arrive_pos, dtype=np.int64), limits)
-        order = np.lexsort((when, flat))
-        self.positions = when[order]
-        counts = np.bincount(flat, minlength=slots.n)
-        self.start = np.concatenate(([0], np.cumsum(counts))).astype(np.int64)
-
-    def next_after(self, slot: int, position: int) -> float:
-        lo, hi = int(self.start[slot]), int(self.start[slot + 1])
-        j = bisect_right(self.positions, position, lo, hi)
-        return int(self.positions[j]) if j < hi else NEVER
-
-
 class FastSim:
     """Run many profiles over one trace; slots and references are prepared once."""
 
@@ -173,19 +152,20 @@ class FastSim:
             if kind == ARRIVE:
                 self.arrive_pos[r] = position
         self._slots: dict[str, _Slots] = {}
-        self._refs: dict[tuple[str, int], _References] = {}
+        self._refs: dict[tuple[str, int], NextUse] = {}
 
     def slots(self, scope: str) -> _Slots:
         if scope not in self._slots:
             self._slots[scope] = _Slots(self.trace, scope)
         return self._slots[scope]
 
-    def references(self, scope: str, min_prefill: int) -> _References:
+    def references(self, scope: str, min_prefill: int) -> NextUse:
         key = (scope, min_prefill)
         if key not in self._refs:
-            self._refs[key] = _References(
-                self.trace, self.slots(scope), self.arrive_pos, min_prefill
-            )
+            slots = self.slots(scope)
+            size = self.trace.block_size
+            limits = [max(m - min_prefill, 0) // size for m in self.trace.n_prompt]
+            self._refs[key] = NextUse(slots.chains, limits, self.arrive_pos, slots.n)
         return self._refs[key]
 
     def run(self, profile: EngineProfile) -> list[Outcome]:
@@ -201,7 +181,7 @@ class FastSim:
 
 
 class _Run:
-    def __init__(self, sim: FastSim, profile: EngineProfile, refs: _References | None) -> None:
+    def __init__(self, sim: FastSim, profile: EngineProfile, refs: NextUse | None) -> None:
         self.sim = sim
         self.p = profile
         self.trace = sim.trace
