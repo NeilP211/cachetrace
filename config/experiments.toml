@@ -1,0 +1,27 @@
+# Experiment grids. Changing a value here before the freeze is allowed; after it, only with an
+# entry in docs/deviations.md.
+
+[e6]
+tokenizer = "qwen3"
+renderer = "chatml_generic"
+# Fleet sizes: at most this many sessions (one per task) are drawn from a cell per fleet.
+max_sessions = 2000
+seeds = 5
+seed_base = 20261214
+concurrency = [1, 4, 16, 64, 256]
+block_sizes = [16, 64]
+capacity_x = [0.25, 0.5, 1, 2, 4, inf]
+policies = ["lru", "clairvoyant"]
+ttl_s = [30, 300, 3600, inf]
+scopes = ["global", "session"]
+publish = ["done", "arrive"]
+# Synthetic timing only (datasets without timestamps).
+gap_scale = [0.25, 1, 4]
+# Cache rules shared by every E6 run: input-only reference as in E1, nothing recomputed,
+# running requests' blocks count against the capacity.
+min_prefill = 0
+cache_output = false
+capacity_counts = "all"
+# Main-split runtime budget for the full grid.
+workers = 2
+budget_s = 2400
