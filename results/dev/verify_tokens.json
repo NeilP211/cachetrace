@@ -54,6 +54,26 @@
       "tool_call_separator": "qwen3",
       "trajectories": 300
     },
+    "qwen3/open_swe_traces": {
+      "calls_checked": 93118,
+      "calls_encoded_whole": 2005,
+      "commit": "3ce6f35cf147e0232c85eb20d6a972807d4fa51b",
+      "dataset": "open_swe_traces",
+      "fallback": null,
+      "include_tools": true,
+      "inputs_sha256": "ff34bb03ccd2ae90198a288b82a8748d617cec7c2b861ef82f8963ecaa899bef",
+      "keep_reasoning": true,
+      "mismatch_examples": [],
+      "mismatches": 0,
+      "mode": "last_call_prefix",
+      "renderer": "chatml_generic",
+      "split": "dev",
+      "tokenizer": "qwen3",
+      "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokens_checked": 126331017,
+      "tool_call_separator": "qwen3",
+      "trajectories": 2005
+    },
     "qwen3/sweagent": {
       "calls_checked": 2013,
       "commit": "416350255714af48a55cda1baa2e73f31a2d3d14",

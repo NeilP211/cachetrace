@@ -23,7 +23,7 @@ from ..stats import MIN_N_FOR_CI, N_BOOT, SEED, reuse_stats
 from ..store import iter_dataset
 from ..tokens import TokenStore
 
-DATASETS = ("mini_v2", "exgentic_v2", "sweagent", "lmcache")
+DATASETS = ("mini_v2", "exgentic_v2", "sweagent", "lmcache", "open_swe_traces")
 SCOPES = ("prev", "thread", "best")
 MINIMUMS = (0, 1024, 4096)
 REFERENCE_N = 20
