@@ -64,8 +64,50 @@ uv run cachetrace normalize sweagent lmcache --split all
 make verify-tokens SPLIT=dev DATASETS=sweagent,lmcache
 uv run cachetrace census --split dev --datasets sweagent,lmcache --tokenizers qwen3
 uv run python tools/make_tables.py T1 T2   # paper/tables/t1_datasets.tex, t2_ledger.tex
-``` F1 plots the best earlier
-input with no minimum length and writes PDF and PNG files under `results/dev/fig/`.
+```
+
+F1 plots the best earlier input with no minimum length and writes PDF and PNG files under
+`results/dev/fig/`.
+
+## Counterfactual transforms (E4)
+
+`transforms.py` rewrites the input of every call of a fixed trajectory as a scaffold with another
+context policy would have sent it; the recorded assistant outputs stay as they are, so only the
+cache-side cost changes (no claim about task success). Settings:
+
+- `elide_observations(keep_last, batch)`: SWE-agent's `last_n_observations` processor (v1.0.1):
+  the content of all but the last `keep_last` observations becomes
+  `Old environment output: (<n> lines omitted)`; the task message is never elided. `batch` is the
+  processor's `polling`: the elision boundary moves only when the observation count crosses a
+  multiple of `batch`, so calls in between extend the previous one.
+- `truncate_window(max_tokens)`: per call, drop the oldest whole turns after the system and task
+  messages until the call fits; the newest turn is kept.
+- `compact(trigger_tokens, summary_ratio)`: when a call would pass the trigger, everything between
+  the head and the newest turn becomes one placeholder summary of `summary_ratio` times the
+  replaced tokens (filler words; no model is called, so only the summary length is modeled).
+- `dynamic_system(where)`: a clock line that changes every 60 s of the call clock, at the start or
+  end of the system message or appended to the newest observation of each call.
+- `reorder_tools(seed)`: tool definitions shuffled per call (skipped where tools are not rendered).
+
+```
+uv run cachetrace transform-check --dataset sweagent --entry 20250511_sweagent_lm_32b --split dev
+uv run cachetrace counterfactual --split dev --datasets mini_v2
+uv run python figures/f4_counterfactual.py --split dev
+```
+
+`transform-check` applies the elision transform with the run's own processor settings to the
+append-only reconstruction (`reconstruct.py`) of each published `history` and compares every call
+with the exact per-step input, message by message; it writes `results/<split>/transform_check.json`
+with `transform_validated` (at least 99% of calls message-exact). `counterfactual` measures every
+trajectory under the identity and each setting of the grid (input only, best earlier call, m = 0,
+all five block sizes) and writes `results/<split>/e4_counterfactual.json`: per model entry and per
+harness (entries pooled within one dataset and scaffold), total and uncached prompt tokens, and
+against the identity the relative change in both, the cost ratio `(U + r * cached)` at
+r in {0, 0.1, 0.25, 0.5, 1}, and the break-even cached-price ratio
+`r* = (U_t - U_0) / (cached_0 - cached_t)` (the setting is cheaper only for r above r*). Intervals
+resample trajectories. The run checks that the identity reproduces the E1 census exactly and needs
+the same token verification as E1. Finished cells are kept under
+`~/.cache/cachetrace/work/e4_counterfactual/`.
 
 ## Provider delivery (E5)
 

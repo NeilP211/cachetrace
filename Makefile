@@ -1,4 +1,4 @@
-.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-tok verify-tokens provider tables
+.PHONY: test lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-tok verify-tokens provider tables counterfactual
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -48,3 +48,8 @@ verify-tokens:
 provider:
 	uv run cachetrace provider --split $(SPLIT)
 	uv run python figures/f5_provider.py --split $(SPLIT)
+
+counterfactual:
+	uv run cachetrace transform-check --dataset sweagent --entry 20250511_sweagent_lm_32b --split $(SPLIT)
+	uv run cachetrace counterfactual --split $(SPLIT) --datasets $(DATASETS)
+	uv run python figures/f4_counterfactual.py --split $(SPLIT)
