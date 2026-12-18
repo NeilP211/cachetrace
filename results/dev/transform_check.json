@@ -3,7 +3,7 @@
  "split": "dev",
  "dataset": "sweagent",
  "entry": "20250511_sweagent_lm_32b",
- "commit": "0ef0cc763519febd9016ef75f4a4a349781b17fa",
+ "commit": "fabc52bd87fb568c577ac02d8fdea0f108857a11",
  "transform": "elide_observations",
  "processor": {
   "keep_last": 5,
