@@ -26,6 +26,7 @@ KINDS = {
 def plot(doc: dict):
     kinds = {s["name"]: s["kind"] for s in doc["settings"]}
     harnesses = [c for c in doc["cells"] if c["level"] == "scaffold"]
+    shown = set()
     n = len(harnesses)
     fig, axes = plt.subplots(n, 2, figsize=(10.5, 3.9 * n), squeeze=False)
     fig.subplots_adjust(left=0.09, right=0.98, top=1 - 0.75 / (3.9 * n), bottom=0.9 / (3.9 * n))
@@ -38,6 +39,7 @@ def plot(doc: dict):
             if v is None or v["rel_change_U"] is None:
                 continue
             color, marker, _ = KINDS[kinds[name]]
+            shown.add(kinds[name])
             ax.plot(
                 100 * v["rel_change_total"],
                 100 * v["rel_change_U"],
@@ -77,9 +79,10 @@ def plot(doc: dict):
         bx.tick_params(labelsize=8.5)
     handles = [
         plt.Line2D([], [], marker=m, linestyle="none", color=c, label=label)
-        for c, m, label in KINDS.values()
+        for kind, (c, m, label) in KINDS.items()
+        if kind in shown
     ]
-    fig.legend(handles=handles, ncol=5, loc="upper center", frameon=False, fontsize=8.5)
+    fig.legend(handles=handles, ncol=len(handles), loc="upper center", frameon=False, fontsize=8.5)
     fig.text(
         0.01,
         0.2 / (3.9 * n),
