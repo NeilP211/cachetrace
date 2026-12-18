@@ -514,6 +514,84 @@ def provider(
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
+@app.command("transform-check")
+def transform_check(
+    dataset: str = typer.Option("sweagent", "--dataset"),
+    entry: str = typer.Option("20250511_sweagent_lm_32b", "--entry"),
+    split: str = typer.Option("dev", "--split"),
+) -> None:
+    """Oracle 10: the elision transform against a scaffold's own exact per-step inputs."""
+    _guarded(split)
+    from . import transforms
+    from .experiments.e1_census import write_json
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("transform-check requires a single split")
+    diffs: Counter[str] = Counter()
+    calls = exact = extra = n = 0
+    differing = []
+    config = None
+    try:
+        for t in iter_dataset(dataset, split):
+            if t.flags.get("entry") != entry:
+                continue
+            r = transforms.check_against_exact(t)
+            cfg = {"keep_last": r["keep_last"], "polling": r["polling"]}
+            if config not in (None, cfg):
+                raise ValueError(f"processor settings differ within the entry: {config} {cfg}")
+            config = cfg
+            n += 1
+            calls += r["calls"]
+            exact += r["message_exact"]
+            extra += r["extra_reconstructed_calls"]
+            diffs.update(r["differences"])
+            if r["differences"]:
+                differing.append(
+                    {
+                        "traj_id": t.traj_id,
+                        "calls": r["calls"],
+                        "message_exact": r["message_exact"],
+                        "first_differing_call": r["first_differing_call"],
+                        "differences": r["differences"],
+                    }
+                )
+    except (OSError, ValueError) as e:
+        typer.echo(f"transform-check failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    if not n:
+        typer.echo(f"no {split} trajectories for {dataset}/{entry}", err=True)
+        raise typer.Exit(1)
+    share = exact / calls if calls else 0.0
+    threshold = 0.99
+    typer.echo(f"trajectories: {n} processor: last_n_observations {config}")
+    typer.echo(f"calls: {calls}, message-exact: {exact}")
+    typer.echo(f"share message-exact: {share:.4f} (target {threshold})")
+    typer.echo(f"differences by type: {dict(sorted(diffs.items()))}")
+    typer.echo(f"extra reconstructed calls (not in the exact trace): {extra}")
+    doc = {
+        "check": "transform_check",
+        "split": split,
+        "dataset": dataset,
+        "entry": entry,
+        "commit": _git_commit(),
+        "transform": "elide_observations",
+        "processor": config,
+        "trajectories": n,
+        "calls": calls,
+        "message_exact": exact,
+        "share": share,
+        "threshold": threshold,
+        "transform_validated": share >= threshold,
+        "differences": dict(sorted(diffs.items())),
+        "extra_reconstructed_calls": extra,
+        "trajectories_with_differences": differing,
+    }
+    out = RESULTS_DIR / split / "transform_check.json"
+    write_json(out, doc)
+    typer.echo(f"transform_validated: {str(doc['transform_validated']).lower()}")
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+
+
 def main() -> None:
     app()
 

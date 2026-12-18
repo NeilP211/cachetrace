@@ -1,0 +1,21 @@
+{
+ "check": "transform_check",
+ "split": "dev",
+ "dataset": "sweagent",
+ "entry": "20250511_sweagent_lm_32b",
+ "commit": "0ef0cc763519febd9016ef75f4a4a349781b17fa",
+ "transform": "elide_observations",
+ "processor": {
+  "keep_last": 5,
+  "polling": 1
+ },
+ "trajectories": 25,
+ "calls": 1010,
+ "message_exact": 1010,
+ "share": 1.0,
+ "threshold": 0.99,
+ "transform_validated": true,
+ "differences": {},
+ "extra_reconstructed_calls": 9,
+ "trajectories_with_differences": []
+}
