@@ -209,27 +209,44 @@ sessions and eight calls over a 3-symbol alphabet, capacities 0 to 40, TTLs, bot
 scopes, both `capacity_counts` and `publish` modes, B in {1, 2, 4}): 2,000 examples in `pytest`,
 50,000 in `make test-long`.
 
-`sim/fleet.py` builds a fleet from one cell: up to `max_sessions` sessions, one per task, started as a
-Poisson process with rate `concurrency / mean session duration`, each keeping its own call spacing.
-mini-swe-agent records only a completion stamp per call, so a call is taken to arrive one service time
+`sim/fleet.py` builds a fleet from one cell: up to `max_sessions` sessions (2,000; 1,000 for
+synthetic timing), one per task, started as a Poisson process with rate
+`concurrency / mean session duration`, each keeping its own call spacing. mini-swe-agent records
+only a completion stamp per call, so a call is taken to arrive one service time
 (`n_prefill / 5000 + n_out / 50` s) before its stamp, but not before the previous stamp. W is the
 time average of the summed prompt length of live sessions; capacities are multiples of W.
 
+The grid is not a full product of its axes. Tier rules in `config/experiments.toml` choose the
+cells, and every result row carries its `tier`:
+
+| tier | rows | B | concurrency | seeds | gap scale (synthetic timing) |
+|---|---|---|---|---|---|
+| core | capacity sweep (both policies) and the unbounded row | 64 | 1, 4, 16, 64, 256 | 3 | 1 |
+| sensitivity | finite TTLs and session scope | 64 | 64 | 1 | 1 |
+| sensitivity | lru capacity sweep and the unbounded row | 16 | 64 | 1 | 1 |
+| sensitivity | lru capacity sweep and the unbounded row | 64 | 64 | 1 | 0.25, 4 |
+
+Every row runs under both `publish` settings. Core cells are the scored ones; sensitivity cells are
+reported only. Per dataset cell that is 330 core and 20 sensitivity cells with recorded timing, and
+330 and 44 with synthetic timing (`tests/test_e6_tiers.py` checks these counts). Command-line
+options replace an axis and so can only remove cells.
+
 ```
+uv run cachetrace fleet --split dev --dataset mini_v2
 uv run cachetrace fleet --split dev --dataset mini_v2 --concurrency 16 --capacity-x 0.5,1,2,inf --policy lru,clairvoyant --block 64
 uv run python figures/f6_capacity.py --split dev
 uv run python figures/f7_ttl.py --split dev
 ```
 
-Every fleet runs under both `publish` settings. E6 uses the census rules (input-only reference,
-nothing recomputed), so two checks with tolerance 0 run on every fleet: the unbounded global row with
-`publish="arrive"` must equal each prompt's longest match with any earlier prompt of the fleet
-(computed from tokens by a sorted-neighbour search, not by the simulator), and the unbounded session
-row must equal the E1 best-scope count. On dev both hold on all 60 fleets (12 model entries, 5 seeds).
-The command also prints simulated requests per second and `est_main_s`, an estimate of the main-split
-runtime of the full grid in `config/experiments.toml`. All timings are PROVISIONAL. `max_sessions` is
-set so that the estimate fits the 2,400 s budget with 2 workers (see `results/dev/e6_fleet.json`,
-`estimate_main`).
+E6 uses the census rules (input-only reference, nothing recomputed), so two checks with tolerance 0
+run on every fleet: the unbounded global row with `publish="arrive"` must equal each prompt's
+longest match with any earlier prompt of the fleet (computed from tokens by a sorted-neighbour
+search, not by the simulator), and the unbounded session row must equal the E1 best-scope count. A
+fleet without one of those rows simulates it for the check only. When a fleet holds a whole cell,
+the session row is also compared with `results/dev/e1_census.json`. The command prints simulated
+requests per second and `est_main_s`, the estimated main-split runtime of the tiered grid by tier
+(core, sensitivity, and the shared tokenization) and in total, against a budget of 14,400 s with 2
+workers (`results/dev/e6_fleet.json`, `estimate_main`). All timings are PROVISIONAL.
 
 ## Rendering and tokenization
 
