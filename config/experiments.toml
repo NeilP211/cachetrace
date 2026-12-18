@@ -4,12 +4,14 @@
 [e6]
 tokenizer = "qwen3"
 renderer = "chatml_generic"
-# Fleet sizes: at most this many sessions (one per task) are drawn from a cell per fleet.
-# Lowered from 2000 to 9 on 2026-12-18 so that the dev estimate of the full grid on the main
-# split (est_main_s from `cachetrace fleet`) stays within budget_s with the configured workers.
-max_sessions = 9
-seeds = 5
+# Fleet sizes: at most this many sessions (one per task) are drawn from a cell per fleet. The size
+# follows the concurrency axis (a fleet several times larger than the highest concurrency), not the
+# runtime budget. Fleets with synthetic timing use fewer sessions: their timing is an assumption.
+max_sessions = 2000
+max_sessions_synthetic = 1000
 seed_base = 20261214
+# Axes: every value any grid cell may take. The tier rules below choose the cells; command-line
+# options narrow these axes (a cell runs only if all its values are still on the axes).
 concurrency = [1, 4, 16, 64, 256]
 block_sizes = [16, 64]
 capacity_x = [0.25, 0.5, 1, 2, 4, inf]
@@ -17,13 +19,63 @@ policies = ["lru", "clairvoyant"]
 ttl_s = [30, 300, 3600, inf]
 scopes = ["global", "session"]
 publish = ["done", "arrive"]
-# Synthetic timing only (datasets without timestamps).
+# Synthetic timing only (datasets without timestamps). Recorded timing counts as gap scale 1.
 gap_scale = [0.25, 1, 4]
+# Rows of synthetic-timing fleets at these concurrency levels carry the note "short steady state".
+short_steady_state_concurrency = [256]
 # Cache rules shared by every E6 run: input-only reference as in E1, nothing recomputed,
 # running requests' blocks count against the capacity.
 min_prefill = 0
 cache_output = false
 capacity_counts = "all"
-# Main-split runtime budget for the full grid.
+# Main-split runtime budget for the tiered grid (seconds of wall time with this many workers).
 workers = 2
-budget_s = 2400
+budget_s = 14400
+
+# Tier rules, fixed 2026-12-18 before any main-split E6 result exists (decided from dev timing
+# only). Core cells are scored (H4 and the concurrency statements); sensitivity cells are reported
+# and never scored. Every combination not listed here is not run.
+# rows: "capacity" = finite capacities x policies; "unbounded" = the unbounded global row (the
+# ideal every row of a fleet is compared with); "ttl" = finite TTLs at unbounded capacity;
+# "session" = session scope at unbounded capacity. Every row runs under each publish setting.
+# seeds = n means seed_base + 0 .. n - 1. A rule whose gap scales do not include 1 applies to
+# synthetic timing only. When two rules give the same cell, the first one listed sets its tier.
+[[e6.tiers]]
+tier = "core"
+group = "core"
+rows = ["capacity", "unbounded"]
+policies = ["lru", "clairvoyant"]
+block_sizes = [64]
+concurrency = [1, 4, 16, 64, 256]
+seeds = 3
+gap_scale = [1]
+
+[[e6.tiers]]
+tier = "sensitivity"
+group = "ttl_and_scope"
+rows = ["ttl", "session"]
+policies = ["lru"]
+block_sizes = [64]
+concurrency = [64]
+seeds = 1
+gap_scale = [1]
+
+[[e6.tiers]]
+tier = "sensitivity"
+group = "block_16"
+rows = ["capacity", "unbounded"]
+policies = ["lru"]
+block_sizes = [16]
+concurrency = [64]
+seeds = 1
+gap_scale = [1]
+
+[[e6.tiers]]
+tier = "sensitivity"
+group = "gap_scale"
+rows = ["capacity", "unbounded"]
+policies = ["lru"]
+block_sizes = [64]
+concurrency = [64]
+seeds = 1
+gap_scale = [0.25, 4]
