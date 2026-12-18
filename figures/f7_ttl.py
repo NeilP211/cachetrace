@@ -1,8 +1,9 @@
 """F7: hit ratio relative to the unbounded cache vs idle TTL, and gap-scale sensitivity.
 
 Reads results/<split>/e6_fleet.json; writes results/<split>/fig/f7_ttl.{pdf,png}. Left: one
-line per cell with recorded timing (lru, unbounded capacity, the TTL rows). Right: cells with
-synthetic timing, one line per gap scale; empty when no such cell was run.
+line per cell with recorded timing (lru, unbounded capacity, the TTL rows, at the concurrency and
+block size where the TTL rows were run). Right: cells with synthetic timing, one line per gap
+scale; empty when no such cell was run.
 """
 
 from __future__ import annotations
@@ -26,10 +27,14 @@ NO_TTL = 2.0e4  # where the "no TTL" point is drawn on the log axis
 def ttl_points(cell: dict, publish: str, gap_scale):
     """Sorted [(ttl, lo, hi)] for one cell; the unbounded row stands for no TTL."""
     pts = []
-    for r in cell["rows"]:
-        if r["scope"] != "global" or r["capacity_x"] != "inf" or r["publish"] != publish:
+    rows = [r for r in cell["rows"] if r["gap_scale"] == gap_scale and r["publish"] == publish]
+    with_ttl = sorted({(r["concurrency"], r["block_size"]) for r in rows if r["ttl_s"] != "none"})
+    if not with_ttl:
+        return pts
+    for r in rows:
+        if r["scope"] != "global" or r["capacity_x"] != "inf" or r["R_rel_ideal_range"] is None:
             continue
-        if r["gap_scale"] != gap_scale or r["R_rel_ideal_range"] is None:
+        if (r["concurrency"], r["block_size"]) != with_ttl[0]:
             continue
         ttl = NO_TTL if r["ttl_s"] == "none" else float(r["ttl_s"])
         pts.append((ttl, *r["R_rel_ideal_range"]))
@@ -100,7 +105,7 @@ def main() -> None:
         0.01,
         0.005,
         f"split={doc['split']}; publish={args.publish}; lru, unbounded "
-        "capacity; band: range over seeds",
+        "capacity at the concurrency and B of the TTL rows; band: range over seeds",
         fontsize=7,
     )
     out = cli.RESULTS_DIR / args.split / "fig"

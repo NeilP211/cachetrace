@@ -1,8 +1,9 @@
 """F6: hit ratio relative to the unbounded cache vs capacity / W, lru and clairvoyant.
 
 Reads results/<split>/e6_fleet.json; writes results/<split>/fig/f6_capacity.{pdf,png}. One
-panel per cell (scaffold and model entry); one line per policy, publish setting, concurrency
-and block size; the band is the range over seeds.
+panel per cell (scaffold and model entry) at one concurrency and block size (default: the P4
+setting, concurrency 16 and B=64, when the run has it); one line per policy and publish setting;
+the band is the range over seeds.
 """
 
 from __future__ import annotations
@@ -24,13 +25,23 @@ DASH = {"done": "-", "arrive": "--"}
 PREFIX = "20260217_mini-v2.0.0_"
 
 
-def capacity_rows(cell: dict) -> dict:
+def pick(doc: dict, key: str, wanted, preferred):
+    """The requested value of a row field, else the preferred one if present, else the smallest."""
+    have = sorted({r[key] for c in doc["cells"] for r in c["rows"]})
+    if wanted is not None:
+        return wanted
+    return preferred if preferred in have else (have[0] if have else preferred)
+
+
+def capacity_rows(cell: dict, conc, block) -> dict:
     """(policy, publish, concurrency, B) -> sorted [(capacity_x, lo, hi)] over finite capacities."""
     lines: dict = {}
     for r in cell["rows"]:
         if r["scope"] != "global" or r["ttl_s"] != "none" or r["capacity_x"] == "inf":
             continue
         if r["gap_scale"] not in (None, 1.0) or r["R_rel_ideal_range"] is None:
+            continue
+        if r["concurrency"] != conc or r["block_size"] != block:
             continue
         key = (r["policy"], r["publish"], r["concurrency"], r["block_size"])
         lo, hi = r["R_rel_ideal_range"]
@@ -41,8 +52,12 @@ def capacity_rows(cell: dict) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="dev")
+    ap.add_argument("--concurrency", type=float, default=None)
+    ap.add_argument("--block", type=int, default=None)
     args = ap.parse_args()
     doc = json.loads((cli.RESULTS_DIR / args.split / "e6_fleet.json").read_text())
+    conc = pick(doc, "concurrency", args.concurrency, 16)
+    block = pick(doc, "block_size", args.block, 64)
     cells = doc["cells"]
     ncol = min(4, len(cells))
     nrow = math.ceil(len(cells) / ncol)
@@ -51,8 +66,8 @@ def main() -> None:
     )
     configs = set()
     for ax, cell in zip(axes.flat, cells, strict=False):
-        for (policy, publish, conc, b), pts in capacity_rows(cell).items():
-            configs.add((conc, b))
+        for (policy, publish, c, b), pts in capacity_rows(cell, conc, block).items():
+            configs.add((c, b))
             xs = [p[0] for p in pts]
             ax.fill_between(
                 xs, [p[1] for p in pts], [p[2] for p in pts], color=POLICY[policy], alpha=0.15, lw=0
