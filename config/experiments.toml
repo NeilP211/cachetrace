@@ -79,3 +79,28 @@ block_sizes = [64]
 concurrency = [64]
 seeds = 1
 gap_scale = [0.25, 4]
+
+# Break classifier (E3). The rules are in src/cachetrace/breaks.py; the values below are fixed
+# before any main-split E3 result exists.
+[e3]
+tokenizer = "qwen3"
+renderer = "chatml_generic"
+datasets = ["sweagent", "exgentic_v2", "lmcache"]
+# Injection validation (oracle 7): known causes are injected into the append-only trajectories
+# of this dataset and the classifier must name them.
+injection_dataset = "mini_v2"
+recall_target = 0.95
+# Causes whose injection recall on dev is under recall_target; their lost tokens are reported
+# as unknown.
+merged_into_unknown = []
+# Real-data check: share of lost tokens that must be history_elided in the SWE-agent entry that
+# runs the last_n_observations history processor.
+elision_check_share = 0.90
+
+[e3.injection]
+keep_last = 5
+window_tokens = 32768
+compaction_trigger_tokens = 32768
+compaction_summary_ratio = 0.2
+clock_period_s = 60.0
+retry_every = 4
