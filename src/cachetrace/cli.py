@@ -647,6 +647,37 @@ def counterfactual(
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
+@app.command()
+def gap(
+    split: str = typer.Option("dev", "--split"),
+    datasets: str = typer.Option(
+        "sweagent,exgentic_v2,lmcache", "--datasets", help="comma-separated"
+    ),
+    tokenizer: str = typer.Option("qwen3", "--tokenizer"),
+) -> None:
+    """E2: exact per-call inputs against the append-only reconstruction of the transcript."""
+    _guarded(split)
+    from .experiments import e2_gap as e2
+    from .tokens import TokenizerFileError, tokenizers_config
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("gap requires a single split")
+    names = list(dict.fromkeys(d.strip() for d in datasets.split(",")))
+    if not set(names).issubset(e2.DATASETS):
+        raise typer.BadParameter(f"choose datasets from {e2.DATASETS}")
+    if tokenizer not in tokenizers_config():
+        raise typer.BadParameter(f"choose a tokenizer from {sorted(tokenizers_config())}")
+    try:
+        doc = e2.run(split, names, tokenizer, RESULTS_DIR, typer.echo)
+    except (OSError, ValueError, TokenizerFileError) as e:
+        typer.echo(f"gap failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    out = RESULTS_DIR / split / "e2_gap.json"
+    old = json.loads(out.read_text()) if out.exists() else None
+    e2.write_json(out, e2.merge(old, doc))
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+
+
 def _floats(text: str) -> list[float]:
     return [float(x) for x in text.split(",") if x.strip()]
 

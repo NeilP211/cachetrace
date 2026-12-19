@@ -23,9 +23,9 @@ from pathlib import Path
 import numpy as np
 
 from .. import ledger, reconstruct, reuse
-from ..config import dataset_config
+from ..config import dataset_config, probe_exclusions
 from ..render import renderer_for
-from ..schema import Trajectory
+from ..schema import Trajectory, split_of
 from ..stats import MIN_N_FOR_CI, N_BOOT, SEED, cluster_bootstrap, percentile_ci
 from ..store import iter_dataset
 from ..tokens import TokenStore
@@ -211,6 +211,22 @@ def _line(cell: dict) -> str:
     return line
 
 
+def coverage(ds: str, split: str) -> dict:
+    """The fields ``verify-tokens`` records for these inputs (as in E1), with the split check."""
+    forced = probe_exclusions()
+    inputs = hashlib.sha256()
+    n = calls = 0
+    for t in iter_dataset(ds, split):
+        if t.dataset != ds or split_of(t, forced) != split:
+            raise ValueError("normalized dataset or split differs from recomputed value")
+        inputs.update(t.dumps().encode())
+        n += 1
+        calls += len(t.calls)
+    if not n:
+        raise ValueError(f"no {split} trajectories for {ds}, normalize the dataset first")
+    return {"trajectories": n, "calls_checked": calls, "inputs_sha256": inputs.hexdigest()}
+
+
 def run(
     split: str,
     datasets: list[str],
@@ -219,7 +235,6 @@ def run(
     echo: Callable[[str], None],
 ) -> dict:
     start = time.perf_counter()
-    _, _, _, coverage = e1._index(datasets, split)
     verification = results_dir / split / "verify_tokens.json"
     cells = []
     revisions = {}
@@ -234,7 +249,8 @@ def run(
         options = {"dataset": ds, "tokenizer": tokenizer, "tokenizer_sha256": store.sha256}
         options.update(renderer.describe())
         if store.tok.whole_string:
-            bad = e1._verified_mismatches(verification, {**options, "split": split, **coverage[ds]})
+            expected = {**options, "split": split, **coverage(ds, split)}
+            bad = e1._verified_mismatches(verification, expected)
             if bad:
                 echo(f"{ds} {tokenizer}: {bad} tokenization mismatches, using whole-call encoding")
                 store.whole_call = True
