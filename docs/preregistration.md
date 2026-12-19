@@ -115,6 +115,28 @@ reason and the before and after numbers.
   concurrency 1; negative-control mismatch counts; held-out R^2 of TTFT on prefill tokens and on
   prompt tokens alone.
 
+## Append-only gap rules (E2)
+
+Added during dev development (2026-12-19, before any main-split E2 number); the section 4.6 rules
+of the design left these open.
+
+- Reconstruction: one call per assistant message of the final transcript, input = every message
+  before it. A `published` transcript is the scaffold's own (SWE-agent `history`); a `derived` one
+  is the input of the last call of the thread with the most calls (ties: the thread whose last
+  call is latest) plus that call's output. When that output is unknown, the reconstruction ends
+  with one call whose input is the whole derived transcript.
+- Pairing: an exact call whose input holds j assistant messages is paired with reconstructed call
+  j. Candidates are all calls for a published transcript and the transcript's thread for a derived
+  one, in issue order; among consecutive candidates with the same j only the last is paired; pairs
+  must be strictly increasing in j.
+- Decomposition of `U_exact - U_appendonly` (exact identity, asserted per trajectory):
+  `side_thread` = uncached tokens of unpaired exact calls; `prefix_break` = exact minus
+  reconstructed uncached tokens of paired calls whose input does not start with the previous paired
+  call's input (message level); `content_delta` = the same difference for the other paired calls
+  minus the uncached tokens of unpaired reconstructed calls.
+- Control: the two `cache_control` SWE-agent entries pass when the U ratio and the cost ratio at
+  r = 0.1 are both within 1% of 1.
+
 ## Provider delivery rules (E5)
 
 - All quantities in provider-reported tokens. For consecutive calls t, t+1 of a trajectory that

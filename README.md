@@ -10,7 +10,7 @@ their exact per-step inputs and the LMCache agentic sessions, the pre-registered
 analysis plan (`docs/preregistration.md`), a generic ChatML renderer, a renderer that runs the D4
 teacher model's own chat template, and a memoized chunk tokenizer for `qwen3`, `o200k` and
 `qwen38`, and the reference cache simulator. Dev results include the tokenization check, the reuse
-census (E1) and the provider delivery analysis (E5).
+census (E1), the append-only gap (E2) and the provider delivery analysis (E5).
 
 ## Quick start
 
@@ -69,6 +69,42 @@ uv run python tools/make_tables.py T1 T2   # paper/tables/t1_datasets.tex, t2_le
 
 F1 plots the best earlier input with no minimum length and writes PDF and PNG files under
 `results/dev/fig/`.
+
+## Append-only gap (E2)
+
+E2 compares the exact per-call inputs of a trajectory with the append-only reconstruction of its
+final transcript (`reconstruct.py`: one call per assistant message, each sending every message
+before it). The transcript is `published` when the scaffold wrote it (SWE-agent `history`) and
+`derived` otherwise: the input of the last call of the thread with the most calls, plus that
+call's output. When that output is unknown (every LMCache session), the reconstruction ends with
+one call that sends the whole transcript.
+
+```
+uv run cachetrace gap --split dev              # D3, D2 and D5; needs make verify-tokens for each
+uv run python figures/f2_gap.py --split dev
+```
+
+Both arms use the primary setting: `chatml_generic`, `qwen3`, input only, best earlier call,
+B = 1, no minimum. `results/<split>/e2_gap.json` holds, per model entry (and per harness for
+Exgentic, whose entries are pooled within a harness; SWE-agent entries are never pooled because
+they differ in history processing): the transcript kind, the U ratio `U_exact / U_appendonly`,
+the cost ratio `(U + r * cached)` at r in {0, 0.1, 0.25}, `R_appendonly - R_exact` in percentage
+points, the ratio of total prompt tokens, paired trajectory-bootstrap intervals (n >= 30), and the
+decomposition of `U_exact - U_appendonly` into three parts that sum to it exactly:
+
+- `side_thread`: uncached tokens of exact calls the transcript does not show (other threads,
+  calls whose output was discarded or superseded).
+- `prefix_break`: for calls whose exact input does not extend the previous paired call's input,
+  exact minus reconstructed uncached tokens.
+- `content_delta`: the rest, including reconstructed calls with no exact call (for example
+  SWE-agent autosubmission turns).
+
+An exact call whose input holds j assistant messages is paired with reconstructed call j; among
+consecutive calls of the transcript's thread with the same j only the last is paired, and pairs
+must increase. The command asserts the identity on every trajectory. For SWE-agent cells it also
+reports exact prompt tokens over the run's own `model_stats.tokens_sent` (a different tokenizer,
+so a consistency check), and for the two `cache_control` entries it prints
+`control cells within 1%: yes` or `no` (U ratio and cost ratio at r = 0.1 within 1% of 1).
 
 ## Counterfactual transforms (E4)
 
