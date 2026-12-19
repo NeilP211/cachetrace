@@ -859,6 +859,255 @@ def fleet(
         raise typer.Exit(1)
 
 
+REPLAY_DIR_NAME = "replay"
+
+
+def _replay_default(name: str) -> Path:
+    return cache_root() / REPLAY_DIR_NAME / name
+
+
+@app.command("replay-export")
+def replay_export(
+    set_name: str = typer.Option("rs1", "--set", help="replay set (rs1: closed loop)"),
+    split: str = typer.Option("dev", "--split"),
+    cut: int = typer.Option(
+        6000, "--cut", min=1, help="drop a session's calls from the first prompt longer than this"
+    ),
+    token_budget: int = typer.Option(400_000, "--token-budget", min=1),
+    seed: int = typer.Option(20261214, "--seed"),
+    out: str = typer.Option("", "--out", help="trace path (.jsonl.gz)"),
+) -> None:
+    """E7: write a replay trace in slipstream.replay/v1 plus its meta file."""
+    _guarded(split)
+    from .engines import replay_format as rf
+    from .tokens import TokenizerFileError
+
+    if set_name != "rs1":
+        raise typer.BadParameter("only rs1 is built here (RS2 is the slipstream fleet set)")
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("replay-export requires a single split")
+    path = Path(out).expanduser() if out else _replay_default(f"rs1_{split}.jsonl.gz")
+    t0 = time.perf_counter()
+    try:
+        meta = rf.export_rs1(
+            split, cut=cut, budget=token_budget, seed=seed, out=path, echo=typer.echo
+        )
+    except (OSError, ValueError, TokenizerFileError) as e:
+        typer.echo(f"replay-export failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    for cell, c in meta["cells"].items():
+        typer.echo(
+            f"  {cell}: sessions {c['sessions']} calls {c['calls']} prompt tokens "
+            f"{c['prompt_tokens']} new {c['new_prompt_tokens']} prefix breaks "
+            f"{c['prefix_breaks']} empty after cut {c.get('sessions_empty_after_cut', 0)}"
+        )
+    el = meta["elision_rule"]
+    typer.echo(
+        f"elision cell {el['cell']}: calls {el['calls']} breaks {el['breaks']} (needs "
+        f"{el.get('min_calls')} and {el.get('min_breaks')}): {'met' if el['met'] else 'NOT met'}"
+        f"{' after redraw' if meta['redrawn'] else ''}"
+    )
+    typer.echo(
+        f"sessions {meta['sessions']} calls {meta['calls']} prompt tokens {meta['prompt_tokens']} "
+        f"new prompt tokens {meta['new_prompt_tokens']} (budget {token_budget})"
+    )
+    typer.echo(f"lines validated against slipstream.replay/v1: {meta['calls']}, invalid: 0")
+    typer.echo(f"elapsed_s: {time.perf_counter() - t0:.1f} PROVISIONAL")
+    typer.echo(f"written: {path}")
+    typer.echo(f"written: {rf.meta_path(path)}")
+
+
+def _engine_paths(trace: Path, engine: str) -> tuple[Path, Path]:
+    base = str(trace)
+    return Path(f"{base}.{engine}.report.jsonl"), Path(f"{base}.{engine}.summary.json")
+
+
+@app.command("replay-run")
+def replay_run(
+    engine: str = typer.Option(..., "--engine", help="mlx, stub or slipstream"),
+    trace: str = typer.Option("", "--trace", help="trace path (default: rs1_dev in the cache)"),
+    max_bytes: int = typer.Option(
+        1_200_000_000, "--max-bytes", help="mlx: LRUPromptCache max_bytes"
+    ),
+    max_size: int = typer.Option(10, "--max-size", help="mlx: LRUPromptCache max_size"),
+    prefill_step: int = typer.Option(512, "--prefill-step", help="mlx: prefill chunk"),
+    pilot_sessions: int | None = typer.Option(
+        None, "--pilot-sessions", min=1, help="replay only the first N sessions"
+    ),
+    block_size: int = typer.Option(16, "--block-size", help="stub and slipstream"),
+    kv_blocks: int | None = typer.Option(None, "--kv-blocks", help="slipstream"),
+    runner: str = typer.Option("fake", "--runner", help="slipstream: fake or mlx"),
+    slipstream_dir: str | None = typer.Option(None, "--slipstream-dir"),
+) -> None:
+    """E7: replay a trace on an engine; write its report and summary next to the trace."""
+    from .engines import replay_format as rf
+
+    path = Path(trace).expanduser() if trace else _replay_default("rs1_dev.jsonl.gz")
+    meta = json.loads(rf.meta_path(path).read_text(encoding="utf-8"))
+    _guarded(meta["split"])
+    lines = list(rf.read_jsonl(path))
+    tag = engine if pilot_sessions is None else f"{engine}-pilot{pilot_sessions}"
+    report, summary_path = _engine_paths(path, tag)
+    t0 = time.perf_counter()
+    if engine == "mlx":
+        from .engines import mlx_oracle
+        from .fetch import model_dir
+        from .tokens import sha256_of, tokenizers_config
+
+        mdir = model_dir("qwen3_0_6b_4bit")
+        want = tokenizers_config()["qwen3"]["sha256"]["tokenizer.json"]
+        if sha256_of(mdir / "tokenizer.json") != want or meta["tokenizer_sha256"] != want:
+            typer.echo("replay model tokenizer differs from the trace tokenizer", err=True)
+            raise typer.Exit(1)
+        rows, summary = mlx_oracle.run_mlx(
+            lines,
+            mdir,
+            max_size=max_size,
+            max_bytes=max_bytes,
+            prefill_step=prefill_step,
+            echo=typer.echo,
+            limit_sessions=pilot_sessions,
+        )
+    elif engine == "stub":
+        from .engines import stub
+
+        if pilot_sessions is not None:
+            raise typer.BadParameter("--pilot-sessions is for engines that take time")
+        rows = stub.replay(lines, block_size=block_size)
+        summary = {
+            "engine": "cachetrace-stub",
+            "config": {"block_size": block_size},
+            "provisional": True,
+        }
+    elif engine == "slipstream":
+        from .engines import slipstream
+
+        try:
+            _, summary, rows = slipstream.run(
+                path,
+                path.parent / f"{path.name}.slipstream-work",
+                slipstream_dir=slipstream_dir,
+                runner=runner,
+                block_size=block_size,
+                kv_blocks=kv_blocks,
+            )
+        except (ValueError, RuntimeError) as e:
+            typer.echo(f"replay-run failed: {e}", err=True)
+            raise typer.Exit(1) from e
+    else:
+        raise typer.BadParameter("engine is mlx, stub or slipstream")
+    summary["trace"] = path.name
+    summary["pilot_sessions"] = pilot_sessions
+    report.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    cached = sum(r["cached_tokens"] for r in rows)
+    computed = sum(r["computed_tokens"] for r in rows)
+    typer.echo(
+        f"{engine}: sessions {len({r['session_id'] for r in rows})} calls {len(rows)} cached "
+        f"{cached} computed {computed}"
+    )
+    if "mlx_peak_memory_bytes" in summary:
+        typer.echo(f"mlx peak memory: {summary['mlx_peak_memory_bytes']} bytes PROVISIONAL")
+    typer.echo(f"elapsed_s: {time.perf_counter() - t0:.1f} PROVISIONAL")
+    typer.echo(f"written: {report}")
+    typer.echo(f"written: {summary_path}")
+
+
+@app.command("replay-compare")
+def replay_compare(
+    engine: str = typer.Option(..., "--engine", help="mlx, stub or slipstream"),
+    trace: str = typer.Option("", "--trace", help="trace path (default: rs1_dev in the cache)"),
+    negative_controls: bool = typer.Option(False, "--negative-controls"),
+) -> None:
+    """E7: engine cached tokens against the prediction, call by call; results JSON."""
+    import hashlib
+
+    from .engines import replay_format as rf
+    from .engines.mlx_oracle import trie_config_from_summary
+    from .experiments import e7_replay as e7
+    from .experiments.e1_census import write_json
+
+    path = Path(trace).expanduser() if trace else _replay_default("rs1_dev.jsonl.gz")
+    meta = json.loads(rf.meta_path(path).read_text(encoding="utf-8"))
+    split = meta["split"]
+    _guarded(split)
+    report, summary_path = _engine_paths(path, engine)
+    if not report.exists():
+        typer.echo(f"no report for {engine}: run replay-run first ({report})", err=True)
+        raise typer.Exit(1)
+    lines = list(rf.read_jsonl(path))
+    rows = list(rf.read_jsonl(report))
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    records = rf.records_from_report(rows)
+    if engine == "mlx":
+        config = trie_config_from_summary(summary)
+        body = e7.check_mlx(lines, rows, records, config, negative_controls)
+        from .engines.mlx_oracle import predict
+
+        predicted = [p["cached"] for p in predict(lines, config)]
+    else:
+        prof = e7.default_profile(int(summary.get("config", {}).get("block_size", 16)))
+        body = e7.check_profile(lines, records, prof, negative_controls)
+        predicted = e7.predict_profile(lines, prof)
+    tc = body["token_check"]
+    typer.echo(
+        f"calls: {tc['calls']}, exact matches: {tc['exact_matches']}, mismatches: "
+        f"{tc['mismatches']}"
+    )
+    for cls, n in tc["mismatch_classes"].items():
+        typer.echo(f"  mismatch class {cls}: {n}")
+    if tc["excluded_preempted"]:
+        typer.echo(f"excluded (preemptions > 0): {tc['excluded_preempted']}")
+    if "entry_bytes_check" in body:
+        eb = body["entry_bytes_check"]
+        typer.echo(f"entry bytes (predicted vs mlx-lm nbytes): mismatches {eb['mismatches']}")
+    failed = tc["mismatches"] > 0
+    for name, c in (body.get("negative_controls") or {}).items():
+        typer.echo(f"negative control {name}: mismatches {c['mismatches']} of {c['calls']}")
+        failed |= c["mismatches"] == 0
+    fit = e7.timing_fit(records)
+    if fit.get("available"):
+        typer.echo(
+            f"timing fit (held out): R^2 prefill {fit['prefill']['r2_heldout']:.4f} MAPE "
+            f"{fit['prefill']['mape_heldout']:.4f} | baseline prompt R^2 "
+            f"{fit['baseline_prompt']['r2_heldout']:.4f} PROVISIONAL"
+        )
+    doc = {
+        "experiment": "e7_replay",
+        "engine": engine,
+        "split": split,
+        "commit": _git_commit(),
+        "trace": path.name,
+        "trace_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "trace_meta": {
+            k: meta[k]
+            for k in (
+                "set",
+                "seed",
+                "cut",
+                "token_budget",
+                "calls",
+                "sessions",
+                "prompt_tokens",
+                "new_prompt_tokens",
+                "calls_per_cell",
+                "elision_rule",
+                "redrawn",
+                "tokenizer_sha256",
+            )
+        },
+        "engine_summary": {k: v for k, v in summary.items() if k != "trace"},
+        **body,
+        "timing_fit": fit,
+        "per_call": e7.per_call(lines, records, predicted),
+    }
+    out = RESULTS_DIR / split / f"e7_replay_{engine}.json"
+    write_json(out, doc)
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command("transform-check")
 def transform_check(
     dataset: str = typer.Option("sweagent", "--dataset"),
