@@ -137,6 +137,37 @@ of the design left these open.
 - Control: the two `cache_control` SWE-agent entries pass when the U ratio and the cost ratio at
   r = 0.1 are both within 1% of 1.
 
+## Break classifier rules (E3)
+
+Added during dev development (2026-12-19, before any main-split E3 number); the section 4.6 rules
+of the design left these open or did not fit the data.
+
+- Detection: a call breaks when its token common prefix with the previous call of its thread is
+  shorter than that call; lost tokens = previous call's prompt tokens minus the common prefix
+  (input only, `chatml_generic`, `qwen3`). The thread rule opens a new thread whenever inputs
+  diverge in their first messages or before half of the earlier input, so a changed tools or
+  system message, a truncation or a compaction would never count. A call that opens a new thread
+  but sends the same first user message as the call just before it is therefore compared with
+  that call. Other thread starts are new conversations and never breaks; their number and their
+  token difference to the previous call are reported.
+- Classification on the two message lists, first match, in the order metadata_only,
+  tools_changed (reordered or changed), system_dynamic (timestamp, env_state, other, from the
+  changed lines), history_elided, history_truncated, compaction, reasoning_dropped,
+  retry_or_fork, unknown. `history_elided` needs the current input to keep at least as many
+  messages as the previous one and a user or tool message at the divergence that is shorter or
+  matches a known elision template (sub-cause `marker`); `history_truncated` needs at least one
+  later message of the previous input to follow the gap in order; `compaction` needs a drop of at
+  least 4 messages and a new message at or after the divergence, before the last message.
+- Injection validation (oracle 7) on the append-only D1 trajectories of the split: elision
+  (keep_last 5), window truncation (32,768 tokens), compaction (trigger 32,768, ratio 0.2), a
+  clock line at the start and at the end of the system message (60 s), tool reordering, dropping
+  the reasoning of all but the newest assistant message, and a retry of the previous request
+  after every fourth call. Trajectories that already break without an injection are skipped.
+  Precision and recall per cause go to T4. A cause with recall under 0.95 on dev is listed in
+  `merged_into_unknown` in `config/experiments.toml` and reported as `unknown`.
+- Real-data check: in the SWE-agent entry with the `last_n_observations` processor at least 90%
+  of lost tokens must be `history_elided`.
+
 ## Provider delivery rules (E5)
 
 - All quantities in provider-reported tokens. For consecutive calls t, t+1 of a trajectory that
