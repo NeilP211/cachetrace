@@ -678,6 +678,37 @@ def gap(
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
+@app.command("breaks")
+def breaks_cmd(
+    split: str = typer.Option("dev", "--split"),
+    datasets: str = typer.Option(
+        "sweagent,exgentic_v2,lmcache", "--datasets", help="comma-separated"
+    ),
+    tokenizer: str = typer.Option("qwen3", "--tokenizer"),
+) -> None:
+    """E3: prefix breaks within a conversation, lost tokens by cause, injection validation."""
+    _guarded(split)
+    from .experiments import e3_breaks as e3
+    from .tokens import TokenizerFileError, tokenizers_config
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("breaks requires a single split")
+    names = list(dict.fromkeys(d.strip() for d in datasets.split(",")))
+    if not set(names).issubset(e3.DATASETS):
+        raise typer.BadParameter(f"choose datasets from {e3.DATASETS}")
+    if tokenizer not in tokenizers_config():
+        raise typer.BadParameter(f"choose a tokenizer from {sorted(tokenizers_config())}")
+    try:
+        doc = e3.run(split, names, tokenizer, RESULTS_DIR, typer.echo)
+    except (OSError, ValueError, TokenizerFileError) as e:
+        typer.echo(f"breaks failed: {e}", err=True)
+        raise typer.Exit(1) from e
+    out = RESULTS_DIR / split / "e3_breaks.json"
+    old = json.loads(out.read_text()) if out.exists() else None
+    e3.write_json(out, e3.merge(old, doc))
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+
+
 def _floats(text: str) -> list[float]:
     return [float(x) for x in text.split(",") if x.strip()]
 
