@@ -1099,6 +1099,7 @@ def replay_compare(
                 "calls_per_cell",
                 "elision_rule",
                 "redrawn",
+                "resend_rule",
                 "tokenizer_sha256",
             )
         },
