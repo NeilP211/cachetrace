@@ -49,7 +49,7 @@ def label(c: dict) -> str:
     if len(name) > 38:
         name = name[:35] + "..."
     share = s["lost_share_of_prompt"]
-    lost = "n/a" if share is None else f"{100 * share:.1f}%"
+    lost = "n/a" if share is None else f"{100 * share:.2f}%"
     return f"{c['dataset']} / {name} n={s['trajectories']} lost {lost}"
 
 
@@ -73,11 +73,11 @@ def plot(doc: dict):
     ax.tick_params(axis="x", labelsize=8)
     ax.grid(axis="x", color="#DEE3E7", lw=0.6)
     ax.set_axisbelow(True)
-    ax.legend(
+    fig.legend(
         fontsize=7,
         ncol=5,
-        loc="lower left",
-        bbox_to_anchor=(-0.02, 1.0),
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.0),
         frameon=False,
         handlelength=1.2,
     )
