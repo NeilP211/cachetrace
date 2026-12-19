@@ -27,6 +27,10 @@ RS1 selection (closed loop, concurrency 1), all rules in one place:
   of its session). Otherwise the set is redrawn with that cell's sessions taken first until it
   meets the rule or runs out, then the usual order for the rest of the budget. The meta file
   says whether the rule is met and whether the set was redrawn.
+- Resend rule (power of the ``min_prefill`` negative control): the set must hold at least 10
+  calls whose whole prompt is a prefix of an earlier call's prompt plus forced output in the same
+  session (a resend). Otherwise sessions that contain a resend are added, in draw order after
+  the ones already taken, until it does; they go past the budget, and the meta file counts them.
 """
 
 from __future__ import annotations
@@ -51,6 +55,7 @@ RS1_DATASETS = ("mini_v2", "exgentic_v2", "sweagent", "open_swe_traces")
 ELISION_CELL = ("sweagent", "20250511_sweagent_lm_32b")
 ELISION_MIN_CALLS = 200
 ELISION_MIN_BREAKS = 50
+RESEND_MIN_CALLS = 10
 
 # Section 9 key table: required keys and their types, then optional keys.
 REQUIRED_KEYS = {
@@ -232,6 +237,18 @@ class SessionCalls:
         ps = self.prompts
         return sum(1 for a, b in zip(ps, ps[1:], strict=False) if lcp(b, a) < a.size)
 
+    def resends(self) -> int:
+        """Calls whose whole prompt is a prefix of an earlier call's prompt plus forced output
+        in this session: the only calls where reusing the whole prompt (min_prefill 0) differs
+        from keeping one token to run."""
+        refs: list[np.ndarray] = []
+        n = 0
+        for p, o in zip(self.prompts, self.outputs, strict=True):
+            if any(r.size >= p.size and lcp(p, r) == p.size for r in refs):
+                n += 1
+            refs.append(np.concatenate([p, o[:MAX_NEW_TOKENS]]))
+        return n
+
 
 def cut_session(
     session_id: str,
@@ -288,6 +305,7 @@ class Selection:
     new_tokens: int
     redrawn: bool
     elision: dict
+    resend: dict = field(default_factory=dict)
 
 
 def select(
@@ -308,7 +326,9 @@ def select(
         if need:
             cache.update(load(need))
 
-    def take(seq: list[tuple[str, str, str]], used: set, total: int, stop) -> tuple[list, int]:
+    def take(
+        seq: list[tuple[str, str, str]], used: set, total: int, stop, keep=None
+    ) -> tuple[list, int]:
         picked = []
         pos, batch = 0, 64
         while pos < len(seq) and not stop(picked, total):
@@ -321,6 +341,8 @@ def select(
                 if (k[0], k[2]) in used:
                     continue
                 s = cache[(k[0], k[2])]
+                if keep is not None and not keep(s):
+                    continue
                 used.add((k[0], k[2]))
                 picked.append(s)
                 total += s.new_tokens() if s.idx else 0
@@ -346,12 +368,27 @@ def select(
         rest, total = take(order, used, total, over_budget)
         picked = head + rest
         el = _elision_stats(picked, elision_cell)
+    found = sum(s.resends() for s in picked)
+    added: list[SessionCalls] = []
+    if found < RESEND_MIN_CALLS:
+
+        def resends_met(p, _total):
+            return found + sum(s.resends() for s in p) >= RESEND_MIN_CALLS
+
+        added, total = take(order, used, total, resends_met, keep=lambda s: s.resends() > 0)
+        picked = picked + added
+    resend = {
+        "calls": sum(s.resends() for s in picked),
+        "min_calls": RESEND_MIN_CALLS,
+        "met": sum(s.resends() for s in picked) >= RESEND_MIN_CALLS,
+        "sessions_added": len(added),
+    }
     empty: dict[str, int] = {}
     for s in picked:
         if not s.idx:
             empty[s.cell] = empty.get(s.cell, 0) + 1
     kept = [s for s in picked if s.idx]
-    return Selection(kept, empty, sum(s.new_tokens() for s in kept), redrawn, el)
+    return Selection(kept, empty, sum(s.new_tokens() for s in kept), redrawn, el, resend)
 
 
 def _elision_stats(sessions: list[SessionCalls], cell: str | None) -> dict:
@@ -389,6 +426,7 @@ def cell_summary(sel: Selection) -> dict[str, dict]:
         c["prompt_tokens"] += int(sum(p.size for p in s.prompts))
         c["new_prompt_tokens"] += s.new_tokens()
         c["prefix_breaks"] += s.breaks()
+        c["resends"] = c.get("resends", 0) + s.resends()
         c["stop"][s.stop] = c["stop"].get(s.stop, 0) + 1
     for cell, n in sel.empty.items():
         out.setdefault(
@@ -514,6 +552,7 @@ def export_rs1(
         "cells": cell_summary(sel),
         "elision_rule": sel.elision,
         "redrawn": sel.redrawn,
+        "resend_rule": sel.resend,
         "session_trajectories": {
             s.session_id: {"dataset": s.dataset, "traj_id": s.traj_id, "cell": s.cell}
             for s in sel.sessions

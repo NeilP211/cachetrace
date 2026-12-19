@@ -1,4 +1,4 @@
-.PHONY: test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks
+.PHONY: test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -70,3 +70,13 @@ breaks:
 	uv run cachetrace breaks --split $(SPLIT)
 	uv run python tools/make_tables.py T4 --split $(SPLIT)
 	uv run python figures/f3_breaks.py --split $(SPLIT)
+
+fetch-model:
+	uv run cachetrace fetch-model qwen3_0_6b_4bit
+
+# E7 on the mlx-lm oracle (needs the engine extra and the replay model).
+replay:
+	uv run cachetrace replay-export --set rs1 --split $(SPLIT) --cut 6000 --token-budget 400000 --out ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz
+	uv run --extra engine cachetrace replay-run --engine mlx --trace ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz
+	uv run cachetrace replay-compare --engine mlx --trace ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz --negative-controls
+	uv run python figures/f8_engine.py --split $(SPLIT) --engine mlx

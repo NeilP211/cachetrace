@@ -907,6 +907,12 @@ def replay_export(
         f"{el.get('min_calls')} and {el.get('min_breaks')}): {'met' if el['met'] else 'NOT met'}"
         f"{' after redraw' if meta['redrawn'] else ''}"
     )
+    rs = meta["resend_rule"]
+    typer.echo(
+        f"resend calls (whole prompt inside an earlier prompt plus output): {rs['calls']} (needs "
+        f"{rs['min_calls']}, sessions added past the budget {rs['sessions_added']}): "
+        f"{'met' if rs['met'] else 'NOT met'}"
+    )
     typer.echo(
         f"sessions {meta['sessions']} calls {meta['calls']} prompt tokens {meta['prompt_tokens']} "
         f"new prompt tokens {meta['new_prompt_tokens']} (budget {token_budget})"

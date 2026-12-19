@@ -258,3 +258,32 @@ def test_adapter_needs_a_directory(tmp_path, monkeypatch):
         ss.resolve_dir(None)
     with pytest.raises(ValueError, match="does not exist"):
         ss.resolve_dir(tmp_path / "nope")
+
+
+def test_resends_by_hand_and_the_resend_rule_adds_sessions(monkeypatch):
+    # Call 1 resends call 0's prompt; call 2 sends call 1's prompt plus the first output token.
+    s = session([[1, 2, 3], [1, 2, 3], [1, 2, 3, 9], [1, 2, 4]], [[9], [9, 8], [5], [6]])
+    assert s.resends() == 2
+    monkeypatch.setattr(rf, "RESEND_MIN_CALLS", 2)
+    sessions = {
+        ("d1", "t1"): session([[1, 2, 3]], [[9]], cell="x", sid="t1"),
+        ("d1", "t2"): session([[4, 5, 6]], [[9]], cell="x", sid="t2"),
+        ("d1", "t3"): session([[7, 8]], [[9]], cell="x", sid="t3"),
+        ("d2", "r1"): session([[1, 2], [1, 2]], [[9], [9]], cell="y", sid="r1"),
+        ("d2", "r2"): session([[3, 4], [3], [3, 4]], [[9], [9], [1]], cell="y", sid="r2"),
+    }
+    order = [
+        ("d1", "x", "t1"),
+        ("d1", "x", "t2"),
+        ("d1", "x", "t3"),
+        ("d2", "y", "r1"),
+        ("d2", "y", "r2"),
+    ]
+
+    def load(keys):
+        return {(k[0], k[2]): sessions[(k[0], k[2])] for k in keys}
+
+    sel = rf.select(order, load, budget=5, elision_cell=None)
+    # The budget stops after t2; t3 has no resend and is passed over; r1 and r2 are added.
+    assert [x.session_id for x in sel.sessions] == ["t1", "t2", "r1", "r2"]
+    assert sel.resend == {"calls": 3, "min_calls": 2, "met": True, "sessions_added": 2}
