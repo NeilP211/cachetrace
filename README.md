@@ -10,7 +10,8 @@ their exact per-step inputs and the LMCache agentic sessions, the pre-registered
 analysis plan (`docs/preregistration.md`), a generic ChatML renderer, a renderer that runs the D4
 teacher model's own chat template, and a memoized chunk tokenizer for `qwen3`, `o200k` and
 `qwen38`, and the reference cache simulator. Dev results include the tokenization check, the reuse
-census (E1), the append-only gap (E2) and the provider delivery analysis (E5).
+census (E1), the append-only gap (E2), the prefix breaks by cause (E3) and the provider delivery
+analysis (E5).
 
 ## Quick start
 
@@ -105,6 +106,44 @@ must increase. The command asserts the identity on every trajectory. For SWE-age
 reports exact prompt tokens over the run's own `model_stats.tokens_sent` (a different tokenizer,
 so a consistency check), and for the two `cache_control` entries it prints
 `control cells within 1%: yes` or `no` (U ratio and cost ratio at r = 0.1 within 1% of 1).
+
+## Prefix breaks by cause (E3)
+
+E3 finds the calls whose input does not extend the previous call of the same conversation and
+names the cause (`breaks.py`). A call breaks when its token common prefix with the previous call
+of its thread is shorter than that call; the lost tokens are the difference. A call that opens a
+new thread but sends the same task message as the call before it is compared with that call
+(otherwise an early change, such as a new system message, would always open a new thread and
+never count). Each break is classified on the two message lists, first match:
+
+| Cause | Rule |
+|---|---|
+| `metadata_only` | messages differ but render to the same tokens |
+| `tools_changed` | the tools message differs (`reordered` when the parsed tool lists hold the same items) |
+| `system_dynamic` | a system message differs (`timestamp`, `env_state` or `other`, from the changed lines) |
+| `history_elided` | no message removed, a user or tool message at the divergence is shorter or is an elision marker (`marker`) |
+| `history_truncated` | a contiguous run of earlier messages is gone and the rest follows in order |
+| `compaction` | at least 4 fewer messages and a new message before the last one |
+| `reasoning_dropped` | an assistant message loses its reasoning field or think block |
+| `retry_or_fork` | the input equals an earlier input or is a strict prefix of the previous one |
+| `unknown` | none of the above |
+
+```
+uv run cachetrace breaks --split dev           # D3, D2 and D5, plus injection on D1
+uv run python tools/make_tables.py T4 --split dev
+uv run python figures/f3_breaks.py --split dev
+```
+
+`results/<split>/e3_breaks.json` holds per model entry (and per Exgentic harness) the breaks,
+lost tokens by cause and sub-cause, the `unknown` share, unknown breaks whose message list does
+extend the previous one (the loss is in the generation prompt), and the thread starts that are
+new conversations. The injection validation rewrites the append-only D1 trajectories with one
+known cause at a time (elision, window truncation, compaction, a clock line in the system message,
+tool reordering, dropped reasoning, retries) and classifies every break that appears: precision
+and recall per cause are in the file and in T4. A cause under 0.95 recall is listed in
+`merged_into_unknown` (`config/experiments.toml`) and reported as `unknown`. The command also
+checks that at least 90% of lost tokens in the SWE-agent `last_n_observations` entry are
+`history_elided`.
 
 ## Counterfactual transforms (E4)
 

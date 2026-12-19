@@ -1,4 +1,4 @@
-.PHONY: test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual
+.PHONY: test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -65,3 +65,8 @@ counterfactual:
 	uv run cachetrace transform-check --dataset sweagent --entry 20250511_sweagent_lm_32b --split $(SPLIT)
 	uv run cachetrace counterfactual --split $(SPLIT) --datasets $(DATASETS)
 	uv run python figures/f4_counterfactual.py --split $(SPLIT)
+
+breaks:
+	uv run cachetrace breaks --split $(SPLIT)
+	uv run python tools/make_tables.py T4 --split $(SPLIT)
+	uv run python figures/f3_breaks.py --split $(SPLIT)
