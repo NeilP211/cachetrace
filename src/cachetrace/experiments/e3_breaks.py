@@ -265,7 +265,8 @@ def _line(cell: dict) -> str:
         key=lambda c: s["lost_by_cause"][c],
         default=None,
     )
-    top_txt = f"{top} {_f(s['lost_share_by_cause'][top])}" if top and s["lost_tokens"] else "none"
+    shown = top is not None and s["lost_by_cause"][top] > 0
+    top_txt = f"{top} {_f(s['lost_share_by_cause'][top])}" if shown else "none"
     return (
         f"  {cell['dataset']} {e2.cell_name(cell)}: n {s['trajectories']} calls {s['calls']} "
         f"breaks {s['breaks']} lost {s['lost_tokens']} ({_f(s['lost_share_of_prompt'])} of prompt)"
