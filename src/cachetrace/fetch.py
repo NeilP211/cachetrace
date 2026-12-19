@@ -740,3 +740,53 @@ def plan_tokenizer(
         "planned_bytes": sum(it.size for it in items),
         "items": [asdict(it) for it in items],
     }
+
+
+# ---------------------------------------------------------------- replay model
+
+
+def plan_model(name: str, cfg: dict, lister: Callable[..., list[dict]] | None = None) -> dict:
+    """Plan every file of a pinned Hugging Face model repo into ``models/<name>/``.
+
+    Hashes pinned in the config must equal the listing's LFS ids; other LFS files take the
+    listing's id; small files carry no published hash and are recorded after download.
+    """
+    lister = lister or (lambda r, v, p: hf_tree(r, v, p, repo_type="models"))
+    repo, rev, cap = cfg["repo"], cfg["revision"], cfg["per_file_cap_bytes"]
+    pinned = cfg.get("sha256", {})
+    rows = {r["path"]: r for r in lister(repo, rev, "") if r.get("type") == "file"}
+    for fname in pinned:
+        if fname not in rows:
+            raise RuntimeError(f"{name}: {fname} not listed in {repo}@{rev}")
+    items: list[PlanItem] = []
+    for fname, r in sorted(rows.items()):
+        lfs_oid = (r.get("lfs") or {}).get("oid")
+        want = pinned.get(fname)
+        if want and want != lfs_oid:
+            raise RuntimeError(f"{name}: {fname} listing sha256 {lfs_oid} is not {want}")
+        if int(r["size"]) > cap:
+            raise CapExceeded(f"{name}: {fname} has {r['size']} bytes, over per-file cap {cap}")
+        items.append(
+            PlanItem(
+                entry=f"{repo}@{rev}",
+                iid=fname,
+                url=f"{HF_BASE}/{repo}/resolve/{rev}/{fname}",
+                size=int(r["size"]),
+                etag=lfs_oid or r.get("oid", ""),
+                path=f"models/{name}/{fname}",
+                sha256=want or lfs_oid,
+            )
+        )
+    planned = sum(it.size for it in items)
+    if planned > cfg["cap_bytes"]:
+        raise CapExceeded(f"{name}: planned {planned} bytes, over model cap {cfg['cap_bytes']}")
+    return {
+        "dataset": f"model:{name}",
+        "per_file_cap_bytes": cap,
+        "planned_bytes": planned,
+        "items": [asdict(it) for it in items],
+    }
+
+
+def model_dir(name: str, root: Path | None = None) -> Path:
+    return (root or cache_root()) / "models" / name

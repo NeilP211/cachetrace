@@ -232,6 +232,27 @@ def fetch_tokenizer(name: str = typer.Argument("all", help="tokenizer name or al
         )
 
 
+@app.command("fetch-model")
+def fetch_model(name: str = typer.Argument("qwen3_0_6b_4bit", help="model name")) -> None:
+    """Download a pinned replay model into models/<name>/ under the byte caps."""
+    from .config import datasets_config
+
+    models = datasets_config().get("models", {})
+    if name not in models:
+        raise typer.BadParameter(f"unknown model {name!r}; known: {sorted(models)}")
+    try:
+        p = fetch_mod.plan_model(name, models[name])
+        typer.echo(f"planned files: {len(p['items'])} bytes: {p['planned_bytes']}")
+        r = fetch_mod.download(p)
+    except fetch_mod.CapExceeded as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(
+        f"{name}: files {r['files']} downloaded {r['downloaded']} ({r['downloaded_bytes']} "
+        f"bytes) already current {r['already_current']}"
+    )
+
+
 def _git_commit() -> str | None:
     try:
         return subprocess.run(

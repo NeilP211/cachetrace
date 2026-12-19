@@ -1,7 +1,7 @@
 # Dataset sources, selection rules and byte caps. Sizes are decimal bytes.
 
 [global]
-total_cap_bytes = 7_500_000_000
+total_cap_bytes = 8_000_000_000
 user_agent = "Mozilla/5.0 (compatible; data-fetch)"
 download_workers = 8
 
@@ -185,3 +185,13 @@ license = "Apache-2.0"
 files = ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja"]
 sha256 = { "tokenizer.json" = "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3", "chat_template.jinja" = "af16f654968d47d09a6c604e00370b12dbc21f76456f59c9e98b82e84d9f6375" }
 per_file_cap_bytes = 20_000_000
+
+# The replay model for the mlx-lm oracle (E7), fetched whole into models/<name>/. Its tokenizer.json
+# is the qwen3 tokenizer file (same sha256), so replay token ids are analysis token ids.
+[models.qwen3_0_6b_4bit]
+repo = "mlx-community/Qwen3-0.6B-4bit"
+revision = "73e3e38d981303bc594367cd910ea6eb48349da8"
+license = "Apache-2.0"
+sha256 = { "tokenizer.json" = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4", "model.safetensors" = "392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2" }
+per_file_cap_bytes = 400_000_000
+cap_bytes = 400_000_000

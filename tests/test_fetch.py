@@ -281,3 +281,50 @@ def test_multi_dataset_fetch_plan(cache_home, monkeypatch):
     assert result.output.count("downloaded: 0 (plan only)") == 2
     assert len(fetch.load_plan("sweagent")["items"]) == 400
     assert len(fetch.load_plan("lmcache")["items"]) == 2
+
+
+def test_plan_model_pins_hashes_and_places_files_under_models():
+    from cachetrace.fetch import CapExceeded, plan_model
+
+    cfg = {
+        "repo": "o/m",
+        "revision": "abc",
+        "sha256": {"tokenizer.json": "f" * 64},
+        "per_file_cap_bytes": 100,
+        "cap_bytes": 120,
+    }
+    rows = [
+        {"type": "file", "path": "tokenizer.json", "size": 50, "lfs": {"oid": "f" * 64}},
+        {"type": "file", "path": "model.safetensors", "size": 60, "lfs": {"oid": "a" * 64}},
+        {"type": "file", "path": "config.json", "size": 5, "oid": "g1"},
+        {"type": "directory", "path": "sub"},
+    ]
+    p = plan_model("m", cfg, lister=lambda r, v, path: rows)
+    by = {it["iid"]: it for it in p["items"]}
+    assert sorted(by) == ["config.json", "model.safetensors", "tokenizer.json"]
+    assert by["tokenizer.json"]["path"] == "models/m/tokenizer.json"
+    assert by["tokenizer.json"]["sha256"] == "f" * 64
+    assert by["model.safetensors"]["sha256"] == "a" * 64
+    assert by["config.json"]["sha256"] is None
+    assert by["config.json"]["url"] == "https://huggingface.co/o/m/resolve/abc/config.json"
+    assert p["planned_bytes"] == 115
+    rows[0]["lfs"]["oid"] = "e" * 64
+    with pytest.raises(RuntimeError, match="is not"):
+        plan_model("m", cfg, lister=lambda r, v, path: rows)
+    rows[0]["lfs"]["oid"] = "f" * 64
+    rows[1]["size"] = 101
+    with pytest.raises(CapExceeded):
+        plan_model("m", cfg, lister=lambda r, v, path: rows)
+    rows[1]["size"] = 70
+    with pytest.raises(CapExceeded, match="model cap"):
+        plan_model("m", cfg, lister=lambda r, v, path: rows)
+
+
+def test_replay_model_tokenizer_is_the_qwen3_tokenizer_file():
+    from cachetrace.config import datasets_config
+
+    cfg = datasets_config()
+    model = cfg["models"]["qwen3_0_6b_4bit"]
+    qwen3 = cfg["tokenizers"]["qwen3"]["sha256"]["tokenizer.json"]
+    assert model["sha256"]["tokenizer.json"] == qwen3
+    assert cfg["global"]["total_cap_bytes"] == 8_000_000_000

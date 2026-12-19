@@ -17,6 +17,10 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.optional-dependencies]
+# Engine replay (macOS on Apple silicon): the mlx-lm prompt cache used as the interim oracle.
+engine = ["mlx-lm==0.32.2"]
+
 [project.scripts]
 cachetrace = "cachetrace.cli:main"
 

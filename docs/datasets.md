@@ -2,7 +2,7 @@
 
 Everything is fetched by `cachetrace fetch <dataset>` into `~/.cache/cachetrace/` and never
 committed. Every file gets a row in `~/.cache/cachetrace/manifest.jsonl` with url, ETag or revision,
-bytes, sha256 and fetch time. Hard cap for the whole cache: 7.5 GB. Requests send a generic
+bytes, sha256 and fetch time. Hard cap for the whole cache: 8.0 GB (raised from 7.5 GB on 2026-12-19 for the replay model). Requests send a generic
 User-Agent. Plans are built from public listings before anything is downloaded
 (`fetch <dataset> --plan`), and no file larger than its per-file cap is ever opened.
 
