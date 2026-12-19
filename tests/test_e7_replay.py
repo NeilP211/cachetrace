@@ -2,6 +2,9 @@
 on a handwritten store with the stub engine."""
 
 import json
+import runpy
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -236,6 +239,10 @@ def test_replay_commands_end_to_end_with_the_stub(replay_store, monkeypatch):
     assert r.exit_code == (1 if 0 in counts.values() else 0)
     for k in e7.CONTROLS:
         assert f"negative control {k}: mismatches" in r.output
+    monkeypatch.setattr(sys, "argv", ["f8_engine.py", "--split", "dev", "--engine", "stub"])
+    runpy.run_path(str(Path(__file__).parents[1] / "figures" / "f8_engine.py"), run_name="__main__")
+    for ext in ("pdf", "png"):
+        assert (replay_store / "results" / "dev" / "fig" / f"f8_engine.{ext}").stat().st_size > 1000
 
 
 def test_replay_export_refuses_main_before_the_freeze(replay_store):
