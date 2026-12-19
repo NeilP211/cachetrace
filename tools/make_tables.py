@@ -1,14 +1,15 @@
 """LaTeX tables for the results pack from the manifest, the ledger and the results files.
 
     uv run python tools/make_tables.py T1 T2
-    uv run python tools/make_tables.py T3 --split dev
+    uv run python tools/make_tables.py T3 T4 --split dev
 
 T1 (datasets): source, revision, license, files and bytes fetched (manifest), trajectories and
 calls kept (ledger), exactness. T2 (denominators): listed, kept and dropped by reason per ledger
 entry; the Exgentic (D2) cells are summed per harness. T3 (sensitivity of the reuse fraction R to
 the tokenizer, the block size and the minimum cacheable length) from ``e1_census.json`` of one
-split. Only tabular bodies are written, no captions. Tables that read a results split go to
-``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for dev.
+split. T4 (classifier injection validation: precision and recall per cause) from
+``e3_breaks.json``. Only tabular bodies are written, no captions. Tables that read a results
+split go to ``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for dev.
 """
 
 from __future__ import annotations
@@ -199,8 +200,54 @@ def t3(split: str) -> str:
     return "".join(lines)
 
 
+def _ratio(x: float | None) -> str:
+    return "--" if x is None else f"{x:.3f}"
+
+
+def t4(split: str) -> str:
+    """Classifier injection validation from ``e3_breaks.json``: per cause the injected breaks,
+    the breaks classified as that cause, precision, recall and whether the cause is kept."""
+    src = cli.RESULTS_DIR / split / "e3_breaks.json"
+    doc = json.loads(src.read_text())
+    if doc.get("split") != split:
+        raise ValueError(f"{src} holds split {doc.get('split')!r}, not {split!r}")
+    inj = doc["injection"]
+    merged = set(doc["merged_into_unknown"])
+    lines = [
+        HEADER.format(src=f"results/{split}/e3_breaks.json"),
+        "\\begin{tabular}{lrrrrrl}\n\\toprule\n",
+        "Cause & Injected & Classified as & Correct & Precision & Recall & Status"
+        " \\\\\n\\midrule\n",
+    ]
+    for cause in doc["causes"]:
+        row = inj["per_cause"][cause]
+        if cause == "unknown":
+            status = "always reported"
+        elif cause in merged:
+            status = "merged into unknown"
+        elif not row["injected"]:
+            status = "not injected"
+        else:
+            status = "kept"
+        lines.append(
+            f"\\texttt{{{tex(cause)}}} & {num(row['injected'])} & {num(row['predicted'])} & "
+            f"{num(row['correct'])} & {_ratio(row['precision'])} & {_ratio(row['recall'])} & "
+            f"{status} \\\\\n"
+        )
+    lines.append("\\bottomrule\n\\end{tabular}\n")
+    settings = ", ".join(f"{k} {v}" for k, v in sorted(inj["settings"].items()))
+    lines.append(
+        f"% Injected into {inj['dataset']} ({split} split): {inj['trajectories']} trajectories, "
+        f"{inj['skipped_baseline_breaks']} skipped because they break without an injection. "
+        f"Recall target {doc['recall_target']}. Settings: {settings}.\n"
+    )
+    names = ", ".join(f"{k} -> {v['cause']}" for k, v in inj["per_injection"].items())
+    lines.append(f"% Injections: {names}.\n")
+    return "".join(lines)
+
+
 TABLES = {"T1": (t1, "t1_datasets.tex"), "T2": (t2, "t2_ledger.tex")}
-SPLIT_TABLES = {"T3": (t3, "t3_sensitivity.tex")}
+SPLIT_TABLES = {"T3": (t3, "t3_sensitivity.tex"), "T4": (t4, "t4_injection.tex")}
 
 
 def main(argv: list[str]) -> int:
