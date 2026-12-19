@@ -13,6 +13,7 @@ import json
 import matplotlib
 
 from cachetrace import cli
+from cachetrace.experiments import e2_gap as e2
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -39,7 +40,7 @@ def shown_cells(doc: dict) -> list[dict]:
 
 def label(c: dict) -> str:
     s = c["summary"]
-    name = c["scaffold"] + " (all)" if c["level"] == "scaffold" else c["entry"]
+    name = e2.cell_name(c)
     if len(name) > 38:
         name = name[:35] + "..."
     return f"{c['dataset']} / {name} [{','.join(s['final_kind'])}] n={s['trajectories']}"

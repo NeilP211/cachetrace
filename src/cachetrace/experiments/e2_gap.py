@@ -193,6 +193,16 @@ def _source_hash() -> str:
     return digest.hexdigest()
 
 
+def cell_name(cell: dict) -> str:
+    """The entry, prefixed by the scaffold where the entry name alone is ambiguous (D2 models)."""
+    if cell["level"] == "scaffold":
+        return f"{cell['scaffold']} (all entries)"
+    entry = cell["entry"]
+    if cell["dataset"] == "sweagent" or entry.startswith(cell["scaffold"]):
+        return entry
+    return f"{cell['scaffold']}/{entry}"
+
+
 def _line(cell: dict) -> str:
     def f(x, spec=".4f"):
         return "n/a" if x is None else format(x, spec)
@@ -200,7 +210,7 @@ def _line(cell: dict) -> str:
     s = cell["summary"]
     share = s["decomposition"]["share"]
     line = (
-        f"  {cell['dataset']} {cell['entry']} [{','.join(s['final_kind'])}]: "
+        f"  {cell['dataset']} {cell_name(cell)} [{','.join(s['final_kind'])}]: "
         f"n {s['trajectories']} U ratio {f(s['U_ratio'])}"
         f" cost ratio r=0.1 {f(s['cost_ratio']['0.1'])} dR {f(s['R_diff_pp'], '+.2f')} pp"
         f" | shares side {f(share['side_thread'], '.3f')} break {f(share['prefix_break'], '.3f')}"
@@ -290,15 +300,16 @@ def run(
             echo(_line(cell))
     for cell in cells:
         if cell["level"] == "scaffold":
-            echo(_line(cell).replace(" all entries ", f" {cell['scaffold']} (all entries) "))
+            echo(_line(cell))
     echo(f"decomposition identity: ok ({checked} trajectories)")
     verdict = None
     if controls:
         for c in controls:
             s = c["summary"]
             echo(
-                f"  control {c['entry']}: U ratio {s['U_ratio']} cost ratio r=0.1 "
-                f"{s['cost_ratio']['0.1']} within 1%: {'yes' if c['within_tolerance'] else 'no'}"
+                f"  control {c['entry']}: U ratio {s['U_ratio']:.4f} cost ratio r=0.1 "
+                f"{s['cost_ratio']['0.1']:.4f} within 1%: "
+                f"{'yes' if c['within_tolerance'] else 'no'}"
             )
         verdict = all(c["within_tolerance"] for c in controls)
         echo(f"control cells within 1%: {'yes' if verdict else 'no'}")
