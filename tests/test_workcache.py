@@ -108,3 +108,16 @@ def test_verify_tokens_skips_a_current_run(e2_input):  # noqa: F811
     (e2_input / "verify_tokens.json").write_text(json.dumps(doc))
     r = CliRunner().invoke(cli.app, args)
     assert r.exit_code == 0 and "recorded run is current" not in r.output
+
+
+def test_verify_tokens_records_split_freeze_revisions_and_seed(e2_input):  # noqa: F811
+    doc = json.loads((e2_input / "verify_tokens.json").read_text())
+    assert doc["split"] == "dev" and doc["freeze"] is None
+    assert set(doc["dataset_revisions"]) == {"sweagent"}
+    assert "seed" in doc and doc["seed"] is None  # no random draw in a token check
+    (e2_input.parent / "FREEZE").write_text("abc123\n")
+    args = ["verify-tokens", "--split", "dev", "--datasets", "sweagent", "--skip-verified"]
+    r = CliRunner().invoke(cli.app, args)
+    assert r.exit_code == 0, r.output
+    doc = json.loads((e2_input / "verify_tokens.json").read_text())
+    assert doc["freeze"] == "abc123" and len(doc["runs"]) == 1

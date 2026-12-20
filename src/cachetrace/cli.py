@@ -425,6 +425,16 @@ def verify_tokens(
     if total_bad:
         typer.echo("fallback: whole-call")
     typer.echo(f"elapsed_s: {el:.1f} PROVISIONAL")
+    # Provenance shared with the experiment files; a token check draws nothing at random.
+    doc["split"] = split
+    doc["freeze"] = freeze_hash()
+    doc["seed"] = None
+    doc["dataset_revisions"] = {
+        run["dataset"]: dataset_config(run["dataset"]).get(
+            "revision", "S3 ETag per file in manifest.jsonl"
+        )
+        for run in doc["runs"].values()
+    }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     typer.echo(f"written: {out_path.relative_to(RESULTS_DIR.parent)}")
