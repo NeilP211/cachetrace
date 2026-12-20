@@ -56,6 +56,28 @@ def test_recorded_times_without_stamps_is_none():
     assert fl.recorded_times([None], [None], np.array([3]), [0]) is None
 
 
+def test_recorded_times_from_recorded_gaps_only():
+    # D5 records the idle time before each request (pre_gap) and no stamps: a call arrives one
+    # recorded gap after the previous finish and finishes one service time later.
+    # Service: call 0 5000/5000 + 50/50 = 2 s; call 1 10000/5000 = 2 s; call 2 100/50 = 2 s.
+    arrive, done, fixes = fl.recorded_times(
+        [None, None, None],
+        [None, None, None],
+        np.array([5000, 10000, 0]),
+        np.array([50, 0, 100]),
+        pre_gap=[0.0, 1.5, 2.0],
+    )
+    assert arrive.tolist() == [0.0, 3.5, 7.5]
+    assert done.tolist() == [2.0, 5.5, 9.5]
+    assert fixes == 0
+    # Stamps win over recorded gaps; without either there is no recorded timing.
+    arrive, done, _ = fl.recorded_times(
+        [5.0, 9.0], [7.0, 10.0], np.array([1, 1]), [0, 0], pre_gap=[0.0, 100.0]
+    )
+    assert arrive.tolist() == [5.0, 9.0] and done.tolist() == [7.0, 10.0]
+    assert fl.recorded_times([None], [None], np.array([3]), [0], pre_gap=None) is None
+
+
 def test_synthetic_times_use_service_and_scaled_gaps():
     rng = np.random.default_rng(0)
     arrive, done = fl.synthetic_times(
@@ -212,3 +234,26 @@ def test_prepare_session_keys_equal_fresh_hashes_and_share_append_only_runs():
         assert all(np.shares_memory(s.keys[b][j], s.keys[b][2]) for j in (0, 1))
         assert not np.shares_memory(s.keys[b][3], s.keys[b][2])
         assert not any(k.flags.writeable for k in s.keys[b])
+
+
+def test_prepare_session_takes_recorded_gaps_when_there_are_no_stamps():
+    from cachetrace.render import ChatMLGeneric
+    from cachetrace.schema import Call, Message, Trajectory
+    from cachetrace.tokens import TokenStore
+
+    msgs = [Message.make("system", "Be brief. " * 20), Message.make("user", "fix it " * 30)]
+    calls = []
+    for k in range(3):
+        calls.append(Call(len(calls), list(range(len(msgs))), len(msgs)))
+        msgs.append(Message.make("assistant", f"step {k} " * 25))
+        msgs.append(Message.make("user", f"result {k} " * 40))
+    store, renderer = TokenStore("qwen3"), ChatMLGeneric()
+    gaps = [0.0, 1.5, 4.0]
+    t = Trajectory("s", "d", "sc", None, "b", "t1", "m", "exact", msgs, calls)
+    assert fl.prepare_session(t, renderer, store, [16]).arrive is None
+    t.flags["pre_gap_s"] = gaps
+    s = fl.prepare_session(t, renderer, store, [16])
+    service = fl.service_s(s.n_prefill, s.n_out)
+    assert s.arrive[0] == 0.0
+    assert np.allclose(s.done, s.arrive + service)
+    assert np.allclose(s.arrive[1:] - s.done[:-1], gaps[1:])
