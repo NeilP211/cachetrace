@@ -738,7 +738,8 @@ def run(
             "max_seeds": grid.get("max_seeds"),
         },
         "service_model": "n_prefill / 5000 + n_out / 50 s; recorded completion stamps only: "
-        "arrival = max(previous stamp, stamp - service)",
+        "arrival = max(previous stamp, stamp - service); recorded gaps only (lmcache pre_gap): "
+        "arrival = previous finish + gap",
         "checks": {
             "global_unbounded_arrive_vs_lcp_over_earlier_requests": totals["global"],
             "session_unbounded_arrive_vs_e1_best_scope": totals["session"],

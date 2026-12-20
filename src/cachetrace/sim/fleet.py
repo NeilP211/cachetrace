@@ -13,6 +13,9 @@ Timing rules:
   finishes at its stamp and arrives one service time earlier, but never before the previous
   call's stamp. Service time is ``n_prefill / 5000 + n_out / 50`` seconds, where ``n_prefill``
   is the call's prompt minus its longest match with an earlier call of the same trajectory.
+- ``recorded`` with idle gaps only (D5 records ``pre_gap``, the seconds from the previous
+  response's end to the request): a call arrives one recorded gap after the previous call
+  finishes and finishes one service time later.
 - ``synthetic`` (no stamps, D4): service time as above, and the gap before each later call is
   drawn from an empirical gap distribution (the recorded D1 gaps) times a gap scale.
 
@@ -80,8 +83,12 @@ def service_s(n_prefill, n_out) -> np.ndarray:
     return np.maximum(s, MIN_SERVICE_S)
 
 
-def recorded_times(t_start, t_end, n_prefill, n_out):
-    """(arrive, done, widened intervals) on the source clock, or None without stamps."""
+def recorded_times(t_start, t_end, n_prefill, n_out, pre_gap=None):
+    """(arrive, done, widened intervals) on the source clock, or None without stamps.
+
+    Without stamps, ``pre_gap`` (recorded idle seconds before each call, D5) gives offsets
+    from the first arrival: each call arrives one gap after the previous finish.
+    """
     if all(t is not None for t in t_start) and all(t is not None for t in t_end):
         arrive = np.array(t_start, dtype=np.float64)
         done = np.array(t_end, dtype=np.float64)
@@ -89,6 +96,12 @@ def recorded_times(t_start, t_end, n_prefill, n_out):
         done = np.array(t_end, dtype=np.float64)
         arrive = done - service_s(n_prefill, n_out)
         arrive[1:] = np.maximum(arrive[1:], done[:-1])
+    elif pre_gap is not None:
+        service = service_s(n_prefill, n_out)
+        gaps = np.array(pre_gap, dtype=np.float64)
+        gaps[0] = 0.0
+        arrive = np.cumsum(gaps) + np.concatenate(([0.0], np.cumsum(service[:-1])))
+        done = arrive + service
     else:
         return None
     bad = ~(done > arrive)
@@ -223,7 +236,11 @@ def prepare_session(
         lcp_best=lcp_best,
     )
     times = recorded_times(
-        [c.t_start for c in traj.calls], [c.t_end for c in traj.calls], s.n_prefill, n_out
+        [c.t_start for c in traj.calls],
+        [c.t_end for c in traj.calls],
+        s.n_prefill,
+        n_out,
+        traj.flags.get("pre_gap_s"),
     )
     if times is not None:
         arrive, done, s.timing_fixes = times
