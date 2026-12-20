@@ -173,12 +173,15 @@ def test_estimate_by_tier_by_hand():
     grid = e6.load_config()
     # One recorded cell: 100 main sessions of 10 calls, so 1,000 requests per fleet.
     est = e6.estimate(grid, {"mini_v2": [(100.0, 10.0)]}, _calibration(grid, 1e-3), 0.0)
-    # One second per simulation, 2 workers: 336 core cells and 20 sensitivity cells. The main
-    # split runs no check-only simulations.
-    assert est["by_tier"]["core"] == pytest.approx(336 / 2)
+    # One second per simulation, 2 workers: 330 core cells of the 2026-12-18 grid, the 6
+    # session_core cells added 2026-12-19 (printed apart, not budgeted) and 20 sensitivity cells.
+    # The main split runs no check-only simulations.
+    assert est["by_tier"]["core"] == pytest.approx(330 / 2)
+    assert est["added"] == {"session_core": pytest.approx(6 / 2)}
     assert est["by_tier"]["sensitivity"] == pytest.approx(20 / 2)
     assert est["by_tier"]["prepare"] == 0
-    assert est["est_main_s"] == pytest.approx(356 / 2)
+    assert est["est_main_s"] == pytest.approx(350 / 2)
+    assert est["est_main_s_with_added"] == pytest.approx(356 / 2)
     assert est["within_budget"] is True
     assert est["grid_cells"]["mini_v2"] == {"core": 336, "sensitivity": 20}
 
@@ -189,10 +192,12 @@ def test_estimate_charges_fleet_costs_once_per_fleet_and_its_scopes():
     est = e6.estimate(grid, {"open_swe_traces": [(1500.0, 2.0)]}, calib, 1e-3)
     # Fleets hold 1,000 of the 1,500 sessions (synthetic timing): 2,000 requests, so 2 s per
     # charge. Core fleets: build, global slots and the clairvoyant index (3 charges) on 15
-    # fleets, plus session slots on the four that hold session rows (three at concurrency 16,
-    # one at 64). Sensitivity-only fleets (B=16 and two gap scales, lru only): build and global
-    # slots on 3 fleets.
-    assert est["by_tier"]["core"] == pytest.approx((15 * 3 + 4) * 2.0 / 2)
+    # fleets, plus session slots on the one at concurrency 64 (its sensitivity session rows).
+    # The session slots of the three fleets at concurrency 16 serve only the session_core rows
+    # and are charged to that group. Sensitivity-only fleets (B=16 and two gap scales, lru only):
+    # build and global slots on 3 fleets.
+    assert est["by_tier"]["core"] == pytest.approx((15 * 3 + 1) * 2.0 / 2)
+    assert est["added"]["session_core"] == pytest.approx(3 * 2.0 / 2)
     assert est["by_tier"]["sensitivity"] == pytest.approx(3 * 2 * 2.0 / 2)
     # Preparation tokenizes every main session, not only the fleet: 3,000 calls.
     assert est["by_tier"]["prepare"] == pytest.approx(3.0 / 2)

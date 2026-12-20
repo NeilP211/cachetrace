@@ -22,9 +22,13 @@ cell, the session row is also compared with ``results/<split>/e1_census.json``.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import math
+import os
+import statistics
 import time
 import tomllib
 from collections import Counter, defaultdict
@@ -63,6 +67,50 @@ GAPS_FROM = "mini_v2"
 TIERS = ("core", "sensitivity")
 ROW_KINDS = ("capacity", "unbounded", "ttl", "session")
 INF = math.inf
+# Groups added by the 2026-12-19 lead decision: estimated and printed apart from the 2026-12-18
+# grid, whose estimate alone is held to the budget.
+ADDED_GROUPS = ("session_core",)
+# The cell P4 names: concurrency 16, B = 64, gap scale 1 (recorded timing counts as 1).
+P4_CELL = {"concurrency": 16, "block_size": 64}
+CSV_LIMIT_BYTES = 1_000_000
+CSV_FIELDS = (
+    "dataset",
+    "scaffold",
+    "entry",
+    "tier",
+    "group",
+    "note",
+    "concurrency",
+    "gap_scale",
+    "block_size",
+    "capacity_x",
+    "policy",
+    "ttl_s",
+    "scope",
+    "publish",
+    "seed",
+    "prompt_tokens",
+    "w_tokens",
+    "cached",
+    "evicted",
+    "overflow_blocks",
+    "expired",
+    "capacity_blocks",
+    "R",
+    "R_rel_ideal",
+)
+PER_SEED = (
+    "seed",
+    "prompt_tokens",
+    "w_tokens",
+    "cached",
+    "evicted",
+    "overflow_blocks",
+    "expired",
+    "capacity_blocks",
+    "R",
+    "R_rel_ideal",
+)
 
 
 def load_config(path: Path | None = None) -> dict:
@@ -499,6 +547,43 @@ def e1_cells(results_dir: Path, split: str, tokenizer: str) -> dict:
     return out
 
 
+def shard_owner(weights: dict, n: int) -> dict:
+    """Longest work first: each cell goes to the shard with the least work so far (ties: lowest).
+
+    Deterministic for the same weights, so separate worker processes agree on the assignment.
+    """
+    load = [0.0] * n
+    owner = {}
+    for key in sorted(weights, key=lambda k: (-weights[k], k.dataset, k.scaffold, k.entry)):
+        i = min(range(n), key=lambda j: (load[j], j))
+        owner[key] = i
+        load[i] += weights[key]
+    return owner
+
+
+def cell_weights(sizes: dict, e1_index: dict, grid: dict) -> dict:
+    """Requests per fleet of each cell: sessions up to the fleet size times calls per session.
+
+    Calls per session come from the E1 census of the same split; without it every session
+    counts as one call.
+    """
+    out = {}
+    for key, counter in sizes.items():
+        n = counter.total()
+        ref = e1_index.get((key.dataset, key.scaffold, key.entry))
+        per = ref["calls"] / ref["trajectories"] if ref and ref["trajectories"] else 1.0
+        out[key] = min(n, fleet_size(grid, TIMING[key.dataset])) * per
+    return out
+
+
+def _write_atomic(path: Path, doc: dict) -> None:
+    """Write through a temporary file named by process id, safe when two workers write at once."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(doc, allow_nan=False) + "\n")
+    tmp.replace(path)
+
+
 def run(
     split: str,
     datasets: list[str],
@@ -506,21 +591,29 @@ def run(
     results_dir: Path,
     echo: Callable[[str], None],
 ) -> dict:
-    """``opts`` holds the grid (config values overridden by the command line)."""
+    """``opts`` holds the grid (config values overridden by the command line).
+
+    ``opts["shard"] = (k, n)`` computes only the cells that ``shard_owner`` gives to shard k of n
+    (0-based) and leaves the others; the work cache then holds them for a later full run. On the
+    dev split each dataset's first cell also calibrates the runtime estimate; the main split
+    neither calibrates nor estimates.
+    """
     start = time.perf_counter()
     grid = opts["grid"]
     code = _source_hash()
     tokenizer = grid["tokenizer"]
     sizes, fingerprints, _, coverage = e1._index(datasets, split)
     e1_index = e1_cells(results_dir, split, tokenizer)
+    shard = opts.get("shard")
+    owner = shard_owner(cell_weights(sizes, e1_index, grid), shard[1]) if shard else None
     verification = results_dir / split / "verify_tokens.json"
     work = cache_root() / "work" / "e6_fleet" / split
     clocks: dict[int, Clock] = defaultdict(Clock)
-    prep_s = 0.0
-    prep_calls = 0
+    prep: dict[str, list[float]] = defaultdict(lambda: [0.0, 0])
     cells = []
     computed = 0
-    calibration_sessions = None
+    calib_sessions: dict[str, list[Session]] = {}
+    calib_gaps: dict[str, np.ndarray | None] = {}
     revisions = {}
     hash_sizes = sorted(set(opts["block_sizes"]) | set(opts["full_grid"]["block_sizes"]))
     for ds in datasets:
@@ -555,31 +648,38 @@ def run(
             for key in sizes
             if key.dataset == ds
         }
-        pending = {k: p for k, p in keyed.items() if not p.exists()}
-        if ds == GAPS_FROM and not gaps_path.exists():
-            pending = dict(keyed)  # the gap file needs every session's recorded times
-        results = {k: json.loads(p.read_text()) for k, p in keyed.items() if k not in pending}
+        pending = {
+            k: p
+            for k, p in keyed.items()
+            if not p.exists() and (owner is None or owner[k] == shard[0])
+        }
+        need_gaps = ds == GAPS_FROM and not gaps_path.exists()
+        # The gap file needs every session's recorded times, so every cell is prepared for it.
+        wanted = set(keyed) if need_gaps else set(pending)
+        calibrating = split == "dev" and ds not in calib_sessions
+        results = {k: json.loads(p.read_text()) for k, p in keyed.items() if p.exists()}
         held = defaultdict(list)
         measured = defaultdict(hashlib.sha256)
         all_gaps = []
-        if pending or calibration_sessions is None:
+        if wanted or calibrating:
             for t in iter_dataset(ds, split):
                 key = e1.Cell.of(t)
-                if key not in pending and calibration_sessions is not None:
+                if key not in wanted and not (calibrating and ds not in calib_sessions):
                     continue
                 measured[key].update(t.dumps().encode())
                 t0 = time.perf_counter()
                 held[key].append(prepare_session(t, renderer, store, hash_sizes))
-                prep_s += time.perf_counter() - t0
-                prep_calls += len(t.calls)
+                prep[ds][0] += time.perf_counter() - t0
+                prep[ds][1] += len(t.calls)
                 if len(held[key]) < sizes[key].total():
                     continue
                 if measured[key].digest() != fingerprints[key].digest():
                     raise ValueError(f"normalized store changed during E6 for {key}")
                 sessions = held.pop(key)
-                if calibration_sessions is None:
-                    calibration_sessions = (ds, sessions)
-                if ds == GAPS_FROM:
+                if calibrating and ds not in calib_sessions:
+                    calib_sessions[ds] = sessions
+                    calib_gaps[ds] = gaps
+                if need_gaps:
                     all_gaps.append(recorded_gaps(sessions))
                 if key in pending:
                     result = run_cell(key, sessions, ds, grid, cell_opts, gaps, e1_index, clocks)
@@ -589,9 +689,9 @@ def run(
                     echo(_cell_line(result, opts))
             if pending:
                 raise ValueError("normalized store changed during E6")
-        if ds == GAPS_FROM and all_gaps:
+        if need_gaps and all_gaps:
             g = np.concatenate(all_gaps)
-            e1.write_json(gaps_path, {"split": split, "n": int(len(g)), "gaps": g.tolist()})
+            _write_atomic(gaps_path, {"split": split, "n": int(len(g)), "gaps": g.tolist()})
         cells += [results[k] for k in sorted(results, key=lambda k: k.entry)]
         del store
 
@@ -612,15 +712,23 @@ def run(
         for b, c in sorted(clocks.items())
         if c.sim_s
     }
-    calib = calibrate(calibration_sessions, opts, echo) if calibration_sessions else None
+    calibs = {
+        ds: calibrate((ds, s), opts, echo, calib_gaps.get(ds)) for ds, s in calib_sessions.items()
+    }
+    calib = next(iter(calibs.values()), None)
     estimate = None
     if split == "dev" and calib is not None:
-        build_per_call = prep_s / prep_calls if prep_calls else calib["build_s_per_call"]
-        estimate = estimate_main(opts, results_dir, build_per_call, calib)
+        prep_s = sum(v[0] for v in prep.values())
+        prep_calls = sum(v[1] for v in prep.values())
+        build_per_call = prep_s / prep_calls if prep_calls else 0.0
+        prep_by_ds = {ds: v[0] / v[1] for ds, v in prep.items() if v[1]}
+        estimate = estimate_main(opts, results_dir, build_per_call, calib, calibs, prep_by_ds)
     elapsed = time.perf_counter() - start
     return {
         "experiment": "e6_fleet",
         "split": split,
+        "seed": grid["seed_base"],
+        "shard": list(shard) if shard else None,
         "source_sha256": code,
         "dataset_revisions": revisions,
         "grid": {k: _jsonable(v) for k, v in grid.items()},
@@ -641,6 +749,7 @@ def run(
         "elapsed_s": elapsed,
         "throughput": throughput,
         "calibration": calib,
+        "calibration_by_dataset": calibs,
         "estimate_main": estimate,
         "cells": sorted(cells, key=lambda c: (c["dataset"], c["entry"])),
     }
@@ -676,16 +785,18 @@ def _cell_line(cell: dict, opts: dict) -> str:
 # ---------------------------------------------------------------- runtime estimate
 
 
-def calibrate(prepared, opts: dict, echo: Callable[[str], None]) -> dict:
+def calibrate(prepared, opts: dict, echo: Callable[[str], None], gaps=None) -> dict:
     """Seconds per request of fleet building and of every setting of the tiered grid, per B.
 
-    One fleet of the first prepared cell at concurrency 16 runs every setting that any grid cell
-    (either timing kind) uses at that block size, without check-only runs, as on the main split.
+    One fleet of the given cell at concurrency 16 runs every setting that any grid cell (either
+    timing kind) uses at that block size, without check-only runs, as on the main split.
+    Synthetic timing uses ``gaps`` at gap scale 1 when given.
     """
     ds, sessions = prepared
     full = opts["full_grid"]
     conc = 16 if 16 in full["concurrency"] else full["concurrency"][0]
-    timing = timing_model(ds, 1.0, np.array([1.0]))
+    use = gaps if gaps is not None and len(gaps) else np.array([1.0])
+    timing = timing_model(ds, 1.0, use)
     by_b: dict[int, dict[Setting, None]] = defaultdict(dict)
     for kind in ("recorded", "synthetic"):
         for c in expand(full, kind):
@@ -711,7 +822,22 @@ def calibrate(prepared, opts: dict, echo: Callable[[str], None]) -> dict:
     return out
 
 
-def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) -> dict:
+def _fixed_cost(cost: dict, members: list[GridCell]) -> float:
+    """Seconds per request of the slot tables and clairvoyant indexes these cells need."""
+    prep = cost["prepare_s_per_request"]
+    out = sum(prep[f"slots/{sc}"] for sc in {m.setting.scope for m in members})
+    clv = {m.setting.scope for m in members if m.setting.policy == "clairvoyant"}
+    return out + sum(prep[f"references/{sc}"] for sc in clv)
+
+
+def estimate(
+    full: dict,
+    workload: dict,
+    calib: dict,
+    prep_s_per_call: float,
+    calib_by_ds: dict | None = None,
+    prep_by_ds: dict | None = None,
+) -> dict:
     """Main-split seconds of the tiered grid with the configured workers.
 
     ``workload`` maps a dataset to (main sessions, calls per session) per cell. Each fleet holds
@@ -720,12 +846,19 @@ def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) ->
     next-use index when a cell uses that policy. Each grid cell is charged its setting's seconds
     per request under its own tier. The main split runs no check-only simulations. Preparation
     (tokenizing and hashing) covers every main session once.
+
+    Cells of the groups in ``ADDED_GROUPS`` are charged to their group instead, together with any
+    slot table or index that only they need; ``est_main_s`` (the budgeted figure) leaves them out
+    and ``est_main_s_with_added`` includes them. ``calib_by_ds`` and ``prep_by_ds`` give a
+    dataset its own measured costs; other datasets use ``calib`` and ``prep_s_per_call``.
     """
-    per_b = {int(b): v for b, v in calib["per_block_size"].items()}
     raw = {"core": 0.0, "sensitivity": 0.0, "prepare": 0.0}
+    added_raw = {g: 0.0 for g in ADDED_GROUPS}
     detail = {}
     counts = {}
     for ds, cells in workload.items():
+        source = (calib_by_ds or {}).get(ds, calib)
+        per_b = {int(b): v for b, v in source["per_block_size"].items()}
         timing = TIMING[ds]
         grid_cells = expand(full, timing)
         counts[ds] = dict(Counter(c.tier for c in grid_cells))
@@ -735,21 +868,30 @@ def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) ->
         by_fleet: dict[tuple, list[GridCell]] = defaultdict(list)
         for c in grid_cells:
             by_fleet[c.fleet].append(c)
-        tiers = {"core": 0.0, "sensitivity": 0.0}
+        tiers = {"core": 0.0, "sensitivity": 0.0, **{g: 0.0 for g in ADDED_GROUPS}}
         for fleet, members in by_fleet.items():
             cost = per_b[fleet[3]]
-            own = "core" if any(m.tier == "core" for m in members) else "sensitivity"
-            prep = cost["prepare_s_per_request"]
-            fixed = cost["build_s_per_request"]
-            fixed += sum(prep[f"slots/{sc}"] for sc in {m.setting.scope for m in members})
-            clv = {m.setting.scope for m in members if m.setting.policy == "clairvoyant"}
-            fixed += sum(prep[f"references/{sc}"] for sc in clv)
-            tiers[own] += requests * fixed
+            base = [m for m in members if m.group not in ADDED_GROUPS]
+            if base:
+                own = "core" if any(m.tier == "core" for m in base) else "sensitivity"
+            else:
+                own = members[0].group
+            tiers[own] += requests * (cost["build_s_per_request"] + _fixed_cost(cost, base))
+            for g in ADDED_GROUPS:
+                extra = [m for m in members if m.group == g]
+                if extra and base:
+                    tiers[g] += requests * (
+                        _fixed_cost(cost, base + extra) - _fixed_cost(cost, base)
+                    )
+                elif extra:
+                    tiers[g] += requests * _fixed_cost(cost, extra)
             for m in members:
-                tiers[m.tier] += requests * cost["settings"][setting_key(m.setting)]
-        prep = calls_all * prep_s_per_call
+                key = m.group if m.group in ADDED_GROUPS else m.tier
+                tiers[key] += requests * cost["settings"][setting_key(m.setting)]
+        prep = calls_all * (prep_by_ds or {}).get(ds, prep_s_per_call)
         detail[ds] = {
             "timing": timing,
+            "calibrated_on": source.get("dataset"),
             "fleet_size": cap,
             "fleets_per_cell": len(by_fleet),
             "main_requests_per_fleet_sum": requests,
@@ -757,16 +899,22 @@ def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) ->
             "core_s": tiers["core"],
             "sensitivity_s": tiers["sensitivity"],
             "prepare_s": prep,
+            "added_s": {g: tiers[g] for g in ADDED_GROUPS},
         }
         raw["core"] += tiers["core"]
         raw["sensitivity"] += tiers["sensitivity"]
         raw["prepare"] += prep
+        for g in ADDED_GROUPS:
+            added_raw[g] += tiers[g]
     workers = full["workers"]
     by_tier = {k: v / workers for k, v in raw.items()}
+    added = {k: v / workers for k, v in added_raw.items()}
     total = sum(by_tier.values())
     return {
         "est_main_s": total,
         "by_tier": by_tier,
+        "added": added,
+        "est_main_s_with_added": total + sum(added.values()),
         "within_budget": total <= full["budget_s"],
         "workers": workers,
         "budget_s": full["budget_s"],
@@ -779,11 +927,18 @@ def estimate(full: dict, workload: dict, calib: dict, prep_s_per_call: float) ->
     }
 
 
-def estimate_main(opts: dict, results_dir: Path, build_per_call: float, calib: dict) -> dict:
+def estimate_main(
+    opts: dict,
+    results_dir: Path,
+    build_per_call: float,
+    calib: dict,
+    calib_by_ds: dict | None = None,
+    prep_by_ds: dict | None = None,
+) -> dict:
     """``estimate`` for the main split, from dev measurements.
 
     Main cell sizes are the dev cells of the E1 census scaled by each dataset's main to dev call
-    ratio (ledger).
+    ratio (ledger). A dataset calibrated in this run uses its own costs.
     """
     full = opts["full_grid"]
     e1_index = e1_cells(results_dir, "dev", full["tokenizer"])
@@ -802,12 +957,14 @@ def estimate_main(opts: dict, results_dir: Path, build_per_call: float, calib: d
             for c in cs
             if c["trajectories"]
         ]
-    out = estimate(full, workload, calib, build_per_call)
+    out = estimate(full, workload, calib, build_per_call, calib_by_ds, prep_by_ds)
     out["build_s_per_call"] = build_per_call
+    out["build_s_per_call_by_dataset"] = prep_by_ds or {}
     out["datasets_without_dev_cells"] = [ds for ds in DATASETS if ds not in by_ds]
     out["assumption"] = (
-        "seconds per request measured on the calibration fleet apply to every dataset and fleet "
-        "size; work divides evenly over the workers; PROVISIONAL"
+        "seconds per request measured on a dataset's calibration fleet apply to every fleet size "
+        "of that dataset; datasets not calibrated in the run use the first calibration; work "
+        "divides evenly over the workers; PROVISIONAL"
     )
     return out
 
@@ -825,3 +982,237 @@ def merge(old: dict | None, new: dict) -> dict:
 
 
 write_json = e1.write_json
+
+
+# ---------------------------------------------------------------- main-split result files
+
+
+def _csv_value(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        return repr(v)
+    return str(v)
+
+
+def long_rows(cell: dict) -> list[dict]:
+    """One record per row and seed, without derived range fields."""
+    out = []
+    for r in cell["rows"]:
+        for i in range(len(r["seed"])):
+            rec = {k: cell[k] for k in ("dataset", "scaffold", "entry")}
+            rec.update({k: r[k] for k in CSV_FIELDS[3:14]})
+            rec.update({k: r[k][i] for k in PER_SEED})
+            out.append(rec)
+    return out
+
+
+def _csv_text(records: list[dict]) -> str:
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=CSV_FIELDS, lineterminator="\n")
+    w.writeheader()
+    for rec in records:
+        w.writerow({k: _csv_value(rec[k]) for k in CSV_FIELDS})
+    return buf.getvalue()
+
+
+def write_tables(cells: list[dict], out_dir: Path, limit: int = CSV_LIMIT_BYTES) -> list[str]:
+    """One CSV per dataset and tier (``<dataset>_<tier>.csv``), split by concurrency
+    (``<dataset>_<tier>_c<concurrency>.csv``) when a file would exceed ``limit`` bytes.
+
+    Earlier files of the datasets written are removed first. Returns the file names.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    by_file: dict[tuple, list[dict]] = defaultdict(list)
+    for cell in cells:
+        for rec in long_rows(cell):
+            by_file[(cell["dataset"], rec["tier"])].append(rec)
+    for ds in {c["dataset"] for c in cells}:
+        for old in out_dir.glob(f"{ds}_*.csv"):
+            old.unlink()
+    names = []
+    for (ds, tier), records in sorted(by_file.items()):
+        text = _csv_text(records)
+        if len(text.encode()) <= limit:
+            parts = {f"{ds}_{tier}.csv": text}
+        else:
+            by_conc: dict[float, list[dict]] = defaultdict(list)
+            for rec in records:
+                by_conc[rec["concurrency"]].append(rec)
+            parts = {f"{ds}_{tier}_c{c:g}.csv": _csv_text(rs) for c, rs in sorted(by_conc.items())}
+        for name, body in parts.items():
+            if len(body.encode()) > limit:
+                raise ValueError(f"{name} is over {limit} bytes even split by concurrency")
+            (out_dir / name).write_text(body)
+            names.append(name)
+    return names
+
+
+def _parse(field: str, text: str):
+    if field in ("dataset", "scaffold", "entry", "tier", "group", "policy", "scope", "publish"):
+        return text
+    if field == "note":
+        return text or None
+    if field in ("capacity_x", "ttl_s") and text in ("inf", "none"):
+        return text
+    if text == "":
+        return None
+    if field in ("seed", "block_size", "cached", "evicted", "overflow_blocks", "expired"):
+        return int(text)
+    if field in ("capacity_blocks", "prompt_tokens"):
+        return int(text)
+    if field == "concurrency":
+        x = float(text)
+        return int(x) if x.is_integer() else x
+    return float(text)
+
+
+def read_tables(out_dir: Path) -> list[dict]:
+    """Rows in the format of the dev result file (per-seed lists and ranges), per cell."""
+    rows: dict[tuple, dict] = {}
+    cells: dict[tuple, dict] = {}
+    for path in sorted(out_dir.glob("*.csv")):
+        with path.open() as f:
+            for raw in csv.DictReader(f):
+                rec = {k: _parse(k, raw[k]) for k in CSV_FIELDS}
+                ckey = (rec["dataset"], rec["scaffold"], rec["entry"])
+                cells.setdefault(ckey, {"dataset": ckey[0], "scaffold": ckey[1], "entry": ckey[2]})
+                rkey = (ckey, *(_hashable(rec[k]) for k in CSV_FIELDS[3:14]))
+                row = rows.setdefault(
+                    rkey, {**{k: rec[k] for k in CSV_FIELDS[3:14]}, **{k: [] for k in PER_SEED}}
+                )
+                for k in PER_SEED:
+                    row[k].append(rec[k])
+    by_cell = defaultdict(list)
+    for rkey, row in rows.items():
+        order = sorted(range(len(row["seed"])), key=lambda i: row["seed"][i])
+        for k in PER_SEED:
+            row[k] = [row[k][i] for i in order]
+        row["R_range"] = [min(row["R"]), max(row["R"])]
+        rel = row["R_rel_ideal"]
+        ok = all(x is not None for x in rel)
+        row["R_rel_ideal_range"] = [min(rel), max(rel)] if ok else None
+        by_cell[rkey[0]].append(row)
+    return [{**cells[k], "rows": by_cell[k]} for k in sorted(cells)]
+
+
+def _hashable(v):
+    return "none" if v is None else v
+
+
+def load_result(results_dir: Path, split: str) -> dict:
+    """The E6 result of a split with every row: main rows come from ``results/main/e6/``."""
+    doc = json.loads((results_dir / split / "e6_fleet.json").read_text())
+    if split != "main":
+        return doc
+    rows = {(c["dataset"], c["entry"]): c["rows"] for c in read_tables(results_dir / split / "e6")}
+    for c in doc["cells"]:
+        c["rows"] = rows.get((c["dataset"], c["entry"]), [])
+    return doc
+
+
+def _p4_rows(cell: dict) -> list[dict]:
+    return [
+        r
+        for r in cell["rows"]
+        if r["concurrency"] == P4_CELL["concurrency"]
+        and r["block_size"] == P4_CELL["block_size"]
+        and r["gap_scale"] in (None, 1.0)
+        and r["tier"] == "core"
+    ]
+
+
+def _span(values: list[float]) -> list[float] | None:
+    return [min(values), max(values)] if values else None
+
+
+def p4_cell(cell: dict) -> dict:
+    """P4 for one cell, per publish setting: R relative to the unbounded row at capacity W and
+    2W for each policy, and the cross-trajectory share of saved tokens (unbounded global minus
+    unbounded session cached tokens, over unbounded global), each as [min, max] over seeds."""
+    out = {}
+    rows = _p4_rows(cell)
+    for pub in sorted({r["publish"] for r in rows}):
+        mine = [r for r in rows if r["publish"] == pub]
+        entry: dict = {}
+        for r in mine:
+            if r["scope"] == "global" and r["ttl_s"] == "none" and r["capacity_x"] in (1.0, 2.0):
+                name = f"{r['policy']}_{'W' if r['capacity_x'] == 1.0 else '2W'}"
+                entry[name] = _span([x for x in r["R_rel_ideal"] if x is not None])
+        ideal = next(
+            (
+                r
+                for r in mine
+                if r["capacity_x"] == "inf" and r["scope"] == "global" and r["ttl_s"] == "none"
+            ),
+            None,
+        )
+        session = next((r for r in mine if r["scope"] == "session"), None)
+        if ideal and session:
+            g = dict(zip(ideal["seed"], ideal["cached"], strict=True))
+            shares = [
+                (g[s] - c) / g[s]
+                for s, c in zip(session["seed"], session["cached"], strict=True)
+                if g.get(s)
+            ]
+            entry["cross_trajectory_share"] = _span(shares)
+        entry["seeds"] = sorted({s for r in mine for s in r["seed"]})
+        out[pub] = entry
+    return out
+
+
+def p4_summary(cells: list[dict]) -> dict:
+    """P4 per cell, and per dataset and scaffold the median over cells of the seed midpoints.
+
+    ``share_ratio_max_over_min`` compares the cross-trajectory share between scaffolds (all
+    datasets); it is null when the smallest share is 0.
+    """
+    per_cell = {f"{c['dataset']}:{c['entry']}": p4_cell(c) for c in cells}
+    groups: dict[str, dict] = defaultdict(lambda: defaultdict(list))
+    for c in cells:
+        p = per_cell[f"{c['dataset']}:{c['entry']}"]
+        for pub, entry in p.items():
+            for name, span in entry.items():
+                if name != "seeds" and span:
+                    groups[f"{c['dataset']}:{c['scaffold']}"][f"{pub}/{name}"].append(
+                        (span[0] + span[1]) / 2
+                    )
+    by_scaffold = {
+        g: {k: {"median": statistics.median(v), "cells": len(v)} for k, v in sorted(m.items())}
+        for g, m in sorted(groups.items())
+    }
+    ratios = {}
+    for pub in ("arrive", "done"):
+        shares = [
+            m[f"{pub}/cross_trajectory_share"]["median"]
+            for m in by_scaffold.values()
+            if f"{pub}/cross_trajectory_share" in m
+        ]
+        if shares:
+            lo, hi = min(shares), max(shares)
+            ratios[pub] = {"min": lo, "max": hi, "max_over_min": hi / lo if lo > 0 else None}
+    return {
+        "cell": {**P4_CELL, "gap_scale": 1, "tier": "core"},
+        "per_cell": per_cell,
+        "by_scaffold": by_scaffold,
+        "share_ratio_max_over_min": ratios,
+    }
+
+
+def slim(doc: dict) -> dict:
+    """The main-split JSON: every field except the rows (those go to ``write_tables``)."""
+    out = {k: v for k, v in doc.items() if k != "cells"}
+    out["cells"] = [{k: v for k, v in c.items() if k != "rows"} for c in doc["cells"]]
+    return out
+
+
+def finish_main(doc: dict, out_dir: Path) -> dict:
+    """Add the CSV names and the P4 summary, both read back from the CSV files in ``out_dir``."""
+    out = dict(doc)
+    out["rows_files"] = sorted(p.name for p in out_dir.glob("*.csv"))
+    out["rows_format"] = (
+        "results/main/e6/<dataset>_<tier>[_c<concurrency>].csv, one row per setting and seed; "
+        "range fields are recomputed by e6_fleet.read_tables"
+    )
+    out["p4"] = p4_summary(read_tables(out_dir))
+    return out
