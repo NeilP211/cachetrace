@@ -29,6 +29,7 @@ dev = [
     "pytest>=8",
     "hypothesis>=6.120",
     "ruff>=0.8",
+    "pyyaml>=6",
 ]
 
 [build-system]

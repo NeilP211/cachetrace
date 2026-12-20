@@ -126,6 +126,7 @@ engine = [
 dev = [
     { name = "hypothesis" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -148,6 +149,7 @@ provides-extras = ["engine"]
 dev = [
     { name = "hypothesis", specifier = ">=6.120" },
     { name = "pytest", specifier = ">=8" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "ruff", specifier = ">=0.8" },
 ]
 
