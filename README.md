@@ -391,6 +391,25 @@ normalized store and the ledger live under `~/.cache/cachetrace/` (override with
 Tasks are split into `dev` (about 10%) and `main` by `sha1(benchmark + ":" + task_id)`. All code is
 developed on `dev`. Analysis commands refuse `--split main` until `results/FREEZE` exists.
 
+The freeze is mechanical and checkable from git history:
+
+```
+make dev-all        # every experiment on dev at the code to be frozen; prints est_main_s
+make freeze         # tags prereg-freeze, writes and commits results/FREEZE (the tagged commit)
+make results-part1  # E5, E2, E3, E1 on main; resumable, a rerun prints `cells computed: 0`
+make figures-part1  # F1, F2, F3, F5 into results/main/fig
+make tables-part1   # T1 to T4 into paper/tables
+uv run python tools/make_claims.py --check-freeze
+```
+
+`--check-freeze` fails unless `results/FREEZE` names the tagged commit, the tag holds no
+`results/main/` file, every main result carries `"split": "main"` and the freeze hash, and every
+file under `src/cachetrace` and `config` is unchanged since the tag or listed in
+`docs/deviations.md` with its reason and the numbers before and after. The engine check
+(`src/cachetrace/engines/`, `experiments/e7_replay.py`) is exempt. E2, E3 and E5 store one work
+unit per dataset under `~/.cache/cachetrace/work/<experiment>/<split>/`, keyed by the package
+source and the normalized store, as E1, E4 and E6 store cells.
+
 ## License
 
 MIT for the code. The datasets keep their own terms (see `docs/datasets.md`); only aggregate
