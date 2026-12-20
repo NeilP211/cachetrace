@@ -1,0 +1,2857 @@
+{
+ "experiment": "e2_gap",
+ "split": "main",
+ "source_sha256": "6bb4b3b9c8d48caa70e9ed39e82be2eac669712d77204ef509ca1823bb66360a",
+ "package_sha256": "8aab20d34b6c59fb3179618ae75b6ef184099df4724b71c0fe38568c54898222",
+ "dataset_revisions": {
+  "sweagent": "S3 ETag per file in manifest.jsonl",
+  "exgentic_v2": "a66623128fe567c67c3cc467642c671a465f8fc2",
+  "lmcache": "6e043b9e89865df3aec19fd5679286b683bfd70e"
+ },
+ "seed": 20261214,
+ "n_boot": 2000,
+ "min_trajectories_for_ci": 30,
+ "block_size": 1,
+ "reference": "input_only",
+ "scope": "best",
+ "min_cacheable": 0,
+ "min_prefill": 0,
+ "r_grid": [
+  0.0,
+  0.1,
+  0.25
+ ],
+ "control": {
+  "history_processors": [
+   "cache_control"
+  ],
+  "tolerance": 0.01,
+  "r": 0.1,
+  "within_tolerance": false
+ },
+ "decomposition_identity_checked": 9634,
+ "cells": [
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "claude_code",
+   "entry": "DeepSeek-V3.2",
+   "summary": {
+    "trajectories": 492,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 13763,
+    "calls_recon": 13619,
+    "prompt_exact": 561679914,
+    "cached_exact": 533021388,
+    "prompt_recon": 556187462,
+    "cached_recon": 532719527,
+    "U_exact": 28658526,
+    "U_recon": 23467935,
+    "U_ratio": 1.2211780030923045,
+    "cost_ratio": {
+     "0.0": 1.2211780030923045,
+     "0.1": 1.0680321180610746,
+     "0.25": 1.033617169771375
+    },
+    "R_exact": 0.9489771215140871,
+    "R_recon": 0.9578057101186506,
+    "R_diff_pp": 0.8828588604563481,
+    "total_ratio": 1.0098751812567828,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 5197663,
+      "prefix_break": 0,
+      "content_delta": -7072
+     },
+     "share": {
+      "side_thread": 1.0013624652761122,
+      "prefix_break": 0.0,
+      "content_delta": -0.0013624652761121037
+     }
+    },
+    "counts": {
+     "matched": 13262,
+     "break_calls": 0,
+     "extra_recon": 357,
+     "absent_other_thread": 441,
+     "absent_no_turn": 60,
+     "trailing_calls": 2
+    },
+    "ci95": {
+     "U_ratio": [
+      1.1790815613620405,
+      1.261176436406219
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.1790815613620405,
+       1.261176436406219
+      ],
+      "0.1": [
+       1.0542315666772544,
+       1.081254990257745
+      ],
+      "0.25": [
+       1.025508820883988,
+       1.0420428227827574
+      ]
+     },
+     "R_diff_pp": [
+      0.706929188499405,
+      1.0561826345901337
+     ],
+     "total_ratio": [
+      1.0046246650244088,
+      1.0165856610089512
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "openai_solo",
+   "entry": "DeepSeek-V3.2",
+   "summary": {
+    "trajectories": 486,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8463,
+    "calls_recon": 7952,
+    "prompt_exact": 156469001,
+    "cached_exact": 144464052,
+    "prompt_recon": 135122935,
+    "cached_recon": 126221433,
+    "U_exact": 12004949,
+    "U_recon": 8901502,
+    "U_ratio": 1.3486430716973383,
+    "cost_ratio": {
+     "0.0": 1.3486430716973383,
+     "0.1": 1.2289439744670017,
+     "0.25": 1.189438866551687
+    },
+    "R_exact": 0.9232758634408358,
+    "R_recon": 0.9341229377529433,
+    "R_diff_pp": 1.0847074312107519,
+    "total_ratio": 1.1579751505545672,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 3106240,
+      "prefix_break": 0,
+      "content_delta": -2793
+     },
+     "share": {
+      "side_thread": 1.0008999670366532,
+      "prefix_break": 0.0,
+      "content_delta": -0.0008999670366531151
+     }
+    },
+    "counts": {
+     "matched": 7482,
+     "break_calls": 0,
+     "extra_recon": 470,
+     "absent_other_thread": 771,
+     "absent_no_turn": 210,
+     "trailing_calls": 1
+    },
+    "ci95": {
+     "U_ratio": [
+      1.2655695623948093,
+      1.43256707911865
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.2655695623948093,
+       1.43256707911865
+      ],
+      "0.1": [
+       1.1719280356747728,
+       1.2877668357102814
+      ],
+      "0.25": [
+       1.1389505983082393,
+       1.2420505201678564
+      ]
+     },
+     "R_diff_pp": [
+      0.7644877919982103,
+      1.387699704648886
+     ],
+     "total_ratio": [
+      1.110967921625461,
+      1.2075098785506295
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "smolagents_code",
+   "entry": "DeepSeek-V3.2",
+   "summary": {
+    "trajectories": 502,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 13548,
+    "calls_recon": 13539,
+    "prompt_exact": 339213977,
+    "cached_exact": 323905760,
+    "prompt_recon": 339060211,
+    "cached_recon": 323827259,
+    "U_exact": 15308217,
+    "U_recon": 15232952,
+    "U_ratio": 1.0049409333135166,
+    "cost_ratio": {
+     "0.0": 1.0049409333135166,
+     "0.1": 1.001745540621611,
+     "0.25": 1.0009864900727603
+    },
+    "R_exact": 0.9548715028331513,
+    "R_recon": 0.9550730179897163,
+    "R_diff_pp": 0.020151515656507968,
+    "total_ratio": 1.000453506471746,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 81679,
+      "prefix_break": 0,
+      "content_delta": -6414
+     },
+     "share": {
+      "side_thread": 1.0852188932438716,
+      "prefix_break": 0.0,
+      "content_delta": -0.08521889324387165
+     }
+    },
+    "counts": {
+     "matched": 13481,
+     "break_calls": 0,
+     "extra_recon": 58,
+     "absent_other_thread": 10,
+     "absent_no_turn": 57,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.000867066278848,
+      1.010370079493114
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.000867066278848,
+       1.010370079493114
+      ],
+      "0.1": [
+       1.0003779470600818,
+       1.0036410131618057
+      ],
+      "0.25": [
+       1.0001870672346276,
+       1.0021513151231478
+      ]
+     },
+     "R_diff_pp": [
+      0.0027280633655812907,
+      0.04119115938689965
+     ],
+     "total_ratio": [
+      1.000053277651055,
+      1.0011476913383768
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling",
+   "entry": "DeepSeek-V3.2",
+   "summary": {
+    "trajectories": 494,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 16537,
+    "calls_recon": 16527,
+    "prompt_exact": 422660376,
+    "cached_exact": 407608833,
+    "prompt_recon": 422874182,
+    "cached_recon": 408020973,
+    "U_exact": 15051543,
+    "U_recon": 14853209,
+    "U_ratio": 1.0133529394220469,
+    "cost_ratio": {
+     "0.0": 1.0133529394220469,
+     "0.1": 1.0028230911020968,
+     "0.25": 1.0008155079770877
+    },
+    "R_exact": 0.9643885638335778,
+    "R_recon": 0.9648755832532713,
+    "R_diff_pp": 0.04870194196934241,
+    "total_ratio": 0.9994943980760689,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 198362,
+      "prefix_break": 0,
+      "content_delta": -28
+     },
+     "share": {
+      "side_thread": 1.000141175996047,
+      "prefix_break": 0.0,
+      "content_delta": -0.0001411759960470721
+     }
+    },
+    "counts": {
+     "matched": 16451,
+     "break_calls": 0,
+     "extra_recon": 76,
+     "absent_other_thread": 36,
+     "absent_no_turn": 50,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.001252598561894,
+      1.0313670841909421
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.001252598561894,
+       1.0313670841909421
+      ],
+      "0.1": [
+       0.9980766173511798,
+       1.0098081531089547
+      ],
+      "0.25": [
+       0.9961203898429662,
+       1.0062463629080851
+      ]
+     },
+     "R_diff_pp": [
+      0.008180614119632779,
+      0.10789095466032514
+     ],
+     "total_ratio": [
+      0.9946434227474931,
+      1.0041848175524708
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling_with_shortlisting",
+   "entry": "DeepSeek-V3.2",
+   "summary": {
+    "trajectories": 89,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 5234,
+    "calls_recon": 784,
+    "prompt_exact": 95230495,
+    "cached_exact": 73835094,
+    "prompt_recon": 17714227,
+    "cached_recon": 15816732,
+    "U_exact": 21395401,
+    "U_recon": 1897495,
+    "U_ratio": 11.27560336127368,
+    "cost_ratio": {
+     "0.0": 11.27560336127368,
+     "0.1": 8.271778984413572,
+     "0.25": 6.810725829411666
+    },
+    "R_exact": 0.7753303603010779,
+    "R_recon": 0.892882991733142,
+    "R_diff_pp": 11.755263143206406,
+    "total_ratio": 5.37593285893875,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 21168858,
+      "prefix_break": 0,
+      "content_delta": -1670952
+     },
+     "share": {
+      "side_thread": 1.0856990489132525,
+      "prefix_break": 0.0,
+      "content_delta": -0.08569904891325253
+     }
+    },
+    "counts": {
+     "matched": 784,
+     "break_calls": 0,
+     "extra_recon": 0,
+     "absent_other_thread": 2617,
+     "absent_no_turn": 1833,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      8.234160004913063,
+      15.220659298730617
+     ],
+     "cost_ratio": {
+      "0.0": [
+       8.234160004913063,
+       15.220659298730617
+      ],
+      "0.1": [
+       5.918518141863296,
+       12.08797602277102
+      ],
+      "0.25": [
+       4.9316554223914855,
+       10.383594510558734
+      ]
+     },
+     "R_diff_pp": [
+      7.9725929638078465,
+      14.381312742500818
+     ],
+     "total_ratio": [
+      4.034728915976115,
+      8.52904074339539
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "claude_code",
+   "entry": "Kimi-K2.5",
+   "summary": {
+    "trajectories": 499,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8666,
+    "calls_recon": 7674,
+    "prompt_exact": 483363252,
+    "cached_exact": 454876584,
+    "prompt_recon": 431561013,
+    "cached_recon": 407643147,
+    "U_exact": 28486668,
+    "U_recon": 23917866,
+    "U_ratio": 1.1910204698027826,
+    "cost_ratio": {
+     "0.0": 1.1910204698027826,
+     "0.1": 1.1436585099549683,
+     "0.25": 1.1301544671430173
+    },
+    "R_exact": 0.941065714279827,
+    "R_recon": 0.9445782513259603,
+    "R_diff_pp": 0.35125370461333016,
+    "total_ratio": 1.1200345662364084,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 5591474,
+      "prefix_break": 0,
+      "content_delta": -1022672
+     },
+     "share": {
+      "side_thread": 1.2238381089834929,
+      "prefix_break": 0.0,
+      "content_delta": -0.22383810898349282
+     }
+    },
+    "counts": {
+     "matched": 7390,
+     "break_calls": 0,
+     "extra_recon": 284,
+     "absent_other_thread": 811,
+     "absent_no_turn": 465,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.1229224869545484,
+      1.2635142021606849
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.1229224869545484,
+       1.2635142021606849
+      ],
+      "0.1": [
+       1.0876635731524786,
+       1.2127249719314324
+      ],
+      "0.25": [
+       1.0746086031593474,
+       1.2032050398702487
+      ]
+     },
+     "R_diff_pp": [
+      0.07438084196603442,
+      0.6017249340183788
+     ],
+     "total_ratio": [
+      1.0627594247138117,
+      1.197266980649825
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "openai_solo",
+   "entry": "Kimi-K2.5",
+   "summary": {
+    "trajectories": 489,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 6800,
+    "calls_recon": 5771,
+    "prompt_exact": 142702988,
+    "cached_exact": 129954986,
+    "prompt_recon": 109148535,
+    "cached_recon": 101227926,
+    "U_exact": 12748002,
+    "U_recon": 7920609,
+    "U_ratio": 1.6094724534439209,
+    "cost_ratio": {
+     "0.0": 1.6094724534439209,
+     "0.1": 1.4267542878389405,
+     "0.25": 1.3614212712775546
+    },
+    "R_exact": 0.910667588824419,
+    "R_recon": 0.9274327502425938,
+    "R_diff_pp": 1.6765161418174745,
+    "total_ratio": 1.307420095010895,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 4975898,
+      "prefix_break": 9019,
+      "content_delta": -157524
+     },
+     "share": {
+      "side_thread": 1.0307629811784538,
+      "prefix_break": 0.0018682962004543653,
+      "content_delta": -0.032631277378908245
+     }
+    },
+    "counts": {
+     "matched": 4782,
+     "break_calls": 14,
+     "extra_recon": 989,
+     "absent_other_thread": 1007,
+     "absent_no_turn": 1011,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.4942407762444134,
+      1.7254086297491278
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.4942407762444134,
+       1.7254086297491278
+      ],
+      "0.1": [
+       1.3227229777047578,
+       1.5544751571272102
+      ],
+      "0.25": [
+       1.2574752653422003,
+       1.4974208530790867
+      ]
+     },
+     "R_diff_pp": [
+      1.0864203701614177,
+      2.2125445975947406
+     ],
+     "total_ratio": [
+      1.1999915788918623,
+      1.4509157529536527
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "smolagents_code",
+   "entry": "Kimi-K2.5",
+   "summary": {
+    "trajectories": 487,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 14481,
+    "calls_recon": 13421,
+    "prompt_exact": 432874442,
+    "cached_exact": 415724053,
+    "prompt_recon": 394355874,
+    "cached_recon": 379603143,
+    "U_exact": 17150389,
+    "U_recon": 14752731,
+    "U_ratio": 1.1625229932003776,
+    "cost_ratio": {
+     "0.0": 1.1625229932003776,
+     "0.1": 1.1140087613188987,
+     "0.25": 1.10421813945151
+    },
+    "R_exact": 0.9603802226789818,
+    "R_recon": 0.9625903099899052,
+    "R_diff_pp": 0.22100873109234254,
+    "total_ratio": 1.097674639937023,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 3009362,
+      "prefix_break": 50,
+      "content_delta": -611754
+     },
+     "share": {
+      "side_thread": 1.2551256267574442,
+      "prefix_break": 2.0853683052378613e-05,
+      "content_delta": -0.25514648044049654
+     }
+    },
+    "counts": {
+     "matched": 12259,
+     "break_calls": 5,
+     "extra_recon": 1162,
+     "absent_other_thread": 464,
+     "absent_no_turn": 1758,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.1031046862478837,
+      1.231670437266967
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.1031046862478837,
+       1.231670437266967
+      ],
+      "0.1": [
+       1.0634113129881024,
+       1.177292031587724
+      ],
+      "0.25": [
+       1.0537277081916179,
+       1.1679305193444935
+      ]
+     },
+     "R_diff_pp": [
+      0.09153172062540932,
+      0.345745968976498
+     ],
+     "total_ratio": [
+      1.0476002435920078,
+      1.1622087560445895
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling",
+   "entry": "Kimi-K2.5",
+   "summary": {
+    "trajectories": 488,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 12208,
+    "calls_recon": 11267,
+    "prompt_exact": 325579446,
+    "cached_exact": 312107396,
+    "prompt_recon": 279585240,
+    "cached_recon": 268193559,
+    "U_exact": 13472050,
+    "U_recon": 11391681,
+    "U_ratio": 1.1826217746090326,
+    "cost_ratio": {
+     "0.0": 1.1826217746090326,
+     "0.1": 1.1693686752583254,
+     "0.25": 1.1664815970350204
+    },
+    "R_exact": 0.958621312968264,
+    "R_recon": 0.9592550701174354,
+    "R_diff_pp": 0.06337571491713545,
+    "total_ratio": 1.1645087058243848,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 2376558,
+      "prefix_break": 0,
+      "content_delta": -296189
+     },
+     "share": {
+      "side_thread": 1.1423733001212766,
+      "prefix_break": 0.0,
+      "content_delta": -0.14237330012127655
+     }
+    },
+    "counts": {
+     "matched": 10043,
+     "break_calls": 0,
+     "extra_recon": 1224,
+     "absent_other_thread": 407,
+     "absent_no_turn": 1758,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.1004112335632044,
+      1.2805972367430514
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.1004112335632044,
+       1.2805972367430514
+      ],
+      "0.1": [
+       1.0822972672160225,
+       1.2833404602633354
+      ],
+      "0.25": [
+       1.0769030954551433,
+       1.2867838456738117
+      ]
+     },
+     "R_diff_pp": [
+      -0.10182254328477551,
+      0.18025601261322285
+     ],
+     "total_ratio": [
+      1.0734299227173343,
+      1.2884359049602891
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling_with_shortlisting",
+   "entry": "Kimi-K2.5",
+   "summary": {
+    "trajectories": 89,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 4242,
+    "calls_recon": 544,
+    "prompt_exact": 69244321,
+    "cached_exact": 52277686,
+    "prompt_recon": 4363934,
+    "cached_recon": 2707070,
+    "U_exact": 16966635,
+    "U_recon": 1656864,
+    "U_ratio": 10.240209818065937,
+    "cost_ratio": {
+     "0.0": 10.240209818065937,
+     "0.1": 11.514182149451305,
+     "0.25": 12.870950919200396
+    },
+    "R_exact": 0.7549743465604927,
+    "R_recon": 0.6203278968013723,
+    "R_diff_pp": -13.464644975912032,
+    "total_ratio": 15.867407939716779,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 16705636,
+      "prefix_break": 0,
+      "content_delta": -1395865
+     },
+     "share": {
+      "side_thread": 1.0911747798187184,
+      "prefix_break": 0.0,
+      "content_delta": -0.09117477981871838
+     }
+    },
+    "counts": {
+     "matched": 437,
+     "break_calls": 0,
+     "extra_recon": 107,
+     "absent_other_thread": 2145,
+     "absent_no_turn": 1660,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      6.889814438502724,
+      13.791007499066529
+     ],
+     "cost_ratio": {
+      "0.0": [
+       6.889814438502724,
+       13.791007499066529
+      ],
+      "0.1": [
+       7.763902117441692,
+       15.667833518666301
+      ],
+      "0.25": [
+       8.591606637327507,
+       18.129473463075318
+      ]
+     },
+     "R_diff_pp": [
+      -36.64829705709587,
+      -2.2935728720434194
+     ],
+     "total_ratio": [
+      9.56429637825312,
+      27.788781341888015
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "openai_solo",
+   "entry": "claude-opus-4-5",
+   "summary": {
+    "trajectories": 470,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 10083,
+    "calls_recon": 12292,
+    "prompt_exact": 507560217,
+    "cached_exact": 487787304,
+    "prompt_recon": 640578791,
+    "cached_recon": 621135835,
+    "U_exact": 19772913,
+    "U_recon": 19442956,
+    "U_ratio": 1.0169705162116296,
+    "cost_ratio": {
+     "0.0": 1.0169705162116296,
+     "0.1": 0.8405413449402179,
+     "0.25": 0.8110927798546274
+    },
+    "R_exact": 0.9610432174592596,
+    "R_recon": 0.9696478305664041,
+    "R_diff_pp": 0.8604613107144554,
+    "total_ratio": 0.7923462720450887,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 1123334,
+      "prefix_break": 0,
+      "content_delta": -793377
+     },
+     "share": {
+      "side_thread": 3.404486039089942,
+      "prefix_break": 0.0,
+      "content_delta": -2.404486039089942
+     }
+    },
+    "counts": {
+     "matched": 8933,
+     "break_calls": 0,
+     "extra_recon": 3359,
+     "absent_other_thread": 430,
+     "absent_no_turn": 720,
+     "trailing_calls": 175
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0130838571831462,
+      1.0213485603326868
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0130838571831462,
+       1.0213485603326868
+      ],
+      "0.1": [
+       0.8027587211324991,
+       0.8794805004739383
+      ],
+      "0.25": [
+       0.7673512283811151,
+       0.8561935586558531
+      ]
+     },
+     "R_diff_pp": [
+      0.6211949004085826,
+      1.1745857024157553
+     ],
+     "total_ratio": [
+      0.7443533425400473,
+      0.8407998209571247
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling",
+   "entry": "claude-opus-4-5",
+   "summary": {
+    "trajectories": 485,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 10559,
+    "calls_recon": 9766,
+    "prompt_exact": 345854713,
+    "cached_exact": 326511836,
+    "prompt_recon": 338287416,
+    "cached_recon": 319257829,
+    "U_exact": 19342877,
+    "U_recon": 19029587,
+    "U_ratio": 1.0164633105279688,
+    "cost_ratio": {
+     "0.0": 1.0164633105279688,
+     "0.1": 1.0203843226344629,
+     "0.25": 1.0215166403412312
+    },
+    "R_exact": 0.9440722468917172,
+    "R_recon": 0.9437472808624959,
+    "R_diff_pp": -0.032496602922127416,
+    "total_ratio": 1.0223694309693152,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 934318,
+      "prefix_break": 0,
+      "content_delta": -621028
+     },
+     "share": {
+      "side_thread": 2.9822784002042835,
+      "prefix_break": 0.0,
+      "content_delta": -1.9822784002042835
+     }
+    },
+    "counts": {
+     "matched": 8360,
+     "break_calls": 0,
+     "extra_recon": 1406,
+     "absent_other_thread": 785,
+     "absent_no_turn": 1414,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0130806251436104,
+      1.0209315594326156
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0130806251436104,
+       1.0209315594326156
+      ],
+      "0.1": [
+       1.0159985872254007,
+       1.0259478919749487
+      ],
+      "0.25": [
+       1.0168322919865265,
+       1.0276417714843211
+      ]
+     },
+     "R_diff_pp": [
+      -0.05729217487329879,
+      -0.013146084040102372
+     ],
+     "total_ratio": [
+      1.0173913361755138,
+      1.0289185679925723
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "claude_code",
+   "entry": "claude-opus-4-5",
+   "summary": {
+    "trajectories": 364,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8585,
+    "calls_recon": 7805,
+    "prompt_exact": 280401436,
+    "cached_exact": 267027567,
+    "prompt_recon": 264010939,
+    "cached_recon": 250637070,
+    "U_exact": 13373869,
+    "U_recon": 13373869,
+    "U_ratio": 1.0,
+    "cost_ratio": {
+     "0.0": 1.0,
+     "0.1": 1.042641859101625,
+     "0.25": 1.0538926110196702
+    },
+    "R_exact": 0.952304563090754,
+    "R_recon": 0.9493435042856311,
+    "R_diff_pp": -0.29610588051228737,
+    "total_ratio": 1.0620826434771327,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 1726214,
+      "prefix_break": 0,
+      "content_delta": -1726214
+     },
+     "share": {
+      "side_thread": null,
+      "prefix_break": null,
+      "content_delta": null
+     }
+    },
+    "counts": {
+     "matched": 7805,
+     "break_calls": 0,
+     "extra_recon": 0,
+     "absent_other_thread": 0,
+     "absent_no_turn": 780,
+     "trailing_calls": 6
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0,
+      1.0
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0,
+       1.0
+      ],
+      "0.1": [
+       1.0369917211591153,
+       1.04921222702315
+      ],
+      "0.25": [
+       1.0464480473408024,
+       1.0628296955628815
+      ]
+     },
+     "R_diff_pp": [
+      -0.3610456152772565,
+      -0.24197970181126463
+     ],
+     "total_ratio": [
+      1.0532125034897415,
+      1.0727469643016136
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "smolagents_code",
+   "entry": "claude-opus-4-5",
+   "summary": {
+    "trajectories": 412,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8925,
+    "calls_recon": 8065,
+    "prompt_exact": 161483462,
+    "cached_exact": 150615901,
+    "prompt_recon": 149875216,
+    "cached_recon": 139618857,
+    "U_exact": 10867561,
+    "U_recon": 10256359,
+    "U_ratio": 1.0595924928134828,
+    "cost_ratio": {
+     "0.0": 1.0595924928134828,
+     "0.1": 1.0706453511058958,
+     "0.25": 1.0744106098054258
+    },
+    "R_exact": 0.9327017091075246,
+    "R_recon": 0.9315673446635767,
+    "R_diff_pp": -0.11343644439478773,
+    "total_ratio": 1.077452739083959,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 1645261,
+      "prefix_break": 0,
+      "content_delta": -1034059
+     },
+     "share": {
+      "side_thread": 2.691844921973423,
+      "prefix_break": 0.0,
+      "content_delta": -1.6918449219734228
+     }
+    },
+    "counts": {
+     "matched": 6203,
+     "break_calls": 0,
+     "extra_recon": 1862,
+     "absent_other_thread": 1148,
+     "absent_no_turn": 1574,
+     "trailing_calls": 20
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0474892949874721,
+      1.0748249176515485
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0474892949874721,
+       1.0748249176515485
+      ],
+      "0.1": [
+       1.0554471182440706,
+       1.0908200425072232
+      ],
+      "0.25": [
+       1.058027758143471,
+       1.0968902569636756
+      ]
+     },
+     "R_diff_pp": [
+      -0.1924129071550182,
+      -0.06663434431612579
+     ],
+     "total_ratio": [
+      1.0600719151636995,
+      1.1019161735441627
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "openai_solo",
+   "entry": "gemini-3-pro-preview",
+   "summary": {
+    "trajectories": 268,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 6866,
+    "calls_recon": 7218,
+    "prompt_exact": 341418878,
+    "cached_exact": 329430165,
+    "prompt_recon": 371579534,
+    "cached_recon": 359590821,
+    "U_exact": 11988713,
+    "U_recon": 11988713,
+    "U_ratio": 1.0,
+    "cost_ratio": {
+     "0.0": 1.0,
+     "0.1": 0.9370968864426469,
+     "0.25": 0.9259944148640243
+    },
+    "R_exact": 0.9648856177191233,
+    "R_recon": 0.967735809152503,
+    "R_diff_pp": 0.2850191433379723,
+    "total_ratio": 0.9188312238962009,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 0,
+      "prefix_break": 0,
+      "content_delta": 0
+     },
+     "share": {
+      "side_thread": null,
+      "prefix_break": null,
+      "content_delta": null
+     }
+    },
+    "counts": {
+     "matched": 6866,
+     "break_calls": 0,
+     "extra_recon": 352,
+     "absent_other_thread": 0,
+     "absent_no_turn": 0,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0,
+      1.0
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0,
+       1.0
+      ],
+      "0.1": [
+       0.9169069979379666,
+       0.9555560407064693
+      ],
+      "0.25": [
+       0.9020479798784481,
+       0.9474715154516086
+      ]
+     },
+     "R_diff_pp": [
+      0.1921290366983336,
+      0.40944829795107396
+     ],
+     "total_ratio": [
+      0.8921666799612896,
+      0.9425252111468899
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling",
+   "entry": "gemini-3-pro-preview",
+   "summary": {
+    "trajectories": 498,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8489,
+    "calls_recon": 7706,
+    "prompt_exact": 208080972,
+    "cached_exact": 194760680,
+    "prompt_recon": 201275333,
+    "cached_recon": 188253770,
+    "U_exact": 13320292,
+    "U_recon": 13021563,
+    "U_ratio": 1.022941101617371,
+    "cost_ratio": {
+     "0.0": 1.022941101617371,
+     "0.1": 1.0298119693760217,
+     "0.25": 1.0320455408795794
+    },
+    "R_exact": 0.93598505489488,
+    "R_recon": 0.9353047250951512,
+    "R_diff_pp": -0.06803297997288738,
+    "total_ratio": 1.0338125834823486,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 888408,
+      "prefix_break": 0,
+      "content_delta": -589679
+     },
+     "share": {
+      "side_thread": 2.973959675826585,
+      "prefix_break": 0.0,
+      "content_delta": -1.9739596758265854
+     }
+    },
+    "counts": {
+     "matched": 6369,
+     "break_calls": 0,
+     "extra_recon": 1337,
+     "absent_other_thread": 743,
+     "absent_no_turn": 1377,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0181511013217346,
+      1.0291905056429334
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0181511013217346,
+       1.0291905056429334
+      ],
+      "0.1": [
+       1.0235180096854468,
+       1.0382474146140075
+      ],
+      "0.25": [
+       1.02487977656112,
+       1.0419119956045817
+      ]
+     },
+     "R_diff_pp": [
+      -0.13429915083532276,
+      -0.026467255532400064
+     ],
+     "total_ratio": [
+      1.0258263224959072,
+      1.0448272044447477
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling_with_shortlisting",
+   "entry": "gemini-3-pro-preview",
+   "summary": {
+    "trajectories": 92,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 4240,
+    "calls_recon": 136,
+    "prompt_exact": 60870768,
+    "cached_exact": 43810788,
+    "prompt_recon": 2814731,
+    "cached_recon": 928367,
+    "U_exact": 17059980,
+    "U_recon": 1886364,
+    "U_ratio": 9.043843075885672,
+    "cost_ratio": {
+     "0.0": 9.043843075885672,
+     "0.1": 10.833190792626539,
+     "0.25": 13.223158897701781
+    },
+    "R_exact": 0.7197344380475041,
+    "R_recon": 0.3298244130611415,
+    "R_diff_pp": -38.99100249863626,
+    "total_ratio": 21.625785199367186,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 16996524,
+      "prefix_break": 0,
+      "content_delta": -1822908
+     },
+     "share": {
+      "side_thread": 1.1201366898964624,
+      "prefix_break": 0.0,
+      "content_delta": -0.12013668989646238
+     }
+    },
+    "counts": {
+     "matched": 136,
+     "break_calls": 0,
+     "extra_recon": 0,
+     "absent_other_thread": 2115,
+     "absent_no_turn": 1989,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      7.373867299006279,
+      10.968162677403592
+     ],
+     "cost_ratio": {
+      "0.0": [
+       7.373867299006279,
+       10.968162677403592
+      ],
+      "0.1": [
+       8.69450263766362,
+       13.315256490742003
+      ],
+      "0.25": [
+       9.946425658320557,
+       17.032989396261407
+      ]
+     },
+     "R_diff_pp": [
+      -73.02957295493233,
+      -12.674884500112649
+     ],
+     "total_ratio": [
+      12.314278959250315,
+      36.14696274700123
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "claude_code",
+   "entry": "gemini-3-pro-preview",
+   "summary": {
+    "trajectories": 260,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8241,
+    "calls_recon": 7985,
+    "prompt_exact": 312875779,
+    "cached_exact": 299237120,
+    "prompt_recon": 308777359,
+    "cached_recon": 295356442,
+    "U_exact": 13638659,
+    "U_recon": 13420917,
+    "U_ratio": 1.0162240776841105,
+    "cost_ratio": {
+     "0.0": 1.0162240776841105,
+     "0.1": 1.0141028467613928,
+     "0.25": 1.0136134669451027
+    },
+    "R_exact": 0.9564087094130734,
+    "R_recon": 0.9565352944158059,
+    "R_diff_pp": 0.012658500273243778,
+    "total_ratio": 1.013273058663605,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 401774,
+      "prefix_break": 0,
+      "content_delta": -184032
+     },
+     "share": {
+      "side_thread": 1.8451837495751853,
+      "prefix_break": 0.0,
+      "content_delta": -0.8451837495751853
+     }
+    },
+    "counts": {
+     "matched": 7981,
+     "break_calls": 0,
+     "extra_recon": 4,
+     "absent_other_thread": 202,
+     "absent_no_turn": 58,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0032481818651318,
+      1.0372256632279733
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0032481818651318,
+       1.0372256632279733
+      ],
+      "0.1": [
+       1.0053937392619965,
+       1.0288351235673316
+      ],
+      "0.25": [
+       1.0056248980920282,
+       1.0271721111407044
+      ]
+     },
+     "R_diff_pp": [
+      -0.02112202226055098,
+      0.052365852879909795
+     ],
+     "total_ratio": [
+      1.0057566196489711,
+      1.0258978458372228
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "smolagents_code",
+   "entry": "gemini-3-pro-preview",
+   "summary": {
+    "trajectories": 175,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 3173,
+    "calls_recon": 3173,
+    "prompt_exact": 67294982,
+    "cached_exact": 58677507,
+    "prompt_recon": 67294982,
+    "cached_recon": 58677507,
+    "U_exact": 8617475,
+    "U_recon": 8617475,
+    "U_ratio": 1.0,
+    "cost_ratio": {
+     "0.0": 1.0,
+     "0.1": 1.0,
+     "0.25": 1.0
+    },
+    "R_exact": 0.8719447610521688,
+    "R_recon": 0.8719447610521688,
+    "R_diff_pp": 0.0,
+    "total_ratio": 1.0,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 133183,
+      "prefix_break": 0,
+      "content_delta": -133183
+     },
+     "share": {
+      "side_thread": null,
+      "prefix_break": null,
+      "content_delta": null
+     }
+    },
+    "counts": {
+     "matched": 2997,
+     "break_calls": 0,
+     "extra_recon": 176,
+     "absent_other_thread": 175,
+     "absent_no_turn": 1,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0,
+      1.0
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0,
+       1.0
+      ],
+      "0.1": [
+       1.0,
+       1.0
+      ],
+      "0.25": [
+       1.0,
+       1.0
+      ]
+     },
+     "R_diff_pp": [
+      0.0,
+      0.0
+     ],
+     "total_ratio": [
+      1.0,
+      1.0
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "claude_code",
+   "entry": "gpt-5.2-2025-12-11",
+   "summary": {
+    "trajectories": 242,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 5325,
+    "calls_recon": 3813,
+    "prompt_exact": 124765910,
+    "cached_exact": 117835065,
+    "prompt_recon": 88518632,
+    "cached_recon": 81624646,
+    "U_exact": 6930845,
+    "U_recon": 6893986,
+    "U_ratio": 1.0053465440747922,
+    "cost_ratio": {
+     "0.0": 1.0053465440747922,
+     "0.1": 1.2429457643888526,
+     "0.25": 1.3329455912280328
+    },
+    "R_exact": 0.9444492089225334,
+    "R_recon": 0.9221182496358507,
+    "R_diff_pp": -2.2330959286682717,
+    "total_ratio": 1.4094875528577984,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 251095,
+      "prefix_break": 0,
+      "content_delta": -214236
+     },
+     "share": {
+      "side_thread": 6.81231178273963,
+      "prefix_break": 0.0,
+      "content_delta": -5.81231178273963
+     }
+    },
+    "counts": {
+     "matched": 3813,
+     "break_calls": 0,
+     "extra_recon": 0,
+     "absent_other_thread": 14,
+     "absent_no_turn": 1498,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0000503332122153,
+      1.0161321202126306
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0000503332122153,
+       1.0161321202126306
+      ],
+      "0.1": [
+       1.1284733719245856,
+       1.3762994557982324
+      ],
+      "0.25": [
+       1.17665402737436,
+       1.5172944544022986
+      ]
+     },
+     "R_diff_pp": [
+      -3.0307786246464037,
+      -1.3631473644792258
+     ],
+     "total_ratio": [
+      1.2169675889681006,
+      1.6364464754569679
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "openai_solo",
+   "entry": "gpt-5.2-2025-12-11",
+   "summary": {
+    "trajectories": 620,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8128,
+    "calls_recon": 7398,
+    "prompt_exact": 51756705,
+    "cached_exact": 45818656,
+    "prompt_recon": 49156093,
+    "cached_recon": 43435877,
+    "U_exact": 5938049,
+    "U_recon": 5720216,
+    "U_ratio": 1.038081254274314,
+    "cost_ratio": {
+     "0.0": 1.038081254274314,
+     "0.1": 1.0453219193852124,
+     "0.25": 1.0490692237123052
+    },
+    "R_exact": 0.8852699568104268,
+    "R_recon": 0.8836315978163684,
+    "R_diff_pp": -0.16383589940583976,
+    "total_ratio": 1.0529051810525298,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 488771,
+      "prefix_break": 0,
+      "content_delta": -270938
+     },
+     "share": {
+      "side_thread": 2.2437876722076084,
+      "prefix_break": 0.0,
+      "content_delta": -1.2437876722076087
+     }
+    },
+    "counts": {
+     "matched": 6195,
+     "break_calls": 0,
+     "extra_recon": 1203,
+     "absent_other_thread": 701,
+     "absent_no_turn": 1232,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0298285043563231,
+      1.048486197076947
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0298285043563231,
+       1.048486197076947
+      ],
+      "0.1": [
+       1.0354043217512277,
+       1.0574831637191693
+      ],
+      "0.25": [
+       1.0380882253442179,
+       1.0627378637243319
+      ]
+     },
+     "R_diff_pp": [
+      -0.2558853516337489,
+      -0.09815983359769584
+     ],
+     "total_ratio": [
+      1.0407498256722847,
+      1.0684928288258313
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "smolagents_code",
+   "entry": "gpt-5.2-2025-12-11",
+   "summary": {
+    "trajectories": 633,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 7313,
+    "calls_recon": 7313,
+    "prompt_exact": 51697161,
+    "cached_exact": 45565975,
+    "prompt_recon": 51697161,
+    "cached_recon": 45565975,
+    "U_exact": 6131186,
+    "U_recon": 6131186,
+    "U_ratio": 1.0,
+    "cost_ratio": {
+     "0.0": 1.0,
+     "0.1": 1.0,
+     "0.25": 1.0
+    },
+    "R_exact": 0.8814018820105034,
+    "R_recon": 0.8814018820105034,
+    "R_diff_pp": 0.0,
+    "total_ratio": 1.0,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 449158,
+      "prefix_break": 0,
+      "content_delta": -449158
+     },
+     "share": {
+      "side_thread": null,
+      "prefix_break": null,
+      "content_delta": null
+     }
+    },
+    "counts": {
+     "matched": 6934,
+     "break_calls": 0,
+     "extra_recon": 379,
+     "absent_other_thread": 356,
+     "absent_no_turn": 23,
+     "trailing_calls": 1
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0,
+      1.0
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0,
+       1.0
+      ],
+      "0.1": [
+       1.0,
+       1.0
+      ],
+      "0.25": [
+       1.0,
+       1.0
+      ]
+     },
+     "R_diff_pp": [
+      0.0,
+      0.0
+     ],
+     "total_ratio": [
+      1.0,
+      1.0
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "tool_calling",
+   "entry": "gpt-5.2-2025-12-11",
+   "summary": {
+    "trajectories": 419,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 5072,
+    "calls_recon": 5072,
+    "prompt_exact": 47094954,
+    "cached_exact": 40745554,
+    "prompt_recon": 47094954,
+    "cached_recon": 40745554,
+    "U_exact": 6349400,
+    "U_recon": 6349400,
+    "U_ratio": 1.0,
+    "cost_ratio": {
+     "0.0": 1.0,
+     "0.1": 1.0,
+     "0.25": 1.0
+    },
+    "R_exact": 0.8651787620389225,
+    "R_recon": 0.8651787620389225,
+    "R_diff_pp": 0.0,
+    "total_ratio": 1.0,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 0,
+      "prefix_break": 0,
+      "content_delta": 0
+     },
+     "share": {
+      "side_thread": null,
+      "prefix_break": null,
+      "content_delta": null
+     }
+    },
+    "counts": {
+     "matched": 5072,
+     "break_calls": 0,
+     "extra_recon": 0,
+     "absent_other_thread": 0,
+     "absent_no_turn": 0,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0,
+      1.0
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0,
+       1.0
+      ],
+      "0.1": [
+       1.0,
+       1.0
+      ],
+      "0.25": [
+       1.0,
+       1.0
+      ]
+     },
+     "R_diff_pp": [
+      0.0,
+      0.0
+     ],
+     "total_ratio": [
+      1.0,
+      1.0
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "scaffold",
+   "scaffold": "claude_code",
+   "entry": "all entries",
+   "entries": 5,
+   "summary": {
+    "trajectories": 1857,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 44580,
+    "calls_recon": 40896,
+    "prompt_exact": 1763086291,
+    "cached_exact": 1671997724,
+    "prompt_recon": 1649055405,
+    "cached_recon": 1567980832,
+    "U_exact": 91088567,
+    "U_recon": 81074573,
+    "U_ratio": 1.1235158401635985,
+    "cost_ratio": {
+     "0.0": 1.1235158401635985,
+     "0.1": 1.0858261034544245,
+     "0.25": 1.0761372179044342
+    },
+    "R_exact": 0.9483357295300981,
+    "R_recon": 0.9508357495120062,
+    "R_diff_pp": 0.2500019981908075,
+    "total_ratio": 1.0691492145468575,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 13168220,
+      "prefix_break": 0,
+      "content_delta": -3154226
+     },
+     "share": {
+      "side_thread": 1.3149818144488603,
+      "prefix_break": 0.0,
+      "content_delta": -0.31498181444886025
+     }
+    },
+    "counts": {
+     "matched": 40251,
+     "break_calls": 0,
+     "extra_recon": 645,
+     "absent_other_thread": 1468,
+     "absent_no_turn": 2861,
+     "trailing_calls": 8
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0989347673904137,
+      1.1495863997693183
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0989347673904137,
+       1.1495863997693183
+      ],
+      "0.1": [
+       1.0665017307265214,
+       1.1071007352702653
+      ],
+      "0.25": [
+       1.0560781865556923,
+       1.098496284760404
+      ]
+     },
+     "R_diff_pp": [
+      0.14761022066751564,
+      0.3537208438309479
+     ],
+     "total_ratio": [
+      1.0486636593858538,
+      1.0922662665534373
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "scaffold",
+   "scaffold": "openai_solo",
+   "entry": "all entries",
+   "entries": 5,
+   "summary": {
+    "trajectories": 2333,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 40340,
+    "calls_recon": 40631,
+    "prompt_exact": 1199907789,
+    "cached_exact": 1137455163,
+    "prompt_recon": 1305585888,
+    "cached_recon": 1251611892,
+    "U_exact": 62452626,
+    "U_recon": 53973996,
+    "U_ratio": 1.1570873129349177,
+    "cost_ratio": {
+     "0.0": 1.1570873129349177,
+     "0.1": 0.9836043215255516,
+     "0.25": 0.945320764329581
+    },
+    "R_exact": 0.9479521455127415,
+    "R_recon": 0.958659176316097,
+    "R_diff_pp": 1.0707030803355444,
+    "total_ratio": 0.9190569536854553,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 9694243,
+      "prefix_break": 9019,
+      "content_delta": -1224632
+     },
+     "share": {
+      "side_thread": 1.1433737525991816,
+      "prefix_break": 0.0010637331738736094,
+      "content_delta": -0.14443748577305532
+     }
+    },
+    "counts": {
+     "matched": 34258,
+     "break_calls": 14,
+     "extra_recon": 6373,
+     "absent_other_thread": 2909,
+     "absent_no_turn": 3173,
+     "trailing_calls": 176
+    },
+    "ci95": {
+     "U_ratio": [
+      1.1315516576683031,
+      1.1834088926386062
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.1315516576683031,
+       1.1834088926386062
+      ],
+      "0.1": [
+       0.9573275869194089,
+       1.0096916994039435
+      ],
+      "0.25": [
+       0.9174522310419769,
+       0.9730623257626381
+      ]
+     },
+     "R_diff_pp": [
+      0.9051890304886321,
+      1.2612591087587957
+     ],
+     "total_ratio": [
+      0.8904293702651647,
+      0.947501107576038
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "scaffold",
+   "scaffold": "smolagents_code",
+   "entry": "all entries",
+   "entries": 5,
+   "summary": {
+    "trajectories": 2209,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 47440,
+    "calls_recon": 45511,
+    "prompt_exact": 1052564024,
+    "cached_exact": 994489196,
+    "prompt_recon": 1002283444,
+    "cached_recon": 947292741,
+    "U_exact": 58074828,
+    "U_recon": 54990703,
+    "U_ratio": 1.0560844803166092,
+    "cost_ratio": {
+     "0.0": 1.0560844803166092,
+     "0.1": 1.05212243984507,
+     "0.25": 1.0510025031339474
+    },
+    "R_exact": 0.9448253724468926,
+    "R_recon": 0.9451345791161248,
+    "R_diff_pp": 0.0309206669232176,
+    "total_ratio": 1.0501660286828005,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 5318643,
+      "prefix_break": 50,
+      "content_delta": -2234568
+     },
+     "share": {
+      "side_thread": 1.7245225144895229,
+      "prefix_break": 1.621205366189762e-05,
+      "content_delta": -0.7245387265431849
+     }
+    },
+    "counts": {
+     "matched": 41874,
+     "break_calls": 5,
+     "extra_recon": 3637,
+     "absent_other_thread": 2153,
+     "absent_no_turn": 3413,
+     "trailing_calls": 21
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0408538157209226,
+      1.0752668658547218
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0408538157209226,
+       1.0752668658547218
+      ],
+      "0.1": [
+       1.035064660808685,
+       1.0739297798642893
+      ],
+      "0.25": [
+       1.0332157147754868,
+       1.0739930474727792
+      ]
+     },
+     "R_diff_pp": [
+      -0.04128362545257113,
+      0.09313729324206514
+     ],
+     "total_ratio": [
+      1.031241429299547,
+      1.0740703444843287
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "scaffold",
+   "scaffold": "tool_calling",
+   "entry": "all entries",
+   "entries": 5,
+   "summary": {
+    "trajectories": 2384,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 52865,
+    "calls_recon": 50338,
+    "prompt_exact": 1349270461,
+    "cached_exact": 1281734299,
+    "prompt_recon": 1289117125,
+    "cached_recon": 1224471685,
+    "U_exact": 67536162,
+    "U_recon": 64645440,
+    "U_ratio": 1.0447165646950505,
+    "cost_ratio": {
+     "0.0": 1.0447165646950505,
+     "0.1": 1.0460573160483784,
+     "0.25": 1.0464079714942438
+    },
+    "R_exact": 0.9499461642775858,
+    "R_recon": 0.9498529352016792,
+    "R_diff_pp": -0.00932290759065868,
+    "total_ratio": 1.0466624287533222,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 4397646,
+      "prefix_break": 0,
+      "content_delta": -1506924
+     },
+     "share": {
+      "side_thread": 1.5212967556202222,
+      "prefix_break": 0.0,
+      "content_delta": -0.5212967556202223
+     }
+    },
+    "counts": {
+     "matched": 46295,
+     "break_calls": 0,
+     "extra_recon": 4043,
+     "absent_other_thread": 1971,
+     "absent_no_turn": 4599,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0297462558142576,
+      1.0621701681236317
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0297462558142576,
+       1.0621701681236317
+      ],
+      "0.1": [
+       1.029157257239513,
+       1.0679638752842981
+      ],
+      "0.25": [
+       1.0286531966095451,
+       1.069927182415985
+      ]
+     },
+     "R_diff_pp": [
+      -0.06630085526327266,
+      0.03001043642118811
+     ],
+     "total_ratio": [
+      1.02827741106053,
+      1.071756372824983
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "exgentic_v2",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "scaffold",
+   "scaffold": "tool_calling_with_shortlisting",
+   "entry": "all entries",
+   "entries": 3,
+   "summary": {
+    "trajectories": 270,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 13716,
+    "calls_recon": 1464,
+    "prompt_exact": 225345584,
+    "cached_exact": 169923568,
+    "prompt_recon": 24892892,
+    "cached_recon": 19452169,
+    "U_exact": 55422016,
+    "U_recon": 5440723,
+    "U_ratio": 10.18651675521801,
+    "cost_ratio": {
+     "0.0": 10.18651675521801,
+     "0.1": 9.804354460019367,
+     "0.25": 9.50166328760256
+    },
+    "R_exact": 0.7540576788050126,
+    "R_recon": 0.7814346762119886,
+    "R_diff_pp": 2.7376997406975967,
+    "total_ratio": 9.052607627912417,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 54871018,
+      "prefix_break": 0,
+      "content_delta": -4889725
+     },
+     "share": {
+      "side_thread": 1.0978311025287002,
+      "prefix_break": 0.0,
+      "content_delta": -0.09783110252870009
+     }
+    },
+    "counts": {
+     "matched": 1357,
+     "break_calls": 0,
+     "extra_recon": 107,
+     "absent_other_thread": 6877,
+     "absent_no_turn": 5482,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      8.508701480034564,
+      11.945866110450776
+     ],
+     "cost_ratio": {
+      "0.0": [
+       8.508701480034564,
+       11.945866110450776
+      ],
+      "0.1": [
+       7.968428007030729,
+       11.877902083086562
+      ],
+      "0.25": [
+       7.458757877843334,
+       12.090007283490053
+      ]
+     },
+     "R_diff_pp": [
+      -5.024206706842347,
+      6.532360717498433
+     ],
+     "total_ratio": [
+      6.759129137688955,
+      12.790917036112184
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "lmcache",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "openhands",
+   "entry": "openhands/minimax-m2.5",
+   "summary": {
+    "trajectories": 232,
+    "ci_reportable": true,
+    "final_kind": [
+     "derived"
+    ],
+    "calls_exact": 8729,
+    "calls_recon": 9519,
+    "prompt_exact": 241912418,
+    "cached_exact": 232618044,
+    "prompt_recon": 263535445,
+    "cached_recon": 254242721,
+    "U_exact": 9294374,
+    "U_recon": 9292724,
+    "U_ratio": 1.0001775582703198,
+    "cost_ratio": {
+     "0.0": 1.0001775582703198,
+     "0.1": 0.9377590822150653,
+     "0.25": 0.9258165173523789
+    },
+    "R_exact": 0.9615795911725374,
+    "R_recon": 0.9647382385318225,
+    "R_diff_pp": 0.31586473592850606,
+    "total_ratio": 0.9179502134902574,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 1894589,
+      "prefix_break": 0,
+      "content_delta": -1892939
+     },
+     "share": {
+      "side_thread": 1148.2357575757576,
+      "prefix_break": 0.0,
+      "content_delta": -1147.2357575757576
+     }
+    },
+    "counts": {
+     "matched": 7904,
+     "break_calls": 0,
+     "extra_recon": 1615,
+     "absent_other_thread": 0,
+     "absent_no_turn": 825,
+     "trailing_calls": 232
+    },
+    "ci95": {
+     "U_ratio": [
+      1.0001578539738394,
+      1.0001995489160966
+     ],
+     "cost_ratio": {
+      "0.0": [
+       1.0001578539738394,
+       1.0001995489160966
+      ],
+      "0.1": [
+       0.8979517171115455,
+       0.9750302432439317
+      ],
+      "0.25": [
+       0.8787851082947817,
+       0.9700702932736374
+      ]
+     },
+     "R_diff_pp": [
+      0.12447099817351068,
+      0.531107958716282
+     ],
+     "total_ratio": [
+      0.8662707786906042,
+      0.9667764478271094
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "sweagent",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "swe-agent",
+   "entry": "20250511_sweagent_lm_32b",
+   "summary": {
+    "trajectories": 175,
+    "ci_reportable": true,
+    "final_kind": [
+     "published"
+    ],
+    "calls_exact": 7488,
+    "calls_recon": 7551,
+    "prompt_exact": 72813791,
+    "cached_exact": 46792555,
+    "prompt_recon": 256062017,
+    "cached_recon": 249017919,
+    "U_exact": 26021236,
+    "U_recon": 7044098,
+    "U_ratio": 3.6940479817288177,
+    "cost_ratio": {
+     "0.0": 3.6940479817288177,
+     "0.1": 0.9610153793211439,
+     "0.25": 0.5443022926974861
+    },
+    "R_exact": 0.6426331379999154,
+    "R_recon": 0.9724906564334374,
+    "R_diff_pp": 32.9857518433522,
+    "total_ratio": 0.28435998377689886,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 0,
+      "prefix_break": 19012698,
+      "content_delta": -35560
+     },
+     "share": {
+      "side_thread": 0.0,
+      "prefix_break": 1.0018738336623785,
+      "content_delta": -0.001873833662378384
+     }
+    },
+    "counts": {
+     "matched": 7488,
+     "break_calls": 6438,
+     "extra_recon": 63,
+     "absent_other_thread": 0,
+     "absent_no_turn": 0,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      3.571416666986718,
+      3.8089788963045095
+     ],
+     "cost_ratio": {
+      "0.0": [
+       3.571416666986718,
+       3.8089788963045095
+      ],
+      "0.1": [
+       0.9234383260704889,
+       1.0021869794104048
+      ],
+      "0.25": [
+       0.5196909504240156,
+       0.5710883121273814
+      ]
+     },
+     "R_diff_pp": [
+      30.981156357295955,
+      34.9664004395997
+     ],
+     "total_ratio": [
+      0.268348579420893,
+      0.3025762514715986
+     ]
+    },
+    "tokens_sent": {
+     "trajectories": 175,
+     "missing": 0,
+     "tokens_sent": 70217079,
+     "ratio_exact_to_tokens_sent": 1.0369812022513782,
+     "ci95": [
+      1.031328543971011,
+      1.042867667648202
+     ]
+    }
+   },
+   "control": false
+  },
+  {
+   "dataset": "sweagent",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "swe-agent",
+   "entry": "20250522_sweagent_claude-4-sonnet-20250514",
+   "summary": {
+    "trajectories": 87,
+    "ci_reportable": true,
+    "final_kind": [
+     "published"
+    ],
+    "calls_exact": 5320,
+    "calls_recon": 5286,
+    "prompt_exact": 139928269,
+    "cached_exact": 135834826,
+    "prompt_recon": 138973851,
+    "cached_recon": 134839796,
+    "U_exact": 4093443,
+    "U_recon": 4134055,
+    "U_ratio": 0.9901762313273529,
+    "cost_ratio": {
+     "0.0": 0.9901762313273529,
+     "0.1": 1.0033426543503325,
+     "0.25": 1.0055000919035946
+    },
+    "R_exact": 0.9707461327917949,
+    "R_recon": 0.9702530010483771,
+    "R_diff_pp": -0.04931317434178073,
+    "total_ratio": 1.0068676084970833,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 26471,
+      "prefix_break": 0,
+      "content_delta": -67083
+     },
+     "share": {
+      "side_thread": -0.6518024229291834,
+      "prefix_break": -0.0,
+      "content_delta": 1.6518024229291834
+     }
+    },
+    "counts": {
+     "matched": 5283,
+     "break_calls": 0,
+     "extra_recon": 3,
+     "absent_other_thread": 0,
+     "absent_no_turn": 37,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      0.9594652951434472,
+      1.0080225704319485
+     ],
+     "cost_ratio": {
+      "0.0": [
+       0.9594652951434472,
+       1.0080225704319485
+      ],
+      "0.1": [
+       0.9935001901287067,
+       1.010101790352684
+      ],
+      "0.25": [
+       0.9994724334528523,
+       1.0104731576877544
+      ]
+     },
+     "R_diff_pp": [
+      -0.14910825943645706,
+      -0.0009156289401496319
+     ],
+     "total_ratio": [
+      1.0026720558523492,
+      1.0108623552946685
+     ]
+    },
+    "tokens_sent": {
+     "trajectories": 87,
+     "missing": 0,
+     "tokens_sent": 3214285,
+     "ratio_exact_to_tokens_sent": 43.53324891849976,
+     "ci95": [
+      38.660720930206686,
+      48.7878888173433
+     ]
+    }
+   },
+   "control": true,
+   "within_tolerance": true
+  },
+  {
+   "dataset": "sweagent",
+   "tokenizer": "qwen3",
+   "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "renderer": "chatml_generic",
+   "keep_reasoning": true,
+   "include_tools": true,
+   "tool_call_separator": "qwen3",
+   "whole_call": false,
+   "level": "entry",
+   "scaffold": "swe-agent",
+   "entry": "20250804_codesweep_sweagent_kimi_k2_instruct",
+   "summary": {
+    "trajectories": 87,
+    "ci_reportable": true,
+    "final_kind": [
+     "published"
+    ],
+    "calls_exact": 2685,
+    "calls_recon": 2697,
+    "prompt_exact": 62212688,
+    "cached_exact": 60082942,
+    "prompt_recon": 62925027,
+    "cached_recon": 60780767,
+    "U_exact": 2129746,
+    "U_recon": 2144260,
+    "U_ratio": 0.9932312312872507,
+    "cost_ratio": {
+     "0.0": 0.9932312312872507,
+     "0.1": 0.9897478657131615,
+     "0.25": 0.9891017171289744
+    },
+    "R_exact": 0.9657666937651046,
+    "R_recon": 0.9659235744149939,
+    "R_diff_pp": 0.01568806498892794,
+    "total_ratio": 0.9886795598832242,
+    "decomposition": {
+     "tokens": {
+      "side_thread": 923,
+      "prefix_break": 0,
+      "content_delta": -15437
+     },
+     "share": {
+      "side_thread": -0.06359377153093565,
+      "prefix_break": -0.0,
+      "content_delta": 1.0635937715309356
+     }
+    },
+    "counts": {
+     "matched": 2681,
+     "break_calls": 0,
+     "extra_recon": 16,
+     "absent_other_thread": 0,
+     "absent_no_turn": 4,
+     "trailing_calls": 0
+    },
+    "ci95": {
+     "U_ratio": [
+      0.9875092236085485,
+      0.9979854133099075
+     ],
+     "cost_ratio": {
+      "0.0": [
+       0.9875092236085485,
+       0.9979854133099075
+      ],
+      "0.1": [
+       0.9863080431199621,
+       0.9936919779670788
+      ],
+      "0.25": [
+       0.9856005550348623,
+       0.9933450842253613
+      ]
+     },
+     "R_diff_pp": [
+      -0.004154143186483605,
+      0.03226786612474497
+     ],
+     "total_ratio": [
+      0.9850664645210323,
+      0.993008772933917
+     ]
+    },
+    "tokens_sent": {
+     "trajectories": 87,
+     "missing": 0,
+     "tokens_sent": 57043718,
+     "ratio_exact_to_tokens_sent": 1.0906141847205681,
+     "ci95": [
+      1.0733135133037388,
+      1.1108356532283907
+     ]
+    }
+   },
+   "control": true,
+   "within_tolerance": false
+  }
+ ],
+ "freeze": "90c2b2e289dc0d186542758f05b7336bc19d4523"
+}
