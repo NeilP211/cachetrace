@@ -37,6 +37,14 @@ def test_fleet_guards_before_data_access(tmp_path, monkeypatch, split):
 @pytest.fixture
 def fleet_input(tmp_path, monkeypatch):
     """Twenty dev sessions of two entries with completion stamps and a shared system prompt."""
+    return make_input(tmp_path, monkeypatch, "dev")
+
+
+def make_input(tmp_path, monkeypatch, split):
+    """Twenty sessions of one split, two entries, verified and censused; main needs FREEZE."""
+    if split == "main":
+        (tmp_path / "results").mkdir(exist_ok=True)
+        (tmp_path / "results" / "FREEZE").write_text("0" * 40 + "\n")
     home = tmp_path / "data"
     home.mkdir()
     (home / "tok").symlink_to(cache_root() / "tok", target_is_directory=True)
@@ -72,22 +80,22 @@ def fleet_input(tmp_path, monkeypatch):
                 calls,
                 flags={"entry": entry},
             )
-            if split_of(t) != "dev":
+            if split_of(t) != split:
                 continue
-            writer.write(t, "dev")
+            writer.write(t, split)
             e = led.entry(entry)
             e.listed += 1
             e.kept += 1
             e.calls += len(t.calls)
             n += 1
     ledger.save(led)
-    verify = CliRunner().invoke(cli.app, ["verify-tokens", "--split", "dev", "--datasets", ds])
+    verify = CliRunner().invoke(cli.app, ["verify-tokens", "--split", split, "--datasets", ds])
     assert verify.exit_code == 0, (verify.output, verify.exception)
     census = CliRunner().invoke(
-        cli.app, ["census", "--split", "dev", "--datasets", ds, "--tokenizers", "qwen3"]
+        cli.app, ["census", "--split", split, "--datasets", ds, "--tokenizers", "qwen3"]
     )
     assert census.exit_code == 0, (census.output, census.exception)
-    return tmp_path / "results" / "dev" / "e6_fleet.json"
+    return tmp_path / "results" / split / "e6_fleet.json"
 
 
 def test_fleet_command_checks_and_writes_rows(fleet_input):

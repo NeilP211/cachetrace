@@ -848,11 +848,15 @@ def fleet(
     scope: str | None = typer.Option(None, "--scope", help="global,session"),
     publish: str | None = typer.Option(None, "--publish", help="done,arrive"),
     seeds: int | None = typer.Option(None, "--seeds", min=1, help="at most this many seeds"),
+    shard: str | None = typer.Option(
+        None, "--shard", help="k/n: compute only shard k of n (1-based) into the work cache"
+    ),
 ) -> None:
     """E6: capacity, eviction, TTL and cross-trajectory sharing on fleets of sessions.
 
     The tier rules in config/experiments.toml choose the grid cells; the options replace axes,
-    so they can only remove cells.
+    so they can only remove cells. With --shard the command computes its share of the cells into
+    the work cache and writes no result file; a run without --shard then collects every cell.
     """
     _guarded(split)
     from .experiments import e6_fleet as e6
@@ -860,6 +864,12 @@ def fleet(
 
     if split not in ("dev", "main"):
         raise typer.BadParameter("fleet requires a single split")
+    shard_kn = None
+    if shard is not None:
+        k, _, n = shard.partition("/")
+        if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
+            raise typer.BadParameter("--shard is k/n with 1 <= k <= n")
+        shard_kn = (int(k) - 1, int(n))
     names = _words(dataset)
     if not set(names).issubset(e6.DATASETS):
         raise typer.BadParameter(f"choose datasets from {e6.DATASETS}")
@@ -893,6 +903,7 @@ def fleet(
         "concurrency": grid["concurrency"],
         "block_sizes": grid["block_sizes"],
         "cache_key": {k: e6._jsonable(v) for k, v in grid.items()},
+        "shard": shard_kn,
     }
     try:
         doc = e6.run(split, names, opts, RESULTS_DIR, typer.echo)
@@ -911,7 +922,7 @@ def fleet(
         n, bad = doc["checks"][key]
         if not n:
             typer.echo(f"{label}: not run")
-            failed |= key != "session_vs_e1_census_json"
+            failed |= key != "session_vs_e1_census_json" and shard_kn is None
         elif bad:
             typer.echo(f"{label}: FAILED ({bad} of {n} fleets differ)")
             failed = True
@@ -923,12 +934,11 @@ def fleet(
             f"simulated requests per second: {t['requests_per_s']:.0f} at B={b} "
             f"({t['requests_simulated']} requests in {t['sim_s']:.1f} s) PROVISIONAL"
         )
-    calib = doc["calibration"]
-    if calib:
+    for ds, calib in (doc.get("calibration_by_dataset") or {}).items():
         for b, v in calib["per_block_size"].items():
             typer.echo(
-                f"calibration B={b}: {v['sim_requests_per_s']:.0f} simulated requests per second, "
-                f"{v['fleet_s_per_request'] * 1e3:.3f} ms per request per fleet over "
+                f"calibration B={b} ({ds}): {v['sim_requests_per_s']:.0f} simulated requests per "
+                f"second, {v['fleet_s_per_request'] * 1e3:.3f} ms per request per fleet over "
                 f"{len(v['settings'])} settings PROVISIONAL"
             )
     est = doc["estimate_main"]
@@ -938,21 +948,51 @@ def fleet(
                 f"grid cells per {ds} cell: core {n.get('core', 0)} "
                 f"sensitivity {n.get('sensitivity', 0)}"
             )
+        for ds, d in est["datasets"].items():
+            parts = " ".join(f"{k} {v:.1f}" for k, v in d["added_s"].items())
+            typer.echo(
+                f"est_main worker-s {ds} (costs of {d['calibrated_on']}): core {d['core_s']:.1f} "
+                f"sensitivity {d['sensitivity_s']:.1f} prepare {d['prepare_s']:.1f} "
+                f"added {parts} PROVISIONAL"
+            )
         for tier, sec in est["by_tier"].items():
             typer.echo(f"est_main_s {tier}: {sec:.1f} PROVISIONAL")
         sizes = est["max_sessions"]
         verdict = "within budget" if est["within_budget"] else "OVER BUDGET"
         typer.echo(
-            f"est_main_s total: {est['est_main_s']:.1f} PROVISIONAL (tiered E6 grid, max_sessions "
-            f"{sizes['recorded']} recorded / {sizes['synthetic']} synthetic, {est['workers']} "
-            f"workers, budget {est['budget_s']} s: {verdict})"
+            f"est_main_s total: {est['est_main_s']:.1f} PROVISIONAL (tiered E6 grid of "
+            f"2026-12-18, max_sessions {sizes['recorded']} recorded / {sizes['synthetic']} "
+            f"synthetic, {est['workers']} workers, budget {est['budget_s']} s: {verdict})"
         )
+        for group, sec in est["added"].items():
+            typer.echo(
+                f"est_main_s {group} (added 2026-12-19, not budgeted): {sec:.1f} PROVISIONAL"
+            )
+        typer.echo(f"est_main_s with added rows: {est['est_main_s_with_added']:.1f} PROVISIONAL")
+    if shard_kn is not None:
+        typer.echo(
+            f"shard {shard_kn[0] + 1}/{shard_kn[1]}: cells computed: {doc['cells_computed']}"
+        )
+        typer.echo(f"elapsed_s: {doc['elapsed_s']:.1f} PROVISIONAL")
+        if failed:
+            raise typer.Exit(1)
+        return
     typer.echo(f"cells computed: {doc['cells_computed']}")
     typer.echo(f"elapsed_s: {doc['elapsed_s']:.1f} PROVISIONAL")
     out = RESULTS_DIR / split / "e6_fleet.json"
     old = json.loads(out.read_text()) if out.exists() else None
     doc["freeze"] = freeze_hash()
-    e6.write_json(out, e6.merge(old, doc))
+    if split == "main":
+        tables = RESULTS_DIR / split / "e6"
+        e6.write_tables(doc["cells"], tables)
+        merged = e6.finish_main(e6.merge(old, e6.slim(doc)), tables)
+        write_compact_json(out, merged)
+        typer.echo(
+            f"written: {tables.relative_to(RESULTS_DIR.parent)}/ "
+            f"({len(merged['rows_files'])} CSV files)"
+        )
+    else:
+        e6.write_json(out, e6.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
     if failed:
         raise typer.Exit(1)
@@ -1271,6 +1311,11 @@ def transform_check(
     doc = {
         "check": "transform_check",
         "split": split,
+        "freeze": freeze_hash(),
+        "seed": None,
+        "dataset_revisions": {
+            dataset: dataset_config(dataset).get("revision", "S3 ETag per file in manifest.jsonl")
+        },
         "dataset": dataset,
         "entry": entry,
         "commit": _git_commit(),
