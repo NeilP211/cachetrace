@@ -410,6 +410,10 @@ file under `src/cachetrace` and `config` is unchanged since the tag or listed in
 unit per dataset under `~/.cache/cachetrace/work/<experiment>/<split>/`, keyed by the package
 source and the normalized store, as E1, E4 and E6 store cells.
 
+The plan is frozen at commit `90c2b2e` (tag `prereg-freeze`). The part 1 main results (E1, E2, E3,
+E5 and the main token checks in `verify_tokens.json`) are in `results/main/`, their figures in
+`results/main/fig/` and tables T1 to T4 in `paper/tables/`.
+
 ## License
 
 MIT for the code. The datasets keep their own terms (see `docs/datasets.md`); only aggregate
