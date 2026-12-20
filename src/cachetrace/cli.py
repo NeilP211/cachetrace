@@ -266,6 +266,12 @@ def _git_commit() -> str | None:
         return None
 
 
+def freeze_hash(results_dir: Path | None = None) -> str | None:
+    """The commit named in results/FREEZE, or None before the freeze."""
+    path = (results_dir or RESULTS_DIR) / "FREEZE"
+    return path.read_text().strip() if path.exists() else None
+
+
 def _guarded(split: str) -> None:
     try:
         freeze_guard(split)
@@ -322,6 +328,11 @@ def verify_tokens(
     split: str = typer.Option("dev", "--split"),
     tokenizer: str = typer.Option("qwen3", "--tokenizer"),
     renderer: str = typer.Option("chatml_generic", "--renderer"),
+    skip_verified: bool = typer.Option(
+        False,
+        "--skip-verified",
+        help="skip a dataset whose recorded run has the same inputs, tokenizer, renderer and code",
+    ),
 ) -> None:
     """Check chunk-wise ids against whole-string ids on every call; write the counts."""
     import hashlib
@@ -339,8 +350,30 @@ def verify_tokens(
     doc = json.loads(out_path.read_text()) if out_path.exists() else {"runs": {}}
     total_calls = total_bad = 0
     t0 = time.perf_counter()
+    code = _tokenizer_code_sha256()
     for ds in [d.strip() for d in datasets.split(",") if d.strip()]:
         r = renderer_for(renderer, dataset_config(ds))
+        key = verification_key(tokenizer, ds, r.id)
+        if skip_verified:
+            old = doc["runs"].get(key, {})
+            inputs = hashlib.sha256()
+            for t in iter_dataset(ds, split):
+                inputs.update(t.dumps().encode())
+            same = {
+                "split": split,
+                "tokenizer_sha256": store.sha256,
+                "inputs_sha256": inputs.hexdigest(),
+                "code_sha256": code,
+                **r.describe(),
+            }
+            if old and all(old.get(k) == v for k, v in same.items()):
+                typer.echo(
+                    f"{ds}: recorded run is current (calls checked: {old['calls_checked']} "
+                    f"mismatches: {old['mismatches']}), skipped"
+                )
+                total_calls += old["calls_checked"]
+                total_bad += old["mismatches"]
+                continue
         calls = bad = n_tok = n_traj = 0
         inputs = hashlib.sha256()
         examples: list[dict] = []
@@ -366,12 +399,13 @@ def verify_tokens(
                 "call of each trajectory and any call that is not a chunk prefix of it); every "
                 "other call's chunk list is checked to be a prefix of the last call's"
             )
-        doc["runs"][verification_key(tokenizer, ds, r.id)] = {
+        doc["runs"][key] = {
             "dataset": ds,
             "split": split,
             "tokenizer": tokenizer,
             "tokenizer_sha256": store.sha256,
             "inputs_sha256": inputs.hexdigest(),
+            "code_sha256": code,
             **r.describe(),
             "trajectories": n_traj,
             "calls_checked": calls,
@@ -396,6 +430,19 @@ def verify_tokens(
     typer.echo(f"written: {out_path.relative_to(RESULTS_DIR.parent)}")
     if total_calls == 0:
         raise typer.Exit(1)
+
+
+def _tokenizer_code_sha256() -> str:
+    """Hash of the code that renders and tokenizes (what a verification run vouches for)."""
+    import hashlib
+
+    from .config import REPO_ROOT
+
+    src = REPO_ROOT / "src" / "cachetrace"
+    digest = hashlib.sha256()
+    for name in ("render.py", "tokens.py"):
+        digest.update((src / name).read_bytes())
+    return digest.hexdigest()
 
 
 def verify_trajectory(t, r, store, last_call: bool = False):
@@ -504,6 +551,7 @@ def census(
         raise typer.Exit(1) from e
     out = RESULTS_DIR / split / "e1_census.json"
     old = json.loads(out.read_text()) if out.exists() else None
+    doc["freeze"] = freeze_hash()
     e1.write_json(out, e1.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
@@ -572,23 +620,51 @@ def provider(
     except pv.ProfileError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
+    from .experiments import workcache
+
     t0 = time.perf_counter()
-    body = e5.run(split, profiles, iter_dataset)
-    elapsed = time.perf_counter() - t0
-    calls_all = sum(e.calls for e in ledger_mod.load("mini_v2").entries.values())
-    calls_split = (
-        sum(len(t.calls) for t in iter_dataset("mini_v2", split)) if split != "all" else calls_all
+    profiles_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    code = workcache.package_sha256()
+    identity = [code, profiles_sha, [workcache.store_sha256(ds) for ds in e5.DATASETS]]
+
+    def compute() -> dict:
+        t = time.perf_counter()
+        body = e5.run(split, profiles, iter_dataset)
+        elapsed = time.perf_counter() - t
+        calls_all = sum(e.calls for e in ledger_mod.load("mini_v2").entries.values())
+        calls_split = (
+            sum(len(t.calls) for t in iter_dataset("mini_v2", split))
+            if split != "all"
+            else calls_all
+        )
+        return {
+            "body": body,
+            "elapsed_s": elapsed,
+            "calls_all": calls_all,
+            "calls_split": calls_split,
+        }
+
+    unit, fresh = workcache.load_or_compute(
+        workcache.unit_path("e5_provider", split, identity), compute
     )
-    est_main = elapsed * (calls_all - calls_split) / calls_split if calls_split else None
+    body = unit["body"]
+    elapsed = time.perf_counter() - t0
+    est_main = workcache.est_main_s([unit]) if split == "dev" else None
     doc = {
         "experiment": "e5_provider",
         "split": split,
         "commit": _git_commit(),
+        "freeze": freeze_hash(),
+        "package_sha256": code,
         "seed": SEED,
         "n_boot": N_BOOT,
         "datasets": list(e5.DATASETS),
         "dataset_revision": "S3 ETag per file, recorded in manifest.jsonl",
-        "profiles_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "dataset_revisions": {
+            ds: dataset_config(ds).get("revision", "S3 ETag per file in manifest.jsonl")
+            for ds in e5.DATASETS
+        },
+        "profiles_sha256": profiles_sha,
         "units": "provider-reported tokens",
         **body,
         "elapsed_s": round(elapsed, 2),
@@ -627,9 +703,10 @@ def provider(
         )
     typer.echo(f"usage_unreliable: {body['flags']['usage_unreliable']}")
     typer.echo(f"prefix check under 95%: {body['flags']['prefix_check_under_95']}")
+    typer.echo(f"cells computed: {int(fresh)}")
     typer.echo(f"elapsed_s: {elapsed:.1f} PROVISIONAL")
     if est_main is not None:
-        typer.echo(f"est_main_s: {est_main:.1f} PROVISIONAL")
+        typer.echo(f"est_main_s: {est_main:.1f} PROVISIONAL (recorded seconds)")
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
@@ -664,6 +741,7 @@ def counterfactual(
         raise typer.Exit(1) from e
     out = RESULTS_DIR / split / "e4_counterfactual.json"
     old = json.loads(out.read_text()) if out.exists() else None
+    doc["freeze"] = freeze_hash()
     e4.write_json(out, e4.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
@@ -695,6 +773,7 @@ def gap(
         raise typer.Exit(1) from e
     out = RESULTS_DIR / split / "e2_gap.json"
     old = json.loads(out.read_text()) if out.exists() else None
+    doc["freeze"] = freeze_hash()
     e2.write_json(out, e2.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
@@ -726,6 +805,7 @@ def breaks_cmd(
         raise typer.Exit(1) from e
     out = RESULTS_DIR / split / "e3_breaks.json"
     old = json.loads(out.read_text()) if out.exists() else None
+    doc["freeze"] = freeze_hash()
     e3.write_json(out, e3.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
@@ -853,6 +933,7 @@ def fleet(
     typer.echo(f"elapsed_s: {doc['elapsed_s']:.1f} PROVISIONAL")
     out = RESULTS_DIR / split / "e6_fleet.json"
     old = json.loads(out.read_text()) if out.exists() else None
+    doc["freeze"] = freeze_hash()
     e6.write_json(out, e6.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
     if failed:

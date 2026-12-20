@@ -19,16 +19,19 @@ import time
 import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import Path
 
 from .. import breaks, ledger, reuse, transforms
 from ..config import CONFIG_DIR, dataset_config
 from ..render import renderer_for
 from ..schema import Trajectory
+from ..stats import SEED
 from ..store import iter_dataset
 from ..tokens import TokenStore
 from . import e1_census as e1
 from . import e2_gap as e2
+from . import workcache
 from .e4_counterfactual import Prompts
 
 DATASETS = ("sweagent", "exgentic_v2", "lmcache")
@@ -275,6 +278,57 @@ def _line(cell: dict) -> str:
     )
 
 
+def _dataset_unit(ds: str, split: str, store, renderer, options: dict, merged: set[str]) -> dict:
+    """Every cell of one dataset: entry cells and, where pooled, harness rows."""
+    t0 = time.perf_counter()
+    prompts = Prompts(store, renderer)
+    rows_by_cell: dict[e1.Cell, list[dict]] = defaultdict(list)
+    calls = 0
+    for t in iter_dataset(ds, split):
+        if len(prompts.memo) > 200_000:
+            prompts.memo.clear()
+        rows_by_cell[e1.Cell.of(t)].append(measure(t, prompts))
+        calls += len(t.calls)
+    cells = []
+    by_scaffold = defaultdict(list)
+    for key in sorted(rows_by_cell, key=lambda k: k.entry):
+        rows = rows_by_cell[key]
+        cell = {**options, "level": "entry", "scaffold": key.scaffold, "entry": key.entry}
+        cell["summary"] = summarize(rows, merged)
+        cell["elision_entry"] = is_elision_cell(cell, rows)
+        cells.append(cell)
+        by_scaffold[key.scaffold].append(key)
+    if ds not in NO_SCAFFOLD_POOL:
+        for scaffold, keys in sorted(by_scaffold.items()):
+            if len(keys) < 2:
+                continue
+            rows = [r for k in keys for r in rows_by_cell[k]]
+            cell = {**options, "level": "scaffold", "scaffold": scaffold}
+            cell.update(entry="all entries", entries=len(keys), summary=summarize(rows, merged))
+            cell["elision_entry"] = False
+            cells.append(cell)
+    return {
+        "cells": cells,
+        "calls_split": calls,
+        "calls_all": sum(e.calls for e in ledger.load(ds).entries.values()),
+        "elapsed_s": time.perf_counter() - t0,
+    }
+
+
+def _injection_unit(ids: str, split: str, store, renderer, options: dict, params: dict) -> dict:
+    t0 = time.perf_counter()
+    trajs = list(iter_dataset(ids, split))
+    calls = sum(len(t.calls) for t in trajs)
+    inj = injection(trajs, store, renderer, params)
+    inj.update(dataset=ids, renderer_options=options)
+    return {
+        "injection": inj,
+        "calls_split": calls,
+        "calls_all": sum(e.calls for e in ledger.load(ids).entries.values()),
+        "elapsed_s": time.perf_counter() - t0,
+    }
+
+
 def run(
     split: str,
     datasets: list[str],
@@ -292,36 +346,21 @@ def run(
     verification = results_dir / split / "verify_tokens.json"
     cells = []
     revisions = {}
-    calls_all = calls_split = 0
+    units = []
+    computed = 0
+    code = workcache.package_sha256()
     for ds in datasets:
         revisions[ds] = dataset_config(ds).get("revision", "S3 ETag per file in manifest.jsonl")
-        calls_all += sum(e.calls for e in ledger.load(ds).entries.values())
         store, renderer, options = _store(ds, split, tokenizer, verification, echo)
-        prompts = Prompts(store, renderer)
-        rows_by_cell: dict[e1.Cell, list[dict]] = defaultdict(list)
-        for t in iter_dataset(ds, split):
-            if len(prompts.memo) > 200_000:
-                prompts.memo.clear()
-            rows_by_cell[e1.Cell.of(t)].append(measure(t, prompts))
-            calls_split += len(t.calls)
-        by_scaffold = defaultdict(list)
-        for key in sorted(rows_by_cell, key=lambda k: k.entry):
-            rows = rows_by_cell[key]
-            cell = {**options, "level": "entry", "scaffold": key.scaffold, "entry": key.entry}
-            cell["summary"] = summarize(rows, merged)
-            cell["elision_entry"] = is_elision_cell(cell, rows)
-            cells.append(cell)
-            by_scaffold[key.scaffold].append(key)
-        if ds not in NO_SCAFFOLD_POOL:
-            for scaffold, keys in sorted(by_scaffold.items()):
-                if len(keys) < 2:
-                    continue
-                rows = [r for k in keys for r in rows_by_cell[k]]
-                cell = {**options, "level": "scaffold", "scaffold": scaffold}
-                cell.update(entry="all entries", entries=len(keys), summary=summarize(rows, merged))
-                cell["elision_entry"] = False
-                cells.append(cell)
-        del store, prompts
+        identity = [code, options, sorted(merged), workcache.store_sha256(ds)]
+        unit, fresh = workcache.load_or_compute(
+            workcache.unit_path("e3_breaks", split, identity),
+            partial(_dataset_unit, ds, split, store, renderer, options, merged),
+        )
+        computed += fresh
+        units.append(unit)
+        cells.extend(unit["cells"])
+        del store
 
     for level in ("entry", "scaffold"):
         for cell in cells:
@@ -344,13 +383,16 @@ def run(
         echo("real-data check: not run (no last_n_observations entry in these datasets)")
 
     ids = cfg["injection_dataset"]
-    calls_all += sum(e.calls for e in ledger.load(ids).entries.values())
-    store, renderer, options = _store(ids, split, tokenizer, verification, echo)
-    trajs = list(iter_dataset(ids, split))
-    calls_split += sum(len(t.calls) for t in trajs)
-    inj = injection(trajs, store, renderer, cfg["injection"])
-    del trajs
-    inj.update(dataset=ids, renderer_options=options)
+    istore, irenderer, ioptions = _store(ids, split, tokenizer, verification, echo)
+    identity = [code, ioptions, cfg["injection"], workcache.store_sha256(ids)]
+    unit, fresh = workcache.load_or_compute(
+        workcache.unit_path("e3_breaks", split, ["injection", *identity]),
+        partial(_injection_unit, ids, split, istore, irenderer, ioptions, cfg["injection"]),
+    )
+    computed += fresh
+    units.append(unit)
+    inj = unit["injection"]
+    del istore
     echo(
         f"injection on {ids}: trajectories {inj['trajectories']} skipped (breaks without an "
         f"injection) {inj['skipped_baseline_breaks']}"
@@ -373,13 +415,17 @@ def run(
         + ("yes" if not bad else f"no (not merged: {', '.join(bad)})")
     )
     elapsed = time.perf_counter() - start
+    echo(f"cells computed: {computed}")
     echo(f"elapsed_s: {elapsed:.1f} PROVISIONAL")
-    if split == "dev" and calls_split:
-        echo(f"est_main_s: {elapsed * (calls_all - calls_split) / calls_split:.1f} PROVISIONAL")
+    est = workcache.est_main_s(units)
+    if split == "dev" and est is not None:
+        echo(f"est_main_s: {est:.1f} PROVISIONAL (recorded seconds per dataset)")
     return {
         "experiment": "e3_breaks",
         "split": split,
         "source_sha256": _source_hash(),
+        "package_sha256": code,
+        "seed": SEED,
         "dataset_revisions": revisions,
         "reference": "input_only",
         "scope": "thread",

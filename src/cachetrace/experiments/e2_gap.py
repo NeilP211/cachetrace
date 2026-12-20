@@ -18,6 +18,7 @@ import hashlib
 import time
 from collections import defaultdict
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,7 @@ from ..stats import MIN_N_FOR_CI, N_BOOT, SEED, cluster_bootstrap, percentile_ci
 from ..store import iter_dataset
 from ..tokens import TokenStore
 from . import e1_census as e1
+from . import workcache
 from .e4_counterfactual import Prompts
 
 DATASETS = ("sweagent", "exgentic_v2", "lmcache")
@@ -237,6 +239,47 @@ def coverage(ds: str, split: str) -> dict:
     return {"trajectories": n, "calls_checked": calls, "inputs_sha256": inputs.hexdigest()}
 
 
+def _dataset_unit(ds: str, split: str, store, renderer, options: dict) -> dict:
+    """Every cell of one dataset: entry cells and, where pooled, harness rows."""
+    t0 = time.perf_counter()
+    prompts = Prompts(store, renderer)
+    rows_by_cell: dict[e1.Cell, list[dict]] = defaultdict(list)
+    n = calls = 0
+    for t in iter_dataset(ds, split):
+        if len(prompts.memo) > 200_000:
+            prompts.memo.clear()
+        rows_by_cell[e1.Cell.of(t)].append(measure(t, prompts, store.tokenizer_id))
+        n += 1
+        calls += len(t.calls)
+    cells = []
+    by_scaffold = defaultdict(list)
+    for key in sorted(rows_by_cell, key=lambda k: k.entry):
+        rows = rows_by_cell[key]
+        cell = {**options, "level": "entry", "scaffold": key.scaffold, "entry": key.entry}
+        cell["summary"] = summarize(rows)
+        cell["control"] = is_control(cell, rows)
+        if cell["control"]:
+            cell["within_tolerance"] = within_tolerance(cell["summary"])
+        cells.append(cell)
+        by_scaffold[key.scaffold].append(key)
+    if ds not in NO_SCAFFOLD_POOL:
+        for scaffold, keys in sorted(by_scaffold.items()):
+            if len(keys) < 2:
+                continue
+            rows = [r for k in keys for r in rows_by_cell[k]]
+            cell = {**options, "level": "scaffold", "scaffold": scaffold}
+            cell.update(entry="all entries", entries=len(keys), summary=summarize(rows))
+            cell["control"] = False
+            cells.append(cell)
+    return {
+        "cells": cells,
+        "trajectories": n,
+        "calls_split": calls,
+        "calls_all": sum(e.calls for e in ledger.load(ds).entries.values()),
+        "elapsed_s": time.perf_counter() - t0,
+    }
+
+
 def run(
     split: str,
     datasets: list[str],
@@ -248,12 +291,12 @@ def run(
     verification = results_dir / split / "verify_tokens.json"
     cells = []
     revisions = {}
-    checked = calls_all = calls_split = 0
-    controls = []
+    units = []
+    computed = 0
+    code = workcache.package_sha256()
     for ds in datasets:
         cfg = dataset_config(ds)
         revisions[ds] = cfg.get("revision", "S3 ETag per file in manifest.jsonl")
-        calls_all += sum(e.calls for e in ledger.load(ds).entries.values())
         renderer = renderer_for("chatml_generic", cfg)
         store = TokenStore(tokenizer, max_entries=10_000)
         options = {"dataset": ds, "tokenizer": tokenizer, "tokenizer_sha256": store.sha256}
@@ -265,35 +308,17 @@ def run(
                 echo(f"{ds} {tokenizer}: {bad} tokenization mismatches, using whole-call encoding")
                 store.whole_call = True
         options["whole_call"] = store.whole_call
-        prompts = Prompts(store, renderer)
-        rows_by_cell: dict[e1.Cell, list[dict]] = defaultdict(list)
-        for t in iter_dataset(ds, split):
-            if len(prompts.memo) > 200_000:
-                prompts.memo.clear()
-            rows_by_cell[e1.Cell.of(t)].append(measure(t, prompts, store.tokenizer_id))
-            checked += 1
-            calls_split += len(t.calls)
-        by_scaffold = defaultdict(list)
-        for key in sorted(rows_by_cell, key=lambda k: k.entry):
-            rows = rows_by_cell[key]
-            cell = {**options, "level": "entry", "scaffold": key.scaffold, "entry": key.entry}
-            cell["summary"] = summarize(rows)
-            cell["control"] = is_control(cell, rows)
-            if cell["control"]:
-                cell["within_tolerance"] = within_tolerance(cell["summary"])
-                controls.append(cell)
-            cells.append(cell)
-            by_scaffold[key.scaffold].append(key)
-        if ds not in NO_SCAFFOLD_POOL:
-            for scaffold, keys in sorted(by_scaffold.items()):
-                if len(keys) < 2:
-                    continue
-                rows = [r for k in keys for r in rows_by_cell[k]]
-                cell = {**options, "level": "scaffold", "scaffold": scaffold}
-                cell.update(entry="all entries", entries=len(keys), summary=summarize(rows))
-                cell["control"] = False
-                cells.append(cell)
-        del store, prompts
+        identity = [code, options, workcache.store_sha256(ds)]
+        path = workcache.unit_path("e2_gap", split, identity)
+        unit, fresh = workcache.load_or_compute(
+            path, partial(_dataset_unit, ds, split, store, renderer, options)
+        )
+        computed += fresh
+        units.append(unit)
+        cells.extend(unit["cells"])
+        del store
+    checked = sum(u["trajectories"] for u in units)
+    controls = [c for c in cells if c["control"]]
 
     for cell in cells:
         if cell["level"] == "entry":
@@ -316,13 +341,16 @@ def run(
     else:
         echo("control cells within 1%: not run (no cache_control cells in these datasets)")
     elapsed = time.perf_counter() - start
+    echo(f"cells computed: {computed}")
     echo(f"elapsed_s: {elapsed:.1f} PROVISIONAL")
-    if split == "dev" and calls_split:
-        echo(f"est_main_s: {elapsed * (calls_all - calls_split) / calls_split:.1f} PROVISIONAL")
+    est = workcache.est_main_s(units)
+    if split == "dev" and est is not None:
+        echo(f"est_main_s: {est:.1f} PROVISIONAL (recorded seconds per dataset)")
     return {
         "experiment": "e2_gap",
         "split": split,
         "source_sha256": _source_hash(),
+        "package_sha256": code,
         "dataset_revisions": revisions,
         "seed": SEED,
         "n_boot": N_BOOT,
