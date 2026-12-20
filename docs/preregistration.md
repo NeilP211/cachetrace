@@ -216,3 +216,21 @@ carries its `tier`.
   synthetic timing only: the lru capacity sweep and the unbounded row.
 - Not run: seeds 20261217 and 20261218, and every combination not listed above.
 - Main-split budget for E6: 4 hours of wall time with 2 workers.
+
+## H4 cross-trajectory clause: session rows in the core tier (dated change, 2026-12-19)
+
+Reason: the clause "the cross-trajectory share of saved tokens differs by more than 3x between
+scaffolds" rests on the session-scope rows, which the 2026-12-18 tiers put in sensitivity only, so
+it could not be scored. Decided from dev-split results and timing only; no main-split E6 result
+existed. Written in `config/experiments.toml` as the core rule `session_core`, before the freeze.
+
+- The unbounded session-scope rows at the cell P4 names are core: concurrency 16, B = 64, seeds
+  20261214, 20261215 and 20261216, gap scale 1, both publish settings, every dataset. The
+  cross-trajectory share is scored there.
+- The session rows at concurrency 64 stay in sensitivity.
+- If the exact within-session prefix computation that the dev check compares against gives the
+  same cached-token counts as the simulator's session rows (the dev check must pass first), the
+  main run may fill these rows from it instead of building session slot tables, and the result
+  file says so.
+- The estimate gate of 14,400 s applies to the 2026-12-18 grid; these rows are estimated and
+  printed separately. A measured main E6 run counts as an overrun only past 6 hours of wall time.
