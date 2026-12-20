@@ -1,6 +1,7 @@
 """F7: hit ratio relative to the unbounded cache vs idle TTL, and gap-scale sensitivity.
 
-Reads results/<split>/e6_fleet.json; writes results/<split>/fig/f7_ttl.{pdf,png}. Left: one
+Reads results/<split>/e6_fleet.json (main: rows from results/main/e6/*.csv); writes
+results/<split>/fig/f7_ttl.{pdf,png}. Left: one
 line per cell with recorded timing (lru, unbounded capacity, the TTL rows, at the concurrency and
 block size where the TTL rows were run). Right: cells with synthetic timing, one line per gap
 scale; empty when no such cell was run.
@@ -9,7 +10,6 @@ scale; empty when no such cell was run.
 from __future__ import annotations
 
 import argparse
-import json
 
 import matplotlib
 
@@ -17,6 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from cachetrace import cli  # noqa: E402
+from cachetrace.experiments import e6_fleet as e6  # noqa: E402
 
 # Okabe-Ito, cycled
 PALETTE = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#F0E442", "#000000"]
@@ -46,7 +47,7 @@ def main() -> None:
     ap.add_argument("--split", default="dev")
     ap.add_argument("--publish", default="done")
     args = ap.parse_args()
-    doc = json.loads((cli.RESULTS_DIR / args.split / "e6_fleet.json").read_text())
+    doc = e6.load_result(cli.RESULTS_DIR, args.split)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 3.6), constrained_layout=True)
     recorded = [c for c in doc["cells"] if c["timing"] == "recorded"]
     for i, cell in enumerate(recorded):

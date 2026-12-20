@@ -3,7 +3,10 @@
 import json
 import math
 import re
+import runpy
+import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 from test_e6_fleet import FLEET, make_input
@@ -175,6 +178,13 @@ def test_main_shards_then_collect(tmp_path, monkeypatch):
     again = CliRunner().invoke(cli.app, [*MAIN, *NARROW])
     assert again.exit_code == 0 and "cells computed: 0" in again.output
     assert {p.name: p.read_bytes() for p in (out.parent / "e6").glob("*.csv")} == before
+    # F6 and F7 read the main rows back from the CSV files.
+    for name in ("f6_capacity", "f7_ttl"):
+        script = Path(__file__).resolve().parents[1] / "figures" / f"{name}.py"
+        monkeypatch.setattr(sys, "argv", [str(script), "--split", "main"])
+        runpy.run_path(str(script), run_name="__main__")
+        assert (out.parent / "fig" / f"{name}.pdf").read_bytes().startswith(b"%PDF")
+        assert (out.parent / "fig" / f"{name}.png").read_bytes().startswith(b"\x89PNG")
 
 
 def test_shard_option_is_checked(tmp_path, monkeypatch):

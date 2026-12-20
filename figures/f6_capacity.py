@@ -1,6 +1,7 @@
 """F6: hit ratio relative to the unbounded cache vs capacity / W, lru and clairvoyant.
 
-Reads results/<split>/e6_fleet.json; writes results/<split>/fig/f6_capacity.{pdf,png}. One
+Reads results/<split>/e6_fleet.json (main: rows from results/main/e6/*.csv); writes
+results/<split>/fig/f6_capacity.{pdf,png}. One
 panel per cell (scaffold and model entry) at one concurrency and block size (default: the P4
 setting, concurrency 16 and B=64, when the run has it); one line per policy and publish setting;
 the band is the range over seeds.
@@ -9,7 +10,6 @@ the band is the range over seeds.
 from __future__ import annotations
 
 import argparse
-import json
 import math
 
 import matplotlib
@@ -18,6 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from cachetrace import cli  # noqa: E402
+from cachetrace.experiments import e6_fleet as e6  # noqa: E402
 
 # Okabe-Ito
 POLICY = {"lru": "#0072B2", "clairvoyant": "#D55E00"}
@@ -55,7 +56,7 @@ def main() -> None:
     ap.add_argument("--concurrency", type=float, default=None)
     ap.add_argument("--block", type=int, default=None)
     args = ap.parse_args()
-    doc = json.loads((cli.RESULTS_DIR / args.split / "e6_fleet.json").read_text())
+    doc = e6.load_result(cli.RESULTS_DIR, args.split)
     conc = pick(doc, "concurrency", args.concurrency, 16)
     block = pick(doc, "block_size", args.block, 64)
     cells = doc["cells"]
