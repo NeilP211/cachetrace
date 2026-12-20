@@ -1,4 +1,4 @@
-"""tools/make_claims.py --check-freeze on a throwaway git repository."""
+"""tools/make_claims.py: --check-freeze on a throwaway git repository, and --check."""
 
 import importlib.util
 import json
@@ -112,3 +112,89 @@ def test_tag_with_main_results_fails(tmp_path):
 def test_missing_tag(tmp_path):
     git(tmp_path, "init", "-q")
     assert mc.check_freeze(tmp_path) == ["tag prereg-freeze does not exist"]
+
+
+# ---------------------------------------------------------------- --check
+
+
+DOC = {
+    "split": "main",
+    "cells": [
+        {"dataset": "d", "entry": "a/b", "summary": {"U_ratio": 3.5, "ci95": {"U_ratio": [3, 4]}}},
+        {"dataset": "d", "entry": "c", "summary": {"U_ratio": 1.0, "flag": True}},
+    ],
+    "p4": {"by_scaffold": {"d:s": {"arrive.lru_W": {"median": 0.97}}}},
+}
+
+
+def test_pointer_selects_list_elements_and_escapes():
+    assert mc.resolve(DOC, "/cells/[dataset=d,entry=a~1b]/summary/U_ratio") == 3.5
+    assert mc.resolve(DOC, "/cells/1/summary/U_ratio") == 1.0
+    assert mc.resolve(DOC, "/p4/by_scaffold/d:s/arrive.lru_W/median") == 0.97
+    for bad in ("/cells/[dataset=d]/summary", "/cells/[entry=z]", "/missing", "cells"):
+        with pytest.raises(KeyError):
+            mc.resolve(DOC, bad)
+
+
+def _claims(r, entries):
+    import yaml
+
+    (r / "results" / "main").mkdir(parents=True, exist_ok=True)
+    (r / "results" / "main" / "x.json").write_text(json.dumps(DOC))
+    (r / "paper").mkdir(exist_ok=True)
+    (r / "paper" / "claims.yaml").write_text(yaml.safe_dump({"claims": entries}))
+
+
+def _claim(cid, hyp, pointer, **extra):
+    base = {
+        "id": cid,
+        "hypothesis": hyp,
+        "text": "v {value:.2f}",
+        "evidence": "results/main/x.json",
+    }
+    return {**base, "pointer": pointer, **extra}
+
+
+def test_check_resolves_every_claim(tmp_path, capsys):
+    good = [
+        _claim(
+            "a",
+            "H1",
+            "/cells/[entry=a~1b]/summary/U_ratio",
+            ci="/cells/[entry=a~1b]/summary/ci95/U_ratio",
+            text="U {value:.1f} ({lo}..{hi})",
+        ),
+        _claim("b", "H2", "/cells/[entry=c]/summary/U_ratio"),
+        _claim("c", "H3", "/cells/1/summary/U_ratio"),
+        _claim("d", "H4", "/p4/by_scaffold/d:s/arrive.lru_W/median"),
+    ]
+    _claims(tmp_path, good)
+    assert mc.main(["--check", "--repo", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "claim: a [H1] U 3.5 (3..4) (results/main/x.json)" in out
+    assert "claims check: ok (4 claims resolved, 0 problems)" in out
+
+
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        (_claim("x", "H1", "/cells/[entry=c]/summary/flag"), "is not a number"),
+        (_claim("x", "H1", "/cells/[entry=zz]/summary/U_ratio"), "matches 0 elements"),
+        (_claim("x", "H1", "/cells/0/summary/U_ratio", ci="/cells/0/summary/U_ratio"), "pair"),
+        (_claim("x", "H1", "/cells/0/summary/U_ratio", text="{nope}"), "does not format"),
+        (_claim("x", "H1", "/a", evidence="results/dev/x.json"), "not a JSON file under"),
+        ({"id": "x", "hypothesis": "H1"}, "lacks text, evidence, pointer"),
+    ],
+)
+def test_check_reports_unresolved_claims(tmp_path, capsys, bad, message):
+    others = [_claim(h, h, "/cells/0/summary/U_ratio") for h in ("H1", "H2", "H3", "H4")]
+    _claims(tmp_path, [*others, bad])
+    assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
+    assert message in capsys.readouterr().out
+
+
+def test_check_needs_every_hypothesis(tmp_path, capsys):
+    _claims(tmp_path, [_claim("a", "H1", "/cells/0/summary/U_ratio")])
+    assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "no claim for H2" in out and "no claim for H4" in out
