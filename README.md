@@ -414,6 +414,29 @@ The plan is frozen at commit `90c2b2e` (tag `prereg-freeze`). The part 1 main re
 E5 and the main token checks in `verify_tokens.json`) are in `results/main/`, their figures in
 `results/main/fig/` and tables T1 to T4 in `paper/tables/`.
 
+Part 2 runs the two grid experiments on main:
+
+```
+make results-part2  # transform check, E4, then E6 as two shard workers and one collecting run
+make figures-part2  # F4, F6, F7 into results/main/fig
+make claims         # make_claims.py --check --check-freeze
+```
+
+E6 on main runs `cachetrace fleet --split main --shard k/2` twice in parallel: each worker takes
+the cells that a longest-first assignment (requests per fleet, from the E1 main census) gives it
+and stores them in the work cache; a run without `--shard` then collects every cell. The main
+rows are written as CSV, one file per dataset and tier under `results/main/e6/` (split by
+concurrency when a file would pass 1 MB), one row per setting and seed. `results/main/e6_fleet.json`
+holds everything else: cells, fleets, the exact checks and the P4 summary (LRU and clairvoyant at
+W and 2W relative to the unbounded row, and the cross-trajectory share of saved tokens, at
+concurrency 16 and B = 64, per cell and per scaffold). `e6_fleet.load_result` and `read_tables`
+rebuild the rows with their seed ranges.
+
+`paper/claims.yaml` holds one entry per number for H1 to H4: a text template, the main-split
+evidence file and a JSON pointer (a `[key=value]` segment selects a list element).
+`make_claims.py --check` fails unless every pointer names a number. Changes made to frozen files
+after the freeze are listed in `docs/deviations.md`.
+
 ## License
 
 MIT for the code. The datasets keep their own terms (see `docs/datasets.md`); only aggregate
