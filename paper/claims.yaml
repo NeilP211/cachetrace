@@ -147,15 +147,15 @@ claims:
   hypothesis: H1
   text: 'lmcache openhands (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
   evidence: results/main/e2_gap.json
-  pointer: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/U_ratio
-  ci: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/ci95/U_ratio
+  pointer: /cells/[dataset=lmcache,entry=openhands~1minimax-m2.5]/summary/U_ratio
+  ci: /cells/[dataset=lmcache,entry=openhands~1minimax-m2.5]/summary/ci95/U_ratio
   preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
 - id: H1c.lmcache.openhands.cost_ratio_r0.1
   hypothesis: H1
   text: 'lmcache openhands: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
   evidence: results/main/e2_gap.json
-  pointer: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/cost_ratio/0.1
-  ci: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/ci95/cost_ratio/0.1
+  pointer: /cells/[dataset=lmcache,entry=openhands~1minimax-m2.5]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=lmcache,entry=openhands~1minimax-m2.5]/summary/ci95/cost_ratio/0.1
 - id: H2.delivery_explicit
   hypothesis: H2
   text: 'Delivery ratio, explicit-breakpoint entries: {value:.4f}'
