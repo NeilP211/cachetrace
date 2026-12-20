@@ -178,14 +178,14 @@ def test_fleet_command_runs_the_whole_tiered_grid(fleet_input):
     assert "longest match over all earlier requests: ok (32 fleets, tolerance 0)" in out
     assert "vs E1 best scope: ok (32 fleets, tolerance 0)" in out
     assert "vs results e1_census.json: ok (32 fleets, tolerance 0)" in out
-    assert "grid cells per mini_v2 cell: core 330 sensitivity 20" in out
+    assert "grid cells per mini_v2 cell: core 336 sensitivity 20" in out
     for tier in ("core", "sensitivity", "prepare", "total"):
         assert f"est_main_s {tier}: " in out
     doc = json.loads(fleet_input.read_text())
     for cell in doc["cells"]:
-        assert cell["grid_cells"] == {"core": 330, "sensitivity": 20}
+        assert cell["grid_cells"] == {"core": 336, "sensitivity": 20}
         tiers = [r["tier"] for r in cell["rows"]]
-        assert tiers.count("core") == 110 and tiers.count("sensitivity") == 20
+        assert tiers.count("core") == 112 and tiers.count("sensitivity") == 20
         assert {f["tier"] for f in cell["fleets"]} == {"core", "sensitivity"}
         assert {s for r in cell["rows"] for s in r["seed"]} == {20261214, 20261215, 20261216}
     est = doc["estimate_main"]

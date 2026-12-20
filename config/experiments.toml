@@ -50,6 +50,20 @@ concurrency = [1, 4, 16, 64, 256]
 seeds = 3
 gap_scale = [1]
 
+# Added 2026-12-19 (lead decision, before the freeze; decided from dev results and timing only):
+# the unbounded session-scope rows at the cell P4 names (concurrency 16, B = 64, three seeds) are
+# core, so the cross-trajectory clause of H4 can be scored. The session rows at concurrency 64
+# stay in sensitivity.
+[[e6.tiers]]
+tier = "core"
+group = "session_core"
+rows = ["session"]
+policies = ["lru"]
+block_sizes = [64]
+concurrency = [16]
+seeds = 3
+gap_scale = [1]
+
 [[e6.tiers]]
 tier = "sensitivity"
 group = "ttl_and_scope"
