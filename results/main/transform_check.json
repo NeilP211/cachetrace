@@ -1,0 +1,26 @@
+{
+ "check": "transform_check",
+ "split": "main",
+ "freeze": "90c2b2e289dc0d186542758f05b7336bc19d4523",
+ "seed": null,
+ "dataset_revisions": {
+  "sweagent": "S3 ETag per file in manifest.jsonl"
+ },
+ "dataset": "sweagent",
+ "entry": "20250511_sweagent_lm_32b",
+ "commit": "fc8e212f3653c231ea19379eaae2479ab62c1836",
+ "transform": "elide_observations",
+ "processor": {
+  "keep_last": 5,
+  "polling": 1
+ },
+ "trajectories": 175,
+ "calls": 7488,
+ "message_exact": 7488,
+ "share": 1.0,
+ "threshold": 0.99,
+ "transform_validated": true,
+ "differences": {},
+ "extra_reconstructed_calls": 63,
+ "trajectories_with_differences": []
+}
