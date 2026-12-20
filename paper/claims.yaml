@@ -1,0 +1,1091 @@
+# Claims of the results pack, one number per entry (H1 to H4; H5 follows the engine run).
+# Every number is read from a main-split result file by tools/make_claims.py --check;
+# text is a template, not prose. 'preregistered' quotes the criterion from
+# docs/preregistration.md; 'note' records a fact the reader needs with the number.
+# Context for all H4 entries: concurrency 16, B = 64, core tier, seeds 20261214 to 20261216.
+claims:
+- id: H1a.U_ratio
+  hypothesis: H1
+  text: 'SWE-agent lm_32b (last_n_observations): U_exact / U_appendonly {value:.4f} (95% CI {lo:.4f} to
+    {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/U_ratio
+  ci: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/ci95/U_ratio
+  preregistered: 'H1(a): U ratio at least 2 and cost ratio at r = 0.1 above 1 with a CI excluding 1; kill:
+    upper CI bound of the U ratio below 1.10'
+- id: H1a.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'SWE-agent lm_32b: C_exact / C_appendonly at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/ci95/cost_ratio/0.1
+  preregistered: 'H1(a): U ratio at least 2 and cost ratio at r = 0.1 above 1 with a CI excluding 1; kill:
+    upper CI bound of the U ratio below 1.10'
+- id: H1a.R_diff_pp
+  hypothesis: H1
+  text: 'SWE-agent lm_32b: R_appendonly - R_exact {value:.2f} pp (95% CI {lo:.2f} to {hi:.2f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/R_diff_pp
+  ci: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/ci95/R_diff_pp
+- id: H1a.trajectories
+  hypothesis: H1
+  text: 'SWE-agent lm_32b: {value} main-split trajectories'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/trajectories
+- id: H1a.prefix_break_share
+  hypothesis: H1
+  text: 'SWE-agent lm_32b: share of U_exact - U_appendonly from prefix breaks {value:.4f}'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/decomposition/share/prefix_break
+- id: H1a.tokens_sent_ratio
+  hypothesis: H1
+  text: 'SWE-agent lm_32b: exact prompt tokens (qwen3) over the run''s own tokens_sent {value:.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/tokens_sent/ratio_exact_to_tokens_sent
+  ci: /cells/[dataset=sweagent,entry=20250511_sweagent_lm_32b]/summary/tokens_sent/ci95
+- id: H1b.sonnet.U_ratio
+  hypothesis: H1
+  text: 'SWE-agent sonnet control (cache_control only): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250522_sweagent_claude-4-sonnet-20250514]/summary/U_ratio
+  ci: /cells/[dataset=sweagent,entry=20250522_sweagent_claude-4-sonnet-20250514]/summary/ci95/U_ratio
+  note: 'Pre-registered control (b): both ratios within 1% of 1. On main the kimi control is outside (control.within_tolerance
+    is false in e2_gap.json); held for a lead decision before any H1 claim enters the pack.'
+- id: H1b.sonnet.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'SWE-agent sonnet control: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250522_sweagent_claude-4-sonnet-20250514]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=sweagent,entry=20250522_sweagent_claude-4-sonnet-20250514]/summary/ci95/cost_ratio/0.1
+  note: 'Pre-registered control (b): both ratios within 1% of 1. On main the kimi control is outside (control.within_tolerance
+    is false in e2_gap.json); held for a lead decision before any H1 claim enters the pack.'
+- id: H1b.kimi.U_ratio
+  hypothesis: H1
+  text: 'SWE-agent kimi control (cache_control only): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250804_codesweep_sweagent_kimi_k2_instruct]/summary/U_ratio
+  ci: /cells/[dataset=sweagent,entry=20250804_codesweep_sweagent_kimi_k2_instruct]/summary/ci95/U_ratio
+  note: 'Pre-registered control (b): both ratios within 1% of 1. On main the kimi control is outside (control.within_tolerance
+    is false in e2_gap.json); held for a lead decision before any H1 claim enters the pack.'
+- id: H1b.kimi.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'SWE-agent kimi control: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=sweagent,entry=20250804_codesweep_sweagent_kimi_k2_instruct]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=sweagent,entry=20250804_codesweep_sweagent_kimi_k2_instruct]/summary/ci95/cost_ratio/0.1
+  note: 'Pre-registered control (b): both ratios within 1% of 1. On main the kimi control is outside (control.within_tolerance
+    is false in e2_gap.json); held for a lead decision before any H1 claim enters the pack.'
+- id: H1c.exgentic_v2.claude_code.U_ratio
+  hypothesis: H1
+  text: 'exgentic_v2 claude_code (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=claude_code]/summary/U_ratio
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=claude_code]/summary/ci95/U_ratio
+  preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
+- id: H1c.exgentic_v2.claude_code.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'exgentic_v2 claude_code: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=claude_code]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=claude_code]/summary/ci95/cost_ratio/0.1
+- id: H1c.exgentic_v2.openai_solo.U_ratio
+  hypothesis: H1
+  text: 'exgentic_v2 openai_solo (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=openai_solo]/summary/U_ratio
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=openai_solo]/summary/ci95/U_ratio
+  preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
+- id: H1c.exgentic_v2.openai_solo.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'exgentic_v2 openai_solo: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=openai_solo]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=openai_solo]/summary/ci95/cost_ratio/0.1
+- id: H1c.exgentic_v2.smolagents_code.U_ratio
+  hypothesis: H1
+  text: 'exgentic_v2 smolagents_code (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=smolagents_code]/summary/U_ratio
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=smolagents_code]/summary/ci95/U_ratio
+  preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
+- id: H1c.exgentic_v2.smolagents_code.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'exgentic_v2 smolagents_code: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=smolagents_code]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=smolagents_code]/summary/ci95/cost_ratio/0.1
+- id: H1c.exgentic_v2.tool_calling.U_ratio
+  hypothesis: H1
+  text: 'exgentic_v2 tool_calling (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling]/summary/U_ratio
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling]/summary/ci95/U_ratio
+  preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
+- id: H1c.exgentic_v2.tool_calling.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'exgentic_v2 tool_calling: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling]/summary/ci95/cost_ratio/0.1
+- id: H1c.exgentic_v2.tool_calling_with_shortlisting.U_ratio
+  hypothesis: H1
+  text: 'exgentic_v2 tool_calling_with_shortlisting (derived transcript): U ratio {value:.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling_with_shortlisting]/summary/U_ratio
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling_with_shortlisting]/summary/ci95/U_ratio
+  preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
+- id: H1c.exgentic_v2.tool_calling_with_shortlisting.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'exgentic_v2 tool_calling_with_shortlisting: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling_with_shortlisting]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=exgentic_v2,level=scaffold,scaffold=tool_calling_with_shortlisting]/summary/ci95/cost_ratio/0.1
+- id: H1c.lmcache.openhands.U_ratio
+  hypothesis: H1
+  text: 'lmcache openhands (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/U_ratio
+  ci: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/ci95/U_ratio
+  preregistered: 'H1(c), secondary: ratio above 1 with a CI excluding 1; never in the headline alone'
+- id: H1c.lmcache.openhands.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'lmcache openhands: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e2_gap.json
+  pointer: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/cost_ratio/0.1
+  ci: /cells/[dataset=lmcache,entry=openhands/minimax-m2.5]/summary/ci95/cost_ratio/0.1
+- id: H2.delivery_explicit
+  hypothesis: H2
+  text: 'Delivery ratio, explicit-breakpoint entries: {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /group_contrast/delivery_explicit
+- id: H2.delivery_other
+  hypothesis: H2
+  text: 'Delivery ratio, implicit or routed entries: {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /group_contrast/delivery_other
+- id: H2.group_difference
+  hypothesis: H2
+  text: 'Delivery difference, explicit minus other, bootstrap over tasks: {value:.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /group_contrast/difference
+  ci: /group_contrast/difference_ci95
+  preregistered: 'Group difference CI including 0: report delivery as uniform'
+  note: usage_unreliable entries are excluded from the contrast (group_contrast.excluded_unreliable)
+- id: H2.group_tasks
+  hypothesis: H2
+  text: 'Tasks in the group contrast: {value}'
+  evidence: results/main/e5_provider.json
+  pointer: /group_contrast/tasks
+- id: H2.claude-4-5-haiku-high.delivery_all
+  hypothesis: H2
+  text: 'claude-4-5-haiku-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-5-haiku-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_claude-4-5-haiku-high/delivery_all/ci95
+- id: H2.claude-4-5-haiku-high.documented_rule_share
+  hypothesis: H2
+  text: 'claude-4-5-haiku-high (documented profile): share of lost tokens matching a documented rule {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-5-haiku-high/documented_rule_share
+  preregistered: 'at least 80% of lost tokens match a documented rule; kill: more than 50% unexplained'
+- id: H2.claude-4-5-opus-high.delivery_all
+  hypothesis: H2
+  text: 'claude-4-5-opus-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-5-opus-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_claude-4-5-opus-high/delivery_all/ci95
+- id: H2.claude-4-5-opus-high.documented_rule_share
+  hypothesis: H2
+  text: 'claude-4-5-opus-high (documented profile): share of lost tokens matching a documented rule {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-5-opus-high/documented_rule_share
+  preregistered: 'at least 80% of lost tokens match a documented rule; kill: more than 50% unexplained'
+- id: H2.claude-4-5-sonnet-high.delivery_all
+  hypothesis: H2
+  text: 'claude-4-5-sonnet-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-5-sonnet-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_claude-4-5-sonnet-high/delivery_all/ci95
+- id: H2.claude-4-6-opus.delivery_all
+  hypothesis: H2
+  text: 'claude-4-6-opus: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-6-opus/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_claude-4-6-opus/delivery_all/ci95
+- id: H2.claude-4-6-opus.documented_rule_share
+  hypothesis: H2
+  text: 'claude-4-6-opus (documented profile): share of lost tokens matching a documented rule {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_claude-4-6-opus/documented_rule_share
+  preregistered: 'at least 80% of lost tokens match a documented rule; kill: more than 50% unexplained'
+- id: H2.deepseek-3-2-high.delivery_all
+  hypothesis: H2
+  text: 'deepseek-3-2-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to
+    {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_deepseek-3-2-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_deepseek-3-2-high/delivery_all/ci95
+  note: flagged usage_unreliable (anomalies over 5% of transitions)
+- id: H2.deepseek-3-2-high.route_change_share
+  hypothesis: H2
+  text: 'deepseek-3-2-high (routed): share of lost tokens at a change of upstream provider {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_deepseek-3-2-high/lost_share/route_change
+- id: H2.gemini-3-flash-high.delivery_all
+  hypothesis: H2
+  text: 'gemini-3-flash-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to
+    {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_gemini-3-flash-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_gemini-3-flash-high/delivery_all/ci95
+- id: H2.gemini-3-pro-high.delivery_all
+  hypothesis: H2
+  text: 'gemini-3-pro-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to
+    {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_gemini-3-pro-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_gemini-3-pro-high/delivery_all/ci95
+- id: H2.glm-5-high.delivery_all
+  hypothesis: H2
+  text: 'glm-5-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_glm-5-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_glm-5-high/delivery_all/ci95
+- id: H2.glm-5-high.route_change_share
+  hypothesis: H2
+  text: 'glm-5-high (routed): share of lost tokens at a change of upstream provider {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_glm-5-high/lost_share/route_change
+- id: H2.gpt-5-2-high.delivery_all
+  hypothesis: H2
+  text: 'gpt-5-2-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_gpt-5-2-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_gpt-5-2-high/delivery_all/ci95
+- id: H2.gpt-5-mini.delivery_all
+  hypothesis: H2
+  text: 'gpt-5-mini: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_gpt-5-mini/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_gpt-5-mini/delivery_all/ci95
+- id: H2.kimi-k2-5-high.delivery_all
+  hypothesis: H2
+  text: 'kimi-k2-5-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_kimi-k2-5-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_kimi-k2-5-high/delivery_all/ci95
+- id: H2.kimi-k2-5-high.route_change_share
+  hypothesis: H2
+  text: 'kimi-k2-5-high (routed): share of lost tokens at a change of upstream provider {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_kimi-k2-5-high/lost_share/route_change
+- id: H2.minimax-2-5-high.delivery_all
+  hypothesis: H2
+  text: 'minimax-2-5-high: delivered / ideal_lo over all transitions {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_minimax-2-5-high/delivery_all/value
+  ci: /entries/20260217_mini-v2.0.0_minimax-2-5-high/delivery_all/ci95
+- id: H2.minimax-2-5-high.route_change_share
+  hypothesis: H2
+  text: 'minimax-2-5-high (routed): share of lost tokens at a change of upstream provider {value:.4f}'
+  evidence: results/main/e5_provider.json
+  pointer: /entries/20260217_mini-v2.0.0_minimax-2-5-high/lost_share/route_change
+- id: H2.retest_difference
+  hypothesis: H2
+  text: 'Test-retest delivery difference (exploratory): {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e5_provider.json
+  pointer: /retest/difference
+  ci: /retest/difference_ci95
+  note: exploratory
+- id: H3.transform_check_share
+  hypothesis: H3
+  text: elide_observations(keep_last=5) reproduces {value:.4f} of lm_32b main calls message for message
+  evidence: results/main/transform_check.json
+  pointer: /share
+  preregistered: 'kill: fewer than 99% of lm_32b calls reproduced without an explanation'
+- id: H3.transform_check_calls
+  hypothesis: H3
+  text: 'lm_32b main calls in the transform check: {value}'
+  evidence: results/main/transform_check.json
+  pointer: /calls
+- id: H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_U
+  hypothesis: H3
+  text: 'mini_v2 mini-swe-agent: elide_k5_b1 vs identity, relative change in U {value:+.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b1/vs_identity/rel_change_U
+  ci: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b1/vs_identity/ci95/rel_change_U
+- id: H3.mini_v2.mini-swe-agent.elide_k5_b5.rel_change_U
+  hypothesis: H3
+  text: 'mini_v2 mini-swe-agent: elide_k5_b5 vs identity, relative change in U {value:+.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b5/vs_identity/rel_change_U
+  ci: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b5/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.mini_v2.mini-swe-agent.elide_k5_b20.rel_change_U
+  hypothesis: H3
+  text: 'mini_v2 mini-swe-agent: elide_k5_b20 vs identity, relative change in U {value:+.4f} (95% CI {lo:.4f}
+    to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b20/vs_identity/rel_change_U
+  ci: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b20/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_total
+  hypothesis: H3
+  text: 'mini_v2 mini-swe-agent: elide_k5_b1 vs identity, relative change in total prompt tokens {value:+.4f}
+    (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b1/vs_identity/rel_change_total
+  ci: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b1/vs_identity/ci95/rel_change_total
+- id: H3.mini_v2.mini-swe-agent.elide_k5_b1.r_star
+  hypothesis: H3
+  text: 'mini_v2 mini-swe-agent: break-even cached-price ratio r* for elide_k5_b1 {value:.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b1/vs_identity/r_star
+  ci: /cells/[dataset=mini_v2,level=scaffold,scaffold=mini-swe-agent]/settings/elide_k5_b1/vs_identity/ci95/r_star
+- id: H3.open_swe_traces.claudecode.elide_k5_b1.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces claudecode: elide_k5_b1 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b1/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b1/vs_identity/ci95/rel_change_U
+- id: H3.open_swe_traces.claudecode.elide_k5_b5.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces claudecode: elide_k5_b5 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b5/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b5/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.claudecode.elide_k5_b20.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces claudecode: elide_k5_b20 vs identity, relative change in U {value:+.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b20/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b20/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.claudecode.elide_k5_b1.rel_change_total
+  hypothesis: H3
+  text: 'open_swe_traces claudecode: elide_k5_b1 vs identity, relative change in total prompt tokens {value:+.4f}
+    (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b1/vs_identity/rel_change_total
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b1/vs_identity/ci95/rel_change_total
+- id: H3.open_swe_traces.claudecode.elide_k5_b1.r_star
+  hypothesis: H3
+  text: 'open_swe_traces claudecode: break-even cached-price ratio r* for elide_k5_b1 {value:.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b1/vs_identity/r_star
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=claudecode]/settings/elide_k5_b1/vs_identity/ci95/r_star
+- id: H3.open_swe_traces.minisweagent.elide_k5_b1.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces minisweagent: elide_k5_b1 vs identity, relative change in U {value:+.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b1/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b1/vs_identity/ci95/rel_change_U
+- id: H3.open_swe_traces.minisweagent.elide_k5_b5.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces minisweagent: elide_k5_b5 vs identity, relative change in U {value:+.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b5/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b5/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.minisweagent.elide_k5_b20.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces minisweagent: elide_k5_b20 vs identity, relative change in U {value:+.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b20/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b20/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.minisweagent.elide_k5_b1.rel_change_total
+  hypothesis: H3
+  text: 'open_swe_traces minisweagent: elide_k5_b1 vs identity, relative change in total prompt tokens
+    {value:+.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b1/vs_identity/rel_change_total
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b1/vs_identity/ci95/rel_change_total
+- id: H3.open_swe_traces.minisweagent.elide_k5_b1.r_star
+  hypothesis: H3
+  text: 'open_swe_traces minisweagent: break-even cached-price ratio r* for elide_k5_b1 {value:.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b1/vs_identity/r_star
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=minisweagent]/settings/elide_k5_b1/vs_identity/ci95/r_star
+- id: H3.open_swe_traces.opencode.elide_k5_b1.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces opencode: elide_k5_b1 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b1/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b1/vs_identity/ci95/rel_change_U
+- id: H3.open_swe_traces.opencode.elide_k5_b5.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces opencode: elide_k5_b5 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b5/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b5/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.opencode.elide_k5_b20.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces opencode: elide_k5_b20 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b20/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b20/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.opencode.elide_k5_b1.rel_change_total
+  hypothesis: H3
+  text: 'open_swe_traces opencode: elide_k5_b1 vs identity, relative change in total prompt tokens {value:+.4f}
+    (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b1/vs_identity/rel_change_total
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b1/vs_identity/ci95/rel_change_total
+- id: H3.open_swe_traces.opencode.elide_k5_b1.r_star
+  hypothesis: H3
+  text: 'open_swe_traces opencode: break-even cached-price ratio r* for elide_k5_b1 {value:.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b1/vs_identity/r_star
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=opencode]/settings/elide_k5_b1/vs_identity/ci95/r_star
+- id: H3.open_swe_traces.openhands.elide_k5_b1.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces openhands: elide_k5_b1 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b1/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b1/vs_identity/ci95/rel_change_U
+- id: H3.open_swe_traces.openhands.elide_k5_b5.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces openhands: elide_k5_b5 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b5/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b5/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.openhands.elide_k5_b20.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces openhands: elide_k5_b20 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b20/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b20/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.openhands.elide_k5_b1.rel_change_total
+  hypothesis: H3
+  text: 'open_swe_traces openhands: elide_k5_b1 vs identity, relative change in total prompt tokens {value:+.4f}
+    (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b1/vs_identity/rel_change_total
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b1/vs_identity/ci95/rel_change_total
+- id: H3.open_swe_traces.openhands.elide_k5_b1.r_star
+  hypothesis: H3
+  text: 'open_swe_traces openhands: break-even cached-price ratio r* for elide_k5_b1 {value:.4f} (95%
+    CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b1/vs_identity/r_star
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=openhands]/settings/elide_k5_b1/vs_identity/ci95/r_star
+- id: H3.open_swe_traces.sweagent.elide_k5_b1.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces sweagent: elide_k5_b1 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b1/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b1/vs_identity/ci95/rel_change_U
+- id: H3.open_swe_traces.sweagent.elide_k5_b5.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces sweagent: elide_k5_b5 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b5/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b5/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.sweagent.elide_k5_b20.rel_change_U
+  hypothesis: H3
+  text: 'open_swe_traces sweagent: elide_k5_b20 vs identity, relative change in U {value:+.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b20/vs_identity/rel_change_U
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b20/vs_identity/ci95/rel_change_U
+  preregistered: 'batching under 10% relative improvement in U: one figure, no claim'
+- id: H3.open_swe_traces.sweagent.elide_k5_b1.rel_change_total
+  hypothesis: H3
+  text: 'open_swe_traces sweagent: elide_k5_b1 vs identity, relative change in total prompt tokens {value:+.4f}
+    (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b1/vs_identity/rel_change_total
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b1/vs_identity/ci95/rel_change_total
+- id: H3.open_swe_traces.sweagent.elide_k5_b1.r_star
+  hypothesis: H3
+  text: 'open_swe_traces sweagent: break-even cached-price ratio r* for elide_k5_b1 {value:.4f} (95% CI
+    {lo:.4f} to {hi:.4f})'
+  evidence: results/main/e4_counterfactual.json
+  pointer: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b1/vs_identity/r_star
+  ci: /cells/[dataset=open_swe_traces,level=scaffold,scaffold=sweagent]/settings/elide_k5_b1/vs_identity/ci95/r_star
+- id: H4.mini_v2.mini-swe-agent.arrive.lru_W.median
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.mini_v2.mini-swe-agent.arrive.lru_W.min
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/arrive.lru_W/min
+- id: H4.mini_v2.mini-swe-agent.done.lru_W.median
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=done: LRU hit ratio at W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.mini_v2.mini-swe-agent.done.lru_W.min
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/done.lru_W/min
+- id: H4.mini_v2.mini-swe-agent.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/arrive.lru_2W/median
+- id: H4.mini_v2.mini-swe-agent.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=arrive: clairvoyant at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.mini_v2.mini-swe-agent.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'mini_v2 mini-swe-agent, publish=arrive: cross-trajectory share of saved tokens, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/mini_v2:mini-swe-agent/arrive.cross_trajectory_share/median
+- id: H4.exgentic_v2.claude_code.arrive.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.claude_code.arrive.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/arrive.lru_W/min
+- id: H4.exgentic_v2.claude_code.done.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=done: LRU hit ratio at W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.claude_code.done.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/done.lru_W/min
+- id: H4.exgentic_v2.claude_code.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/arrive.lru_2W/median
+- id: H4.exgentic_v2.claude_code.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.exgentic_v2.claude_code.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'exgentic_v2 claude_code, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:claude_code/arrive.cross_trajectory_share/median
+- id: H4.exgentic_v2.openai_solo.arrive.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.openai_solo.arrive.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/arrive.lru_W/min
+- id: H4.exgentic_v2.openai_solo.done.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=done: LRU hit ratio at W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.openai_solo.done.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/done.lru_W/min
+- id: H4.exgentic_v2.openai_solo.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/arrive.lru_2W/median
+- id: H4.exgentic_v2.openai_solo.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.exgentic_v2.openai_solo.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'exgentic_v2 openai_solo, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:openai_solo/arrive.cross_trajectory_share/median
+- id: H4.exgentic_v2.smolagents_code.arrive.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.smolagents_code.arrive.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/arrive.lru_W/min
+- id: H4.exgentic_v2.smolagents_code.done.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.smolagents_code.done.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=done: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/done.lru_W/min
+- id: H4.exgentic_v2.smolagents_code.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/arrive.lru_2W/median
+- id: H4.exgentic_v2.smolagents_code.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.exgentic_v2.smolagents_code.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'exgentic_v2 smolagents_code, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:smolagents_code/arrive.cross_trajectory_share/median
+- id: H4.exgentic_v2.tool_calling.arrive.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.tool_calling.arrive.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/arrive.lru_W/min
+- id: H4.exgentic_v2.tool_calling.done.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.tool_calling.done.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/done.lru_W/min
+- id: H4.exgentic_v2.tool_calling.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/arrive.lru_2W/median
+- id: H4.exgentic_v2.tool_calling.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.exgentic_v2.tool_calling.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling/arrive.cross_trajectory_share/median
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.arrive.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=arrive: LRU hit ratio at W over unbounded,
+    median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.arrive.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=arrive: LRU hit ratio at W over unbounded,
+    lowest cell and seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/arrive.lru_W/min
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.done.lru_W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=done: LRU hit ratio at W over unbounded,
+    median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.done.lru_W.min
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=done: LRU hit ratio at W over unbounded,
+    lowest cell and seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/done.lru_W/min
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=arrive: LRU at 2W over unbounded, median
+    over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/arrive.lru_2W/median
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=arrive: clairvoyant at 2W over unbounded,
+    median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.exgentic_v2.tool_calling_with_shortlisting.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'exgentic_v2 tool_calling_with_shortlisting, publish=arrive: cross-trajectory share of saved tokens,
+    median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/exgentic_v2:tool_calling_with_shortlisting/arrive.cross_trajectory_share/median
+- id: H4.lmcache.openhands.arrive.lru_W.median
+  hypothesis: H4
+  text: 'lmcache openhands, publish=arrive: LRU hit ratio at W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.lmcache.openhands.arrive.lru_W.min
+  hypothesis: H4
+  text: 'lmcache openhands, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/arrive.lru_W/min
+- id: H4.lmcache.openhands.done.lru_W.median
+  hypothesis: H4
+  text: 'lmcache openhands, publish=done: LRU hit ratio at W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.lmcache.openhands.done.lru_W.min
+  hypothesis: H4
+  text: 'lmcache openhands, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/done.lru_W/min
+- id: H4.lmcache.openhands.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'lmcache openhands, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/arrive.lru_2W/median
+- id: H4.lmcache.openhands.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'lmcache openhands, publish=arrive: clairvoyant at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.lmcache.openhands.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'lmcache openhands, publish=arrive: cross-trajectory share of saved tokens, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/lmcache:openhands/arrive.cross_trajectory_share/median
+- id: H4.open_swe_traces.claudecode.arrive.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.claudecode.arrive.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/arrive.lru_W/min
+- id: H4.open_swe_traces.claudecode.done.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.claudecode.done.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=done: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/done.lru_W/min
+- id: H4.open_swe_traces.claudecode.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/arrive.lru_2W/median
+- id: H4.open_swe_traces.claudecode.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.open_swe_traces.claudecode.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'open_swe_traces claudecode, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:claudecode/arrive.cross_trajectory_share/median
+- id: H4.open_swe_traces.minisweagent.arrive.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=arrive: LRU hit ratio at W over unbounded, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.minisweagent.arrive.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=arrive: LRU hit ratio at W over unbounded, lowest cell
+    and seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/arrive.lru_W/min
+- id: H4.open_swe_traces.minisweagent.done.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.minisweagent.done.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=done: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/done.lru_W/min
+- id: H4.open_swe_traces.minisweagent.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/arrive.lru_2W/median
+- id: H4.open_swe_traces.minisweagent.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.open_swe_traces.minisweagent.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'open_swe_traces minisweagent, publish=arrive: cross-trajectory share of saved tokens, median
+    over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:minisweagent/arrive.cross_trajectory_share/median
+- id: H4.open_swe_traces.opencode.arrive.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.opencode.arrive.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/arrive.lru_W/min
+- id: H4.open_swe_traces.opencode.done.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.opencode.done.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/done.lru_W/min
+- id: H4.open_swe_traces.opencode.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/arrive.lru_2W/median
+- id: H4.open_swe_traces.opencode.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.open_swe_traces.opencode.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'open_swe_traces opencode, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:opencode/arrive.cross_trajectory_share/median
+- id: H4.open_swe_traces.openhands.arrive.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.openhands.arrive.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/arrive.lru_W/min
+- id: H4.open_swe_traces.openhands.done.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.openhands.done.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/done.lru_W/min
+- id: H4.open_swe_traces.openhands.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/arrive.lru_2W/median
+- id: H4.open_swe_traces.openhands.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.open_swe_traces.openhands.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'open_swe_traces openhands, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:openhands/arrive.cross_trajectory_share/median
+- id: H4.open_swe_traces.sweagent.arrive.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=arrive: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/arrive.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.sweagent.arrive.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=arrive: LRU hit ratio at W over unbounded, lowest cell and
+    seed {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/arrive.lru_W/min
+- id: H4.open_swe_traces.sweagent.done.lru_W.median
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=done: LRU hit ratio at W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/done.lru_W/median
+  preregistered: 'H4: LRU at capacity W reaches at least 95% of the unbounded hit ratio'
+- id: H4.open_swe_traces.sweagent.done.lru_W.min
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=done: LRU hit ratio at W over unbounded, lowest cell and seed
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/done.lru_W/min
+- id: H4.open_swe_traces.sweagent.arrive.lru_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=arrive: LRU at 2W over unbounded, median over cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/arrive.lru_2W/median
+- id: H4.open_swe_traces.sweagent.arrive.clairvoyant_2W.median
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=arrive: clairvoyant at 2W over unbounded, median over cells
+    {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/arrive.clairvoyant_2W/median
+  preregistered: 'H4: the gap to the clairvoyant heuristic closes by 2W'
+- id: H4.open_swe_traces.sweagent.arrive.cross_trajectory_share.median
+  hypothesis: H4
+  text: 'open_swe_traces sweagent, publish=arrive: cross-trajectory share of saved tokens, median over
+    cells {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/by_scaffold/open_swe_traces:sweagent/arrive.cross_trajectory_share/median
+- id: H4.share_ratio.arrive.min
+  hypothesis: H4
+  text: 'Cross-trajectory share across scaffolds, publish=arrive: min {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/share_ratio_max_over_min/arrive/min
+- id: H4.share_ratio.arrive.max
+  hypothesis: H4
+  text: 'Cross-trajectory share across scaffolds, publish=arrive: max {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/share_ratio_max_over_min/arrive/max
+- id: H4.share_ratio.arrive.max_over_min
+  hypothesis: H4
+  text: 'Cross-trajectory share across scaffolds, publish=arrive: max_over_min {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/share_ratio_max_over_min/arrive/max_over_min
+  preregistered: 'H4: differs by more than 3x between scaffolds'
+- id: H4.share_ratio.done.min
+  hypothesis: H4
+  text: 'Cross-trajectory share across scaffolds, publish=done: min {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/share_ratio_max_over_min/done/min
+- id: H4.share_ratio.done.max
+  hypothesis: H4
+  text: 'Cross-trajectory share across scaffolds, publish=done: max {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/share_ratio_max_over_min/done/max
+- id: H4.share_ratio.done.max_over_min
+  hypothesis: H4
+  text: 'Cross-trajectory share across scaffolds, publish=done: max_over_min {value:.4f}'
+  evidence: results/main/e6_fleet.json
+  pointer: /p4/share_ratio_max_over_min/done/max_over_min
+  preregistered: 'H4: differs by more than 3x between scaffolds'
