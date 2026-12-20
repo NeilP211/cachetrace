@@ -158,6 +158,30 @@ def test_counterfactual_end_to_end_resume_and_figure(e4_input, monkeypatch):
     assert (e4_input / "fig" / "f4_counterfactual.png").stat().st_size > 0
 
 
+def test_median_call_interval_reads_the_clock_of_the_source(e4_input):
+    # Fixture calls finish every 40 s (no start times): the clock dynamic_system reads.
+    assert e4.median_call_interval("mini_v2", "dev") == 40.0
+    assert e4.SYNTHETIC_CLOCK == ("open_swe_traces",) and e4.CLOCK_FROM == ("mini_v2", "dev")
+
+
+def test_dynamic_setting_without_call_times_uses_the_synthetic_gap():
+    timed = trajectory(1, 5, "A")
+    untimed = Trajectory(
+        **{**timed.__dict__, "calls": [Call(c.idx, c.input, c.output) for c in timed.calls]}
+    )
+    setting = next(s for s in e4.settings(["dynamic"]) if s.get("where") == "start")
+    renderer = e4.renderer_for("chatml_generic", {})
+    with pytest.raises(ValueError, match="synthetic_gap_s"):
+        e4.apply(setting, untimed, None, renderer)
+    got = e4.apply(setting, untimed, None, renderer, synthetic_gap_s=40.0)
+    want = e4.transforms.dynamic_system(untimed, "start", synthetic_gap_s=40.0)
+    assert [c.input for c in got.calls] == [c.input for c in want.calls]
+    assert got.msgs == want.msgs
+    # Recorded times win over the synthetic gap.
+    timed_got = e4.apply(setting, timed, None, renderer, synthetic_gap_s=40.0)
+    assert timed_got.msgs == e4.transforms.dynamic_system(timed, "start").msgs
+
+
 def test_identity_check_fails_on_a_changed_census(e4_input):
     path = e4_input / "e1_census.json"
     doc = json.loads(path.read_text())

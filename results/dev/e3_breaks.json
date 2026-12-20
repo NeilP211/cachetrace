@@ -1,7 +1,9 @@
 {
  "experiment": "e3_breaks",
  "split": "dev",
- "source_sha256": "166c17de1fb91ce300af5d42345e11b2388a7b47c73d2a5bd6c602dde51d3d15",
+ "source_sha256": "8eb502f6cb2d7a761f0709ff74f5e81c922932ce75e773c91fd3608285aa4bbb",
+ "package_sha256": "ad62f630c08ffdea226687db8c83c9aec90820b87573b20b3d62abb261db9e65",
+ "seed": 20261214,
  "dataset_revisions": {
   "sweagent": "S3 ETag per file in manifest.jsonl",
   "exgentic_v2": "a66623128fe567c67c3cc467642c671a465f8fc2",
@@ -2573,5 +2575,6 @@
    },
    "elision_entry": false
   }
- ]
+ ],
+ "freeze": null
 }

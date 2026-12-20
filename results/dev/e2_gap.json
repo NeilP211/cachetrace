@@ -1,7 +1,8 @@
 {
  "experiment": "e2_gap",
  "split": "dev",
- "source_sha256": "3f8ff9dc4c63d7b41abf95d6be2c5075d7a9e8b0cb64bce646a5a2f75d4f1bdd",
+ "source_sha256": "6bb4b3b9c8d48caa70e9ed39e82be2eac669712d77204ef509ca1823bb66360a",
+ "package_sha256": "ad62f630c08ffdea226687db8c83c9aec90820b87573b20b3d62abb261db9e65",
  "dataset_revisions": {
   "sweagent": "S3 ETag per file in manifest.jsonl",
   "exgentic_v2": "a66623128fe567c67c3cc467642c671a465f8fc2",
@@ -2626,5 +2627,6 @@
    "control": true,
    "within_tolerance": true
   }
- ]
+ ],
+ "freeze": null
 }

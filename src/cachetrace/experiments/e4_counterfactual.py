@@ -42,6 +42,10 @@ WINDOWS = (16_384, 32_768, 65_536)
 TRIGGERS = (32_768, 65_536)
 RATIOS = (0.05, 0.2)
 POSITIONS = ("start", "end", "last_user")
+# Datasets without call times read the dynamic_system clock as idx * gap, with the gap set to the
+# median interval between consecutive calls of this dataset and split (decided on dev, frozen).
+SYNTHETIC_CLOCK = ("open_swe_traces",)
+CLOCK_FROM = ("mini_v2", "dev")
 
 
 def settings(kinds: list[str] | tuple[str, ...] = KINDS) -> list[dict]:
@@ -73,7 +77,26 @@ def skip_reason(setting: dict, renderer: ChatMLGeneric) -> str | None:
     return None
 
 
-def apply(setting: dict, t: Trajectory, store: TokenStore, renderer: ChatMLGeneric) -> Trajectory:
+def median_call_interval(dataset: str, split: str) -> float:
+    """Median time between consecutive calls of a trajectory, on the clock dynamic_system reads
+    (start time, else end time); trajectories with a call lacking both are left out."""
+    gaps: list[float] = []
+    for t in iter_dataset(dataset, split):
+        times = [c.t_start if c.t_start is not None else c.t_end for c in t.calls]
+        if all(x is not None for x in times):
+            gaps += [b - a for a, b in zip(times, times[1:], strict=False)]
+    if not gaps:
+        raise ValueError(f"{dataset} {split}: no consecutive calls with times")
+    return float(np.median(gaps))
+
+
+def apply(
+    setting: dict,
+    t: Trajectory,
+    store: TokenStore,
+    renderer: ChatMLGeneric,
+    synthetic_gap_s: float | None = None,
+) -> Trajectory:
     kind = setting["kind"]
     if kind == "identity":
         return t
@@ -84,7 +107,7 @@ def apply(setting: dict, t: Trajectory, store: TokenStore, renderer: ChatMLGener
     if kind == "compact":
         return transforms.compact(t, setting["trigger_tokens"], setting["ratio"], store, renderer)
     if kind == "dynamic":
-        return transforms.dynamic_system(t, setting["where"])
+        return transforms.dynamic_system(t, setting["where"], synthetic_gap_s=synthetic_gap_s)
     if kind == "reorder":
         return transforms.reorder_tools(t, setting["seed"])
     raise ValueError(f"unknown transform kind {kind!r}")
@@ -127,13 +150,18 @@ def measure(t: Trajectory, prompts: Prompts, tokenizer_id: str) -> list[int]:
 
 
 def measure_all(
-    t: Trajectory, grid: list[dict], store: TokenStore, renderer: ChatMLGeneric
+    t: Trajectory,
+    grid: list[dict],
+    store: TokenStore,
+    renderer: ChatMLGeneric,
+    synthetic_gap_s: float | None = None,
 ) -> dict[str, list[int]]:
     prompts = Prompts(store, renderer)
     out = {}
     for s in grid:
         if skip_reason(s, renderer) is None:
-            out[s["name"]] = measure(apply(s, t, store, renderer), prompts, store.tokenizer_id)
+            changed = apply(s, t, store, renderer, synthetic_gap_s)
+            out[s["name"]] = measure(changed, prompts, store.tokenizer_id)
     return out
 
 
@@ -276,6 +304,15 @@ def run(
                 echo(f"{ds} {tokenizer}: {bad} tokenization mismatches, using whole-call encoding")
                 store.whole_call = True
         options["whole_call"] = store.whole_call
+        if ds in SYNTHETIC_CLOCK and any(s["kind"] == "dynamic" for s in grid):
+            options["synthetic_gap_s"] = median_call_interval(*CLOCK_FROM)
+            options["synthetic_clock_from"] = " ".join(CLOCK_FROM)
+            echo(
+                f"{ds}: no call times, dynamic_system clock is idx * "
+                f"{options['synthetic_gap_s']:.4f} s (median call interval of "
+                f"{options['synthetic_clock_from']})"
+            )
+        gap = options.get("synthetic_gap_s")
         skipped = {s["name"]: r for s in grid if (r := skip_reason(s, renderer))}
         pending = {}
         rows_by_cell: dict[e1.Cell, list[dict]] = {}
@@ -297,7 +334,8 @@ def run(
                 if key not in pending:
                     continue
                 measured[key].update(t.dumps().encode())
-                rows[key].append({"traj_id": t.traj_id, **measure_all(t, grid, store, renderer)})
+                measured_rows = measure_all(t, grid, store, renderer, gap)
+                rows[key].append({"traj_id": t.traj_id, **measured_rows})
                 if len(rows[key]) == sizes[key].total():
                     if measured[key].digest() != fingerprints[key].digest():
                         raise ValueError(f"normalized store changed during E4 for {key}")

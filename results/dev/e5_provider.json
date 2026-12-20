@@ -1,11 +1,15 @@
 {
-  "commit": "4dc758ab9200e5dcaa760fd711441905929d96a9",
+  "commit": "664613e160ab1482d5b1fa51356030fe8d2fed7c",
   "dataset_revision": "S3 ETag per file, recorded in manifest.jsonl",
+  "dataset_revisions": {
+    "mini_v2": "S3 ETag per file in manifest.jsonl",
+    "mini_v2_retest": "S3 ETag per file in manifest.jsonl"
+  },
   "datasets": [
     "mini_v2",
     "mini_v2_retest"
   ],
-  "elapsed_s": 5.48,
+  "elapsed_s": 19.71,
   "entries": {
     "20260217_mini-v2.0.0_claude-4-5-haiku-high": {
       "anomalies": {
@@ -1474,6 +1478,7 @@
       "20260217_mini-v2.0.0_kimi-k2-5-high"
     ]
   },
+  "freeze": null,
   "group_contrast": {
     "available": true,
     "ci_reportable": false,
@@ -1507,6 +1512,7 @@
     "unit": "task"
   },
   "n_boot": 2000,
+  "package_sha256": "ad62f630c08ffdea226687db8c83c9aec90820b87573b20b3d62abb261db9e65",
   "profiles_sha256": "59baf5be76fb060efe14c1713809c68e08f86734be39275c664c3d4c09d90799",
   "provisional_timing": true,
   "retest": {
