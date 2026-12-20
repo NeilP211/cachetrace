@@ -96,6 +96,100 @@ def test_chain_hash_keys_give_the_same_outcomes(reqs, profile):
     assert cache.FastSim(hashed_trace(reqs, 2)).run(profile) == reference.simulate(reqs, profile)
 
 
+def shared_trace(plain):
+    """``plain`` with every key array replaced by a view of the longest key array it is a prefix
+    of, as ``fleet.prepare_session`` shares the block ids of an append-only run."""
+    keys = []
+    for k in plain.keys:
+        longest = max(
+            (o for o in plain.keys if len(o) >= len(k) and np.array_equal(o[: len(k)], k)),
+            key=len,
+        )
+        keys.append(longest[: len(k)])
+    return cache.Trace(
+        plain.block_size,
+        plain.session,
+        plain.idx,
+        plain.t_arrive,
+        plain.t_done,
+        plain.n_prompt,
+        keys,
+    )
+
+
+@settings(max_examples=500, deadline=None)
+@given(fleets(), profiles())
+def test_keys_sharing_buffers_give_the_same_slots_and_outcomes(reqs, profile):
+    plain = cache.Trace.from_requests(reqs, profile.block_size)
+    shared = shared_trace(plain)
+    for scope in ("global", "session"):
+        a, b = cache.FastSim(plain).slots(scope), cache.FastSim(shared).slots(scope)
+        assert a.n == b.n
+        assert np.array_equal(a.parent, b.parent) and np.array_equal(a.depth, b.depth)
+        assert all(np.array_equal(x, y) for x, y in zip(a.chains, b.chains, strict=True))
+    assert cache.FastSim(shared).run(profile) == reference.simulate(reqs, profile)
+
+
+def test_slot_chains_of_a_shared_run_are_views_of_one_buffer():
+    run = np.array([5, 6, 7, 8, 9], dtype=np.uint64)
+    other = np.array([5, 6, 1], dtype=np.uint64)
+    keys = [run[:2], run[:4], run, other, run[:1]]
+    trace = cache.Trace(
+        1,
+        ["a", "a", "a", "b", "c"],
+        [0, 1, 2, 0, 0],
+        [0, 2, 4, 1, 3],
+        [1, 3, 5, 2, 4],
+        [2, 4, 5, 3, 1],
+        keys,
+    )
+    for scope, n in (("global", 6), ("session", 9)):
+        slots = cache.FastSim(trace).slots(scope)
+        assert slots.n == n
+        assert np.shares_memory(slots.chains[0], slots.chains[2])
+        assert np.shares_memory(slots.chains[1], slots.chains[2])
+        assert not np.shares_memory(slots.chains[3], slots.chains[2])
+        assert [len(c) for c in slots.chains] == [2, 4, 5, 3, 1]
+    # Session "c" reads run's buffer but forms its own group, so session slots stay apart.
+    assert not np.shares_memory(slots.chains[4], slots.chains[2])
+    # Global slots are ranks of the distinct ids 1, 5, 6, 7, 8, 9.
+    assert cache.FastSim(trace).slots("global").chains[4].tolist() == [1]
+    assert cache.FastSim(trace).slots("global").chains[2].tolist() == [1, 2, 3, 4, 5]
+
+
+def sorted_next_use(chains, limits, arrive_pos, n_slots):
+    """The index as first built: every (slot, ARRIVE position) pair, sorted by slot then time."""
+    parts = [c[:k] for c, k in zip(chains, limits, strict=True)]
+    flat = np.concatenate(parts) if parts else np.zeros(0, dtype=np.int64)
+    when = np.repeat(np.array(arrive_pos, dtype=np.int64), limits)
+    order = np.lexsort((when, flat))
+    counts = np.bincount(flat, minlength=n_slots)
+    return when[order], np.concatenate(([0], np.cumsum(counts))).astype(np.int64)
+
+
+@settings(max_examples=500, deadline=None)
+@given(
+    fleets(),
+    st.sampled_from([1, 2]),
+    st.sampled_from([0, 1, 3]),
+    st.sampled_from(["global", "session"]),
+)
+def test_next_use_index_equals_the_sorted_construction(reqs, block_size, min_prefill, scope):
+    sim = cache.FastSim(shared_trace(cache.Trace.from_requests(reqs, block_size)))
+    refs = sim.references(scope, min_prefill)
+    slots = sim.slots(scope)
+    limits = [max(m - min_prefill, 0) // block_size for m in sim.trace.n_prompt]
+    positions, start = sorted_next_use(slots.chains, limits, sim.arrive_pos, slots.n)
+    assert np.array_equal(refs.start, start)
+    assert np.array_equal(refs.positions, positions)
+    for slot in range(slots.n):
+        for position in range(-1, len(sim.events) + 1):
+            j = np.searchsorted(positions[start[slot] : start[slot + 1]], position, side="right")
+            hi = start[slot + 1] - start[slot]
+            want = int(positions[start[slot] + j]) if j < hi else float("inf")
+            assert refs.next_after(slot, position) == want
+
+
 def req(session, idx, t0, t1, prompt, out=""):
     return Request(session, idx, t0, t1, len(prompt), tuple(map(ord, prompt + out)))
 
