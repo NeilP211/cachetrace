@@ -266,6 +266,14 @@ def _git_commit() -> str | None:
         return None
 
 
+def write_compact_json(path: Path, doc: dict) -> None:
+    """One-line JSON for the large grids (E1, E4), so each file stays under the 1 MB limit."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, allow_nan=False, separators=(",", ":")) + "\n")
+    tmp.replace(path)
+
+
 def freeze_hash(results_dir: Path | None = None) -> str | None:
     """The commit named in results/FREEZE, or None before the freeze."""
     path = (results_dir or RESULTS_DIR) / "FREEZE"
@@ -562,7 +570,7 @@ def census(
     out = RESULTS_DIR / split / "e1_census.json"
     old = json.loads(out.read_text()) if out.exists() else None
     doc["freeze"] = freeze_hash()
-    e1.write_json(out, e1.merge(old, doc))
+    write_compact_json(out, e1.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 
@@ -752,7 +760,7 @@ def counterfactual(
     out = RESULTS_DIR / split / "e4_counterfactual.json"
     old = json.loads(out.read_text()) if out.exists() else None
     doc["freeze"] = freeze_hash()
-    e4.write_json(out, e4.merge(old, doc))
+    write_compact_json(out, e4.merge(old, doc))
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
 
 

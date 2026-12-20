@@ -149,6 +149,9 @@ def test_counterfactual_end_to_end_resume_and_figure(e4_input, monkeypatch):
     w = a["settings"]["window_65536"]
     assert w["prompt_tokens"] == ident["prompt_tokens"] and w["vs_identity"]["r_star"] is None
     assert "session-" not in (e4_input / "e4_counterfactual.json").read_text()
+    # Both grids are written as compact JSON (one line) so result files stay under 1 MB.
+    for name in ("e4_counterfactual.json", "e1_census.json"):
+        assert (e4_input / name).read_text().count("\n") == 1
     again = runner.invoke(cli.app, ARGS)
     assert again.exit_code == 0 and "cells computed: 0" in again.output
     assert json.loads((e4_input / "e4_counterfactual.json").read_text())["cells"] == doc["cells"]
