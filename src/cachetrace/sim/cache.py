@@ -100,13 +100,34 @@ class Trace:
 
 
 class _Slots:
-    """Dense slot ids for one scope, with the fixed parent and depth of every slot."""
+    """Dense slot ids for one scope, with the fixed parent and depth of every slot.
+
+    Requests of one session whose key arrays start at the same memory with the same dtype and
+    strides read the same values, so the shorter ones are prefixes of the longest. Slot ids
+    are computed once per such group from its longest array and every request's chain is a
+    view of its group's slot ids. Each group member is itself a request, so the distinct ids
+    and the (id, parent, depth) triples are those of all requests: slot ids (ranks of the
+    distinct ids), parents and depths equal those of one array per request.
+    """
 
     def __init__(self, trace: Trace, scope: str) -> None:
-        lengths = np.array([len(k) for k in trace.keys], dtype=np.int64)
+        group_of: dict[tuple, int] = {}
+        longest: list[int] = []
+        member = []
+        for r, (s, k) in enumerate(zip(trace.session, trace.keys, strict=True)):
+            g = group_of.setdefault(
+                (s, k.__array_interface__["data"][0], k.dtype.str, k.strides), len(longest)
+            )
+            if g == len(longest):
+                longest.append(r)
+            elif len(k) > len(trace.keys[longest[g]]):
+                longest[g] = r
+            member.append(g)
+        reps = [trace.keys[r] for r in longest]
+        lengths = np.array([len(k) for k in reps], dtype=np.int64)
         total = int(lengths.sum())
         flat = (
-            np.concatenate([k.astype(np.uint64) for k in trace.keys])
+            np.concatenate([k.astype(np.uint64) for k in reps])
             if total
             else np.zeros(0, dtype=np.uint64)
         )
@@ -114,7 +135,8 @@ class _Slots:
             _, inverse = np.unique(flat, return_inverse=True)
         else:
             ranks = {s: i for i, s in enumerate(sorted(set(trace.session)))}
-            owner = np.repeat(np.array([ranks[s] for s in trace.session], dtype=np.uint64), lengths)
+            owners = [ranks[trace.session[r]] for r in longest]
+            owner = np.repeat(np.array(owners, dtype=np.uint64), lengths)
             _, inverse = np.unique(np.stack([owner, flat], axis=1), axis=0, return_inverse=True)
         inverse = inverse.reshape(-1).astype(np.int64)
         self.n = int(inverse.max()) + 1 if total else 0
@@ -133,7 +155,8 @@ class _Slots:
             and np.array_equal(self.depth[inverse], position + 1)
         ):
             raise ValueError("a block id has two parents: hash collision or malformed keys")
-        self.chains = np.split(inverse, np.cumsum(lengths)[:-1]) if len(lengths) else []
+        rep_chains = np.split(inverse, np.cumsum(lengths)[:-1]) if len(lengths) else []
+        self.chains = [rep_chains[g][: len(k)] for g, k in zip(member, trace.keys, strict=True)]
 
 
 class FastSim:
