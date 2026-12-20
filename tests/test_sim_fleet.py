@@ -170,3 +170,45 @@ def test_fleet_unbounded_arrive_equals_global_lcp():
         )
         got = sum(o.cached_tokens for o in cache.FastSim(f.trace).run(profile))
         assert got == fl.expected_global_cached(f, 2)
+
+
+def test_append_shared_makes_a_run_share_one_buffer():
+    items, run = [], 0
+    for x in ([1, 2], [1, 2, 3], [1, 2, 3, 4], [9], [9, 8]):
+        run = fl.append_shared(items, np.array(x, dtype=np.uint64), run)
+    assert [i.tolist() for i in items] == [[1, 2], [1, 2, 3], [1, 2, 3, 4], [9], [9, 8]]
+    assert all(np.shares_memory(items[j], items[2]) for j in (0, 1))
+    assert np.shares_memory(items[3], items[4])
+    assert not np.shares_memory(items[2], items[3])
+    assert run == 3
+
+
+def test_prepare_session_keys_equal_fresh_hashes_and_share_append_only_runs():
+    from cachetrace.render import ChatMLGeneric
+    from cachetrace.schema import Call, Message, Trajectory
+    from cachetrace.tokens import TokenStore
+
+    msgs = [Message.make("system", "Be brief. " * 20), Message.make("user", "fix it " * 30)]
+    calls = []
+    for k in range(3):
+        calls.append(Call(len(calls), list(range(len(msgs))), len(msgs), None, 10.0 * k))
+        msgs.append(Message.make("assistant", f"step {k} " * 25))
+        msgs.append(Message.make("user", f"result {k} " * 40))
+    # A fourth call drops the first exchange: a new run starts there.
+    keep = [0, 1, *range(4, len(msgs))]
+    calls.append(Call(len(calls), keep, None, None, 40.0))
+    t = Trajectory("s", "d", "sc", None, "b", "t1", "m", "exact", msgs, calls)
+    store, renderer = TokenStore("qwen3"), ChatMLGeneric()
+    s = fl.prepare_session(t, renderer, store, [16, 64])
+    from cachetrace import reuse
+
+    prompts, outputs = reuse.tokenize_calls(t, renderer, store)
+    for b in (16, 64):
+        fresh = [
+            fl.chain_keys(x if y is None else np.concatenate((x, y)), store.tokenizer_id, b)
+            for x, y in zip(prompts, outputs, strict=True)
+        ]
+        assert [k.tolist() for k in s.keys[b]] == [f.tolist() for f in fresh]
+        assert all(np.shares_memory(s.keys[b][j], s.keys[b][2]) for j in (0, 1))
+        assert not np.shares_memory(s.keys[b][3], s.keys[b][2])
+        assert not any(k.flags.writeable for k in s.keys[b])
