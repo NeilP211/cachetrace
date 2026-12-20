@@ -158,18 +158,38 @@ def global_best_lcp(prompts: Sequence[np.ndarray]) -> np.ndarray:
     return out
 
 
+def append_shared(items: list[np.ndarray], x: np.ndarray, run_start: int) -> int:
+    """Append ``x``; if the last item is a prefix of it, the run's items become views of ``x``.
+
+    Values are unchanged; only the buffers are shared. Returns the start of the current run.
+    """
+    last = items[-1] if items else None
+    if last is not None and len(last) <= len(x) and np.array_equal(last, x[: len(last)]):
+        for j in range(run_start, len(items)):
+            items[j] = x[: len(items[j])]
+    else:
+        run_start = len(items)
+    items.append(x)
+    return run_start
+
+
 def prepare_session(
     traj: Trajectory,
     renderer: ChatMLGeneric,
     store: TokenStore,
     block_sizes: Sequence[int],
 ) -> Session:
-    """Tokenize, measure within-trajectory reuse, hash every block size, read the stamps."""
+    """Tokenize, measure within-trajectory reuse, hash every block size, read the stamps.
+
+    Block ids of an append-only run share one read-only buffer per block size, like the
+    prompts: memory grows with the longest call of each run, not with the sum of all calls.
+    """
     prompts, outputs = reuse.tokenize_calls(traj, renderer, store)
     records = reuse.records_from_ids(traj, prompts, outputs, tokenizer_id=store.tokenizer_id)
     lcp_best = np.array([r.lcp_best for r in records], dtype=np.int64)
     n_out = np.array([0 if y is None else len(y) for y in outputs], dtype=np.int64)
     keys: dict[int, list[np.ndarray]] = {b: [] for b in block_sizes}
+    key_runs = dict.fromkeys(block_sizes, 0)
     previous = {b: None for b in block_sizes}
     prev_full = None
     shared_prompts: list[np.ndarray] = []
@@ -179,7 +199,9 @@ def prepare_session(
         shared = 0 if prev_full is None else reuse.lcp(full, prev_full)
         for b in block_sizes:
             seq = block_seq(full, store.tokenizer_id, b, previous[b], shared)
-            keys[b].append(seq.materialize())
+            ids = seq.materialize()
+            ids.setflags(write=False)
+            key_runs[b] = append_shared(keys[b], ids, key_runs[b])
             previous[b] = seq
         prev_full = full
         # Keep one buffer per append-only run: earlier prompts become views of the latest.
