@@ -10,8 +10,8 @@ their exact per-step inputs and the LMCache agentic sessions, the pre-registered
 analysis plan (`docs/preregistration.md`), a generic ChatML renderer, a renderer that runs the D4
 teacher model's own chat template, and a memoized chunk tokenizer for `qwen3`, `o200k` and
 `qwen38`, and the reference cache simulator. Dev results include the tokenization check, the reuse
-census (E1), the append-only gap (E2), the prefix breaks by cause (E3) and the provider delivery
-analysis (E5).
+census (E1), the append-only gap (E2), the prefix breaks by cause (E3), the provider delivery
+analysis (E5) and the engine replay on mlx-lm (E7).
 
 ## Quick start
 
@@ -326,6 +326,38 @@ for committed files and is not committed. The command prints simulated
 requests per second and `est_main_s`, the estimated main-split runtime of the tiered grid by tier
 (core, sensitivity, and the shared tokenization) and in total, against a budget of 14,400 s with 2
 workers (`results/dev/e6_fleet.json`, `estimate_main`). All timings are PROVISIONAL.
+
+## Engine replay (E7)
+
+E7 replays real agent prompts on an inference engine and checks, call by call, that the engine's
+cached token count equals the prediction for that engine. `replay-export` writes the RS1 set in
+slipstream's `slipstream.replay/v1` line format (prompts cut at 6,000 tokens on a shared machine,
+a budget in new prompt tokens, the first 8 output tokens forced) plus a meta file with calls per
+cell. `replay-run` replays it on mlx-lm's `LRUPromptCache` with Qwen3-0.6B-4bit (`--engine mlx`),
+on the stub (`--engine stub`, the reference simulator under the slipstream profile; it tests the
+format and the adapter and is never evidence of agreement), or through the slipstream adapter.
+`replay-compare` predicts every call with `MlxLmTrieModel` (mlx-lm's trie search, fetch, insert
+and eviction rules, read from the pinned source) and reports mismatches by class, the entry-bytes
+check, four negative controls that must each disagree on at least one call, and a held-out TTFT
+fit. Engine rules, the adapter and the selection rules are in `docs/engines.md`.
+
+```
+uv sync --extra engine
+uv run cachetrace fetch-model qwen3_0_6b_4bit
+make replay SPLIT=dev
+```
+
+On dev (`results/dev/e7_replay_mlx.json`, `results/dev/fig/f8_engine.pdf`) the set holds 95
+sessions and 493 calls (1,589,098 prompt tokens). mlx-lm's cached counts equal the prediction on
+all 493 calls (`calls: 493, exact matches: 493, mismatches: 0`) and its entry bytes match on all
+493. The negative controls disagree on 481 (block size 32), 352 (output not cached), 11 (a call
+may reuse its whole prompt) and 101 (session scope) of 493 calls. The TTFT fit on prefill tokens
+gives held-out R^2 0.699 and MAPE 0.261 against R^2 0.081 for prompt length (PROVISIONAL: shared
+machine). Limits of this set: at cut 6,000 every Exgentic Claude Code and
+tool-calling-with-shortlisting cell and both Open-SWE-Traces opencode cells contribute no calls
+(their first prompt is longer; calls per cell are in the meta file), and the SWE-agent elision
+cell has 53 calls and 1 prefix break, so its rule (200 calls, 50 breaks) is `met: false` in the
+meta file; that rule applies to the 12,000-token quiet-machine export.
 
 ## Rendering and tokenization
 
