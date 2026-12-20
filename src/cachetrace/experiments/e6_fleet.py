@@ -1162,10 +1162,11 @@ def p4_cell(cell: dict) -> dict:
 
 
 def p4_summary(cells: list[dict]) -> dict:
-    """P4 per cell, and per dataset and scaffold the median over cells of the seed midpoints.
+    """P4 per cell, and per dataset and scaffold over its cells: the median of the seed
+    midpoints, the smallest seed minimum and the largest seed maximum (keys ``<publish>.<name>``).
 
-    ``share_ratio_max_over_min`` compares the cross-trajectory share between scaffolds (all
-    datasets); it is null when the smallest share is 0.
+    ``share_ratio_max_over_min`` compares the median cross-trajectory share between scaffolds
+    (all datasets); it is null when the smallest share is 0.
     """
     per_cell = {f"{c['dataset']}:{c['entry']}": p4_cell(c) for c in cells}
     groups: dict[str, dict] = defaultdict(lambda: defaultdict(list))
@@ -1174,19 +1175,25 @@ def p4_summary(cells: list[dict]) -> dict:
         for pub, entry in p.items():
             for name, span in entry.items():
                 if name != "seeds" and span:
-                    groups[f"{c['dataset']}:{c['scaffold']}"][f"{pub}/{name}"].append(
-                        (span[0] + span[1]) / 2
-                    )
+                    groups[f"{c['dataset']}:{c['scaffold']}"][f"{pub}.{name}"].append(span)
     by_scaffold = {
-        g: {k: {"median": statistics.median(v), "cells": len(v)} for k, v in sorted(m.items())}
+        g: {
+            k: {
+                "median": statistics.median((lo + hi) / 2 for lo, hi in v),
+                "min": min(lo for lo, _ in v),
+                "max": max(hi for _, hi in v),
+                "cells": len(v),
+            }
+            for k, v in sorted(m.items())
+        }
         for g, m in sorted(groups.items())
     }
     ratios = {}
     for pub in ("arrive", "done"):
         shares = [
-            m[f"{pub}/cross_trajectory_share"]["median"]
+            m[f"{pub}.cross_trajectory_share"]["median"]
             for m in by_scaffold.values()
-            if f"{pub}/cross_trajectory_share" in m
+            if f"{pub}.cross_trajectory_share" in m
         ]
         if shares:
             lo, hi = min(shares), max(shares)

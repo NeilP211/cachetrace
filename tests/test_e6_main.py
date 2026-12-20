@@ -106,7 +106,8 @@ def test_p4_cell_by_hand():
     assert p["cross_trajectory_share"] == [0.25, 0.5]
     assert p["seeds"] == [1, 2]
     s = e6.p4_summary([_cell(rows)])
-    assert s["by_scaffold"]["mini_v2:mini"]["arrive/cross_trajectory_share"]["median"] == 0.375
+    share = s["by_scaffold"]["mini_v2:mini"]["arrive.cross_trajectory_share"]
+    assert share == {"median": 0.375, "min": 0.25, "max": 0.5, "cells": 1}
     assert s["share_ratio_max_over_min"]["arrive"]["max_over_min"] == 1.0
 
 
