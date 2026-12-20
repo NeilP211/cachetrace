@@ -1,5 +1,7 @@
 # Experiment grids. Changing a value here before the freeze is allowed; after it, only with an
 # entry in docs/deviations.md.
+# Subsampling (R9), decided 2026-12-20 before the freeze: no experiment subsamples trajectories;
+# see docs/preregistration.md, "Subsampling".
 
 [e6]
 tokenizer = "qwen3"

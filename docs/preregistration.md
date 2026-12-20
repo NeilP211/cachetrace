@@ -234,3 +234,26 @@ existed. Written in `config/experiments.toml` as the core rule `session_core`, b
   file says so.
 - The estimate gate of 14,400 s applies to the 2026-12-18 grid; these rows are estimated and
   printed separately. A measured main E6 run counts as an overrun only past 6 hours of wall time.
+
+## E4 call clock for datasets without call times (dated change, 2026-12-20)
+
+Reason: D4 (open_swe_traces) records no call times, so `dynamic_system` could not run on it and
+the E4 dev run stopped. Decided before the freeze from the dev failure only; no main-split E4
+result existed.
+
+- On datasets without call times (D4) the clock of `dynamic_system` is `idx * g`, with `g` the
+  median interval between consecutive calls of mini_v2 on the dev split (start time, else end
+  time), computed by `e4_counterfactual.median_call_interval` at run time and written into every
+  D4 cell (`synthetic_gap_s`, `synthetic_clock_from`). D1 keeps its recorded times.
+- The D4 `dynamic_*` rows therefore rest on an assumed call rhythm, like the synthetic timing of
+  E6, and are reported as such.
+
+## Subsampling (R9 of the design, dated decision, 2026-12-20)
+
+Decided before the freeze from dev-split timing only.
+
+- No trajectory subsampling in any experiment. The 1,500-trajectory cap that R9 allows for the E4
+  and E6 grids would only change D4 cells (every D1, D2, D3 and D5 cell is smaller); E6 fleets
+  are already capped at 1,000 sessions for D4 by the 2026-12-18 tiers, and the 2026-12-19 lead
+  decision forbids cutting the E6 grid to fit time. The `est_main_s` values printed by
+  `make dev-all` before the freeze are recorded with the run.
