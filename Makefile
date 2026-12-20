@@ -1,4 +1,4 @@
-.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay
+.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 figures-part2 claims test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -130,3 +130,25 @@ figures-part1:
 
 tables-part1:
 	uv run python tools/make_tables.py T1 T2 T3 T4
+
+# ---------------------------------------------------------------- main run (part 2)
+
+# E4, then E6 as two worker processes (one shard each, cells assigned longest first), then one
+# run without shards that collects every cell from the work cache and writes the result files.
+# Every step is resumable: finished cells come from the work cache.
+E6_DATASETS = mini_v2,exgentic_v2,lmcache,open_swe_traces
+FLEET_MAIN = uv run cachetrace fleet --split main --dataset $(E6_DATASETS)
+results-part2:
+	uv run cachetrace transform-check --dataset sweagent --entry 20250511_sweagent_lm_32b --split main
+	uv run cachetrace counterfactual --split main --datasets mini_v2,open_swe_traces
+	$(FLEET_MAIN) --shard 1/2 & w1=$$!; $(FLEET_MAIN) --shard 2/2; s2=$$?; wait $$w1; s1=$$?; \
+		test $$s1 -eq 0 && test $$s2 -eq 0
+	$(FLEET_MAIN)
+
+figures-part2:
+	uv run python figures/f4_counterfactual.py --split main
+	uv run python figures/f6_capacity.py --split main
+	uv run python figures/f7_ttl.py --split main
+
+claims:
+	uv run python tools/make_claims.py --check --check-freeze
