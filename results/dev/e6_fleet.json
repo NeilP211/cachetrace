@@ -82,6 +82,26 @@
     ]
    },
    {
+    "tier": "core",
+    "group": "session_core",
+    "rows": [
+     "session"
+    ],
+    "policies": [
+     "lru"
+    ],
+    "block_sizes": [
+     64
+    ],
+    "concurrency": [
+     16
+    ],
+    "seeds": 3,
+    "gap_scale": [
+     1
+    ]
+   },
+   {
     "tier": "sensitivity",
     "group": "ttl_and_scope",
     "rows": [
@@ -171,14 +191,14 @@
    0
   ]
  },
- "rows_with_overflow_counts": 168,
+ "rows_with_overflow_counts": 192,
  "cells_computed": 12,
- "elapsed_s": 228.8237781249918,
+ "elapsed_s": 301.89142075000564,
  "throughput": {
   "64": {
-   "requests_simulated": 726705,
-   "sim_s": 179.17880190897267,
-   "requests_per_s": 4055.753204383989,
+   "requests_simulated": 775152,
+   "sim_s": 233.4817350680678,
+   "requests_per_s": 3319.9684753671077,
    "provisional": true
   }
  },
@@ -189,80 +209,80 @@
   "per_block_size": {
    "16": {
     "requests": 1680,
-    "build_s_per_request": 2.0482393059258658e-06,
+    "build_s_per_request": 2.7863595234867673e-06,
     "prepare_s_per_request": {
-     "slots/global": 0.00020975171130322408
+     "slots/global": 0.0002446050845243181
     },
     "settings": {
-     "done/global/x=0.25/lru/ttl=none": 0.00013956334344887485,
-     "done/global/x=0.5/lru/ttl=none": 0.000244740897635763,
-     "done/global/x=1.0/lru/ttl=none": 0.0004081939238295447,
-     "done/global/x=2.0/lru/ttl=none": 0.00029237482619161407,
-     "done/global/x=4.0/lru/ttl=none": 9.100714288208456e-05,
-     "done/global/x=inf/lru/ttl=none": 5.9947147625886525e-05,
-     "arrive/global/x=0.25/lru/ttl=none": 0.00016121423631418674,
-     "arrive/global/x=0.5/lru/ttl=none": 0.00025633363097551324,
-     "arrive/global/x=1.0/lru/ttl=none": 0.0003985185267949765,
-     "arrive/global/x=2.0/lru/ttl=none": 0.00037458650771267935,
-     "arrive/global/x=4.0/lru/ttl=none": 9.846170592243739e-05,
-     "arrive/global/x=inf/lru/ttl=none": 6.917351191597326e-05
+     "done/global/x=0.25/lru/ttl=none": 0.00018555992023937593,
+     "done/global/x=0.5/lru/ttl=none": 0.0003062703869069256,
+     "done/global/x=1.0/lru/ttl=none": 0.00048332378451699956,
+     "done/global/x=2.0/lru/ttl=none": 0.0004007499505903633,
+     "done/global/x=4.0/lru/ttl=none": 0.0001388689982160854,
+     "done/global/x=inf/lru/ttl=none": 9.007720714829962e-05,
+     "arrive/global/x=0.25/lru/ttl=none": 0.00022055592798140078,
+     "arrive/global/x=0.5/lru/ttl=none": 0.0003015479910702977,
+     "arrive/global/x=1.0/lru/ttl=none": 0.00048124754464966133,
+     "arrive/global/x=2.0/lru/ttl=none": 0.0005892238339324,
+     "arrive/global/x=4.0/lru/ttl=none": 0.0002694979166682017,
+     "arrive/global/x=inf/lru/ttl=none": 0.00014227244524330933
     },
-    "sim_requests_per_s": 4279.80339948233,
-    "fleet_s_per_request": 0.0028704394095430395
+    "sim_requests_per_s": 3113.8089449567083,
+    "fleet_s_per_request": 0.003962693749998011
    },
    "64": {
     "requests": 1680,
-    "build_s_per_request": 2.322941076099163e-06,
+    "build_s_per_request": 3.4827380919263567e-06,
     "prepare_s_per_request": {
-     "slots/global": 4.7581249999070894e-05,
-     "slots/session": 0.0004034120285636856,
-     "references/global": 6.194206369054016e-05
+     "slots/global": 7.453387916896082e-05,
+     "slots/session": 0.0005992403523816306,
+     "references/global": 9.646542678508143e-05
     },
     "settings": {
-     "done/global/x=0.25/lru/ttl=none": 3.8336805370081924e-05,
-     "done/global/x=0.25/clairvoyant/ttl=none": 7.032641366268286e-05,
-     "done/global/x=0.5/lru/ttl=none": 6.34643356967163e-05,
-     "done/global/x=0.5/clairvoyant/ttl=none": 0.00012119233631113145,
-     "done/global/x=1.0/lru/ttl=none": 9.888330830671337e-05,
-     "done/global/x=1.0/clairvoyant/ttl=none": 0.00019198201903020075,
-     "done/global/x=2.0/lru/ttl=none": 8.925813509406345e-05,
-     "done/global/x=2.0/clairvoyant/ttl=none": 0.00016110840775322035,
-     "done/global/x=4.0/lru/ttl=none": 3.572356190055698e-05,
-     "done/global/x=4.0/clairvoyant/ttl=none": 4.6670585704435193e-05,
-     "done/global/x=inf/lru/ttl=none": 2.5597445208058203e-05,
-     "arrive/global/x=0.25/lru/ttl=none": 4.6008506545885685e-05,
-     "arrive/global/x=0.25/clairvoyant/ttl=none": 8.287775299755767e-05,
-     "arrive/global/x=0.5/lru/ttl=none": 6.808576429085362e-05,
-     "arrive/global/x=0.5/clairvoyant/ttl=none": 0.00012405071902321652,
-     "arrive/global/x=1.0/lru/ttl=none": 9.917497501148665e-05,
-     "arrive/global/x=1.0/clairvoyant/ttl=none": 0.0001808086309340849,
-     "arrive/global/x=2.0/lru/ttl=none": 0.0001051396333163471,
-     "arrive/global/x=2.0/clairvoyant/ttl=none": 0.0001735999506005707,
-     "arrive/global/x=4.0/lru/ttl=none": 3.599169167933897e-05,
-     "arrive/global/x=4.0/clairvoyant/ttl=none": 4.406004466415782e-05,
-     "arrive/global/x=inf/lru/ttl=none": 4.2859821405727416e-05,
-     "done/global/x=inf/lru/ttl=30.0": 4.0221279743404704e-05,
-     "done/global/x=inf/lru/ttl=300.0": 4.089434521683004e-05,
-     "done/global/x=inf/lru/ttl=3600.0": 2.3678522051167895e-05,
-     "done/session/x=inf/lru/ttl=none": 2.2341914882417768e-05,
-     "arrive/global/x=inf/lru/ttl=30.0": 4.1511532756322554e-05,
-     "arrive/global/x=inf/lru/ttl=300.0": 4.127490118705845e-05,
-     "arrive/global/x=inf/lru/ttl=3600.0": 2.5058010699770723e-05,
-     "arrive/session/x=inf/lru/ttl=none": 2.3643601196540874e-05
+     "done/global/x=0.25/lru/ttl=none": 5.804863572155314e-05,
+     "done/global/x=0.25/clairvoyant/ttl=none": 0.00010706728631443444,
+     "done/global/x=0.5/lru/ttl=none": 0.0001014582833314697,
+     "done/global/x=0.5/clairvoyant/ttl=none": 0.00019752172618263145,
+     "done/global/x=1.0/lru/ttl=none": 0.00015154742082986993,
+     "done/global/x=1.0/clairvoyant/ttl=none": 0.00023946068928732228,
+     "done/global/x=2.0/lru/ttl=none": 0.00010922700892565662,
+     "done/global/x=2.0/clairvoyant/ttl=none": 0.00017932926606417388,
+     "done/global/x=4.0/lru/ttl=none": 4.286894821104527e-05,
+     "done/global/x=4.0/clairvoyant/ttl=none": 5.3455976783533556e-05,
+     "done/global/x=inf/lru/ttl=none": 2.9642559526283072e-05,
+     "arrive/global/x=0.25/lru/ttl=none": 5.4404638095071454e-05,
+     "arrive/global/x=0.25/clairvoyant/ttl=none": 0.00011082924107280892,
+     "arrive/global/x=0.5/lru/ttl=none": 7.836510416208988e-05,
+     "arrive/global/x=0.5/clairvoyant/ttl=none": 0.0001587908232111312,
+     "arrive/global/x=1.0/lru/ttl=none": 0.00012130153749499836,
+     "arrive/global/x=1.0/clairvoyant/ttl=none": 0.00024018125000328013,
+     "arrive/global/x=2.0/lru/ttl=none": 0.00014283345714093663,
+     "arrive/global/x=2.0/clairvoyant/ttl=none": 0.00023474583333500917,
+     "arrive/global/x=4.0/lru/ttl=none": 4.2900074411244574e-05,
+     "arrive/global/x=4.0/clairvoyant/ttl=none": 5.743025774011455e-05,
+     "arrive/global/x=inf/lru/ttl=none": 3.1654960713196834e-05,
+     "done/session/x=inf/lru/ttl=none": 2.9641344042916206e-05,
+     "arrive/session/x=inf/lru/ttl=none": 3.0485639875959825e-05,
+     "done/global/x=inf/lru/ttl=30.0": 5.176398809410221e-05,
+     "done/global/x=inf/lru/ttl=300.0": 5.164010416635955e-05,
+     "done/global/x=inf/lru/ttl=3600.0": 3.1846899409650916e-05,
+     "arrive/global/x=inf/lru/ttl=30.0": 5.5672717852368285e-05,
+     "arrive/global/x=inf/lru/ttl=300.0": 5.9360739284048103e-05,
+     "arrive/global/x=inf/lru/ttl=3600.0": 3.649863571072707e-05
     },
-    "sim_requests_per_s": 11042.564211793542,
-    "fleet_s_per_request": 0.002783375173194578
+    "sim_requests_per_s": 8196.240498219087,
+    "fleet_s_per_request": 0.003758151909520772
    }
   }
  },
  "estimate_main": {
-  "est_main_s": 13963.280730612205,
+  "est_main_s": 19316.548338208995,
   "by_tier": {
-   "core": 11680.2015911165,
-   "sensitivity": 1494.6428310329259,
-   "prepare": 788.4363084627782
+   "core": 16194.517254971639,
+   "sensitivity": 2026.977481821455,
+   "prepare": 1095.0536014159024
   },
-  "within_budget": true,
+  "within_budget": false,
   "workers": 2,
   "budget_s": 14400,
   "max_sessions": {
@@ -271,19 +291,19 @@
   },
   "grid_cells": {
    "exgentic_v2": {
-    "core": 330,
+    "core": 336,
     "sensitivity": 20
    },
    "lmcache": {
-    "core": 330,
+    "core": 336,
     "sensitivity": 20
    },
    "mini_v2": {
-    "core": 330,
+    "core": 336,
     "sensitivity": 20
    },
    "open_swe_traces": {
-    "core": 330,
+    "core": 336,
     "sensitivity": 44
    }
   },
@@ -294,9 +314,9 @@
     "fleets_per_cell": 16,
     "main_requests_per_fleet_sum": 198941.00000000003,
     "main_calls": 198941.00000000003,
-    "core_s": 6218.7202970209355,
-    "sensitivity_s": 609.6625446307315,
-    "prepare_s": 273.9842907071059
+    "core_s": 8622.211900053444,
+    "sensitivity_s": 836.2479801620452,
+    "prepare_s": 380.5348397198555
    },
    "lmcache": {
     "timing": "recorded",
@@ -304,9 +324,9 @@
     "fleets_per_cell": 16,
     "main_requests_per_fleet_sum": 8729.000000000002,
     "main_calls": 8729.000000000002,
-    "core_s": 272.86084554061586,
-    "sensitivity_s": 26.750364942780294,
-    "prepare_s": 12.02169926552258
+    "core_s": 378.3196408762718,
+    "sensitivity_s": 36.69232897610092,
+    "prepare_s": 16.69685291576205
    },
    "mini_v2": {
     "timing": "recorded",
@@ -314,9 +334,9 @@
     "fleets_per_cell": 16,
     "main_requests_per_fleet_sum": 101841.0,
     "main_calls": 101841.0,
-    "core_s": 3183.4598889565677,
-    "sensitivity_s": 312.0957631043289,
-    "prepare_s": 140.25683066789836
+    "core_s": 4413.844718350372,
+    "sensitivity_s": 428.0883807142964,
+    "prepare_s": 194.8017181571913
    },
    "open_swe_traces": {
     "timing": "synthetic",
@@ -324,12 +344,12 @@
     "fleets_per_cell": 18,
     "main_requests_per_fleet_sum": 437803.8409171768,
     "main_calls": 835462.0000000001,
-    "core_s": 13685.362150714882,
-    "sensitivity_s": 2040.776989388011,
-    "prepare_s": 1150.6097962850297
+    "core_s": 18974.65825066319,
+    "sensitivity_s": 2752.9262737904673,
+    "prepare_s": 1598.0737920389959
    }
   },
-  "build_s_per_call": 0.001377213800609758,
+  "build_s_per_call": 0.00191280248777203,
   "datasets_without_dev_cells": [],
   "assumption": "seconds per request measured on the calibration fleet apply to every dataset and fleet size; work divides evenly over the workers; PROVISIONAL"
  },
@@ -350,7 +370,7 @@
    "calls_in_cell": 1680,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -840,6 +860,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      40690969,
+      40690969,
+      40690969
+     ],
+     "w_tokens": [
+      144170.5257936958,
+      147382.3600845441,
+      138289.22135290585
+     ],
+     "cached": [
+      39731200,
+      39731200,
+      39731200
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9764132183728532,
+      0.9764132183728532,
+      0.9764132183728532
+     ],
+     "R_range": [
+      0.9764132183728532,
+      0.9764132183728532
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -1396,6 +1487,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      40690969,
+      40690969,
+      40690969
+     ],
+     "w_tokens": [
+      144170.5257936958,
+      147382.3600845441,
+      138289.22135290585
+     ],
+     "cached": [
+      39731200,
+      39731200,
+      39731200
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9764132183728532,
+      0.9764132183728532,
+      0.9764132183728532
+     ],
+     "R_range": [
+      0.9764132183728532,
+      0.9764132183728532
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -1429,7 +1591,7 @@
    "calls_in_cell": 888,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -1919,6 +2081,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      14886805,
+      14886805,
+      14886805
+     ],
+     "w_tokens": [
+      109695.30499512657,
+      97093.29264706177,
+      90433.71478450048
+     ],
+     "cached": [
+      14296960,
+      14296960,
+      14296960
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9603779991744367,
+      0.9603779991744367,
+      0.9603779991744367
+     ],
+     "R_range": [
+      0.9603779991744367,
+      0.9603779991744367
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -2475,6 +2708,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      14886805,
+      14886805,
+      14886805
+     ],
+     "w_tokens": [
+      109695.30499512657,
+      97093.29264706177,
+      90433.71478450048
+     ],
+     "cached": [
+      14296960,
+      14296960,
+      14296960
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9603779991744367,
+      0.9603779991744367,
+      0.9603779991744367
+     ],
+     "R_range": [
+      0.9603779991744367,
+      0.9603779991744367
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -2508,7 +2812,7 @@
    "calls_in_cell": 1490,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -2998,6 +3302,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      30176061,
+      30176061,
+      30176061
+     ],
+     "w_tokens": [
+      134494.40876776667,
+      137837.8473378637,
+      128415.57492667068
+     ],
+     "cached": [
+      29349568,
+      29349568,
+      29349568
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9726109713259129,
+      0.9726109713259129,
+      0.9726109713259129
+     ],
+     "R_range": [
+      0.9726109713259129,
+      0.9726109713259129
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -3554,6 +3929,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      30176061,
+      30176061,
+      30176061
+     ],
+     "w_tokens": [
+      134494.40876776667,
+      137837.8473378637,
+      128415.57492667068
+     ],
+     "cached": [
+      29349568,
+      29349568,
+      29349568
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9726109713259129,
+      0.9726109713259129,
+      0.9726109713259129
+     ],
+     "R_range": [
+      0.9726109713259129,
+      0.9726109713259129
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -3587,7 +4033,7 @@
    "calls_in_cell": 835,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -4077,6 +4523,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      10624789,
+      10624789,
+      10624789
+     ],
+     "w_tokens": [
+      75329.89312551182,
+      77002.8627758209,
+      72265.86936755586
+     ],
+     "cached": [
+      10214656,
+      10214656,
+      10214656
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9613984804780594,
+      0.9613984804780594,
+      0.9613984804780594
+     ],
+     "R_range": [
+      0.9613984804780594,
+      0.9613984804780594
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -4633,6 +5150,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      10624789,
+      10624789,
+      10624789
+     ],
+     "w_tokens": [
+      75329.89312551182,
+      77002.8627758209,
+      72265.86936755586
+     ],
+     "cached": [
+      10214656,
+      10214656,
+      10214656
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9613984804780594,
+      0.9613984804780594,
+      0.9613984804780594
+     ],
+     "R_range": [
+      0.9613984804780594,
+      0.9613984804780594
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -4666,7 +5254,7 @@
    "calls_in_cell": 2059,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -5156,6 +5744,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      59897100,
+      59897100,
+      59897100
+     ],
+     "w_tokens": [
+      234901.0511331402,
+      252731.33338384604,
+      185065.01582665855
+     ],
+     "cached": [
+      58612416,
+      58612416,
+      58612416
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.978551816365066,
+      0.978551816365066,
+      0.978551816365066
+     ],
+     "R_range": [
+      0.978551816365066,
+      0.978551816365066
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -5712,6 +6371,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      59897100,
+      59897100,
+      59897100
+     ],
+     "w_tokens": [
+      234901.0511331402,
+      252731.33338384604,
+      185065.01582665855
+     ],
+     "cached": [
+      58612416,
+      58612416,
+      58612416
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.978551816365066,
+      0.978551816365066,
+      0.978551816365066
+     ],
+     "R_range": [
+      0.978551816365066,
+      0.978551816365066
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -5745,7 +6475,7 @@
    "calls_in_cell": 1463,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -6235,6 +6965,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      31469299,
+      31469299,
+      31469299
+     ],
+     "w_tokens": [
+      75021.8894747866,
+      76487.5187959106,
+      90056.53353283678
+     ],
+     "cached": [
+      30502912,
+      30502912,
+      30502912
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9692911176699551,
+      0.9692911176699551,
+      0.9692911176699551
+     ],
+     "R_range": [
+      0.9692911176699551,
+      0.9692911176699551
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -6791,6 +7592,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      31469299,
+      31469299,
+      31469299
+     ],
+     "w_tokens": [
+      75021.8894747866,
+      76487.5187959106,
+      90056.53353283678
+     ],
+     "cached": [
+      30502912,
+      30502912,
+      30502912
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9692911176699551,
+      0.9692911176699551,
+      0.9692911176699551
+     ],
+     "R_range": [
+      0.9692911176699551,
+      0.9692911176699551
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -6824,7 +7696,7 @@
    "calls_in_cell": 1409,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -7314,6 +8186,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      34475731,
+      34475731,
+      34475731
+     ],
+     "w_tokens": [
+      194730.731203606,
+      167234.76101211,
+      157140.85118711824
+     ],
+     "cached": [
+      33468288,
+      33468288,
+      33468288
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9707781975674424,
+      0.9707781975674424,
+      0.9707781975674424
+     ],
+     "R_range": [
+      0.9707781975674424,
+      0.9707781975674424
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -7870,6 +8813,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      34475731,
+      34475731,
+      34475731
+     ],
+     "w_tokens": [
+      194730.731203606,
+      167234.76101211,
+      157140.85118711824
+     ],
+     "cached": [
+      33468288,
+      33468288,
+      33468288
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9707781975674424,
+      0.9707781975674424,
+      0.9707781975674424
+     ],
+     "R_range": [
+      0.9707781975674424,
+      0.9707781975674424
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -7903,7 +8917,7 @@
    "calls_in_cell": 1961,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -8393,6 +9407,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      54883664,
+      54883664,
+      54883664
+     ],
+     "w_tokens": [
+      201303.20541553653,
+      205013.67643004528,
+      158779.77740649035
+     ],
+     "cached": [
+      53786368,
+      53786368,
+      53786368
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.980006874176622,
+      0.980006874176622,
+      0.980006874176622
+     ],
+     "R_range": [
+      0.980006874176622,
+      0.980006874176622
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -8949,6 +10034,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      54883664,
+      54883664,
+      54883664
+     ],
+     "w_tokens": [
+      201303.20541553653,
+      205013.67643004528,
+      158779.77740649035
+     ],
+     "cached": [
+      53786368,
+      53786368,
+      53786368
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.980006874176622,
+      0.980006874176622,
+      0.980006874176622
+     ],
+     "R_range": [
+      0.980006874176622,
+      0.980006874176622
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -8982,7 +10138,7 @@
    "calls_in_cell": 956,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -9472,6 +10628,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      13482820,
+      13482820,
+      13482820
+     ],
+     "w_tokens": [
+      34165.36279631619,
+      32921.20870843062,
+      32297.466595428225
+     ],
+     "cached": [
+      13002048,
+      13002048,
+      13002048
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9643418810011556,
+      0.9643418810011556,
+      0.9643418810011556
+     ],
+     "R_range": [
+      0.9643418810011556,
+      0.9643418810011556
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -10028,6 +11255,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      13482820,
+      13482820,
+      13482820
+     ],
+     "w_tokens": [
+      34165.36279631619,
+      32921.20870843062,
+      32297.466595428225
+     ],
+     "cached": [
+      13002048,
+      13002048,
+      13002048
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9643418810011556,
+      0.9643418810011556,
+      0.9643418810011556
+     ],
+     "R_range": [
+      0.9643418810011556,
+      0.9643418810011556
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -10061,7 +11359,7 @@
    "calls_in_cell": 455,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -10551,6 +11849,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      5168888,
+      5168888,
+      5168888
+     ],
+     "w_tokens": [
+      66106.62549955434,
+      67718.03662609354,
+      63172.95781251207
+     ],
+     "cached": [
+      4786304,
+      4786304,
+      4786304
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9259833062739994,
+      0.9259833062739994,
+      0.9259833062739994
+     ],
+     "R_range": [
+      0.9259833062739994,
+      0.9259833062739994
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -11107,6 +12476,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      5168888,
+      5168888,
+      5168888
+     ],
+     "w_tokens": [
+      66106.62549955434,
+      67718.03662609354,
+      63172.95781251207
+     ],
+     "cached": [
+      4786304,
+      4786304,
+      4786304
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9259833062739994,
+      0.9259833062739994,
+      0.9259833062739994
+     ],
+     "R_range": [
+      0.9259833062739994,
+      0.9259833062739994
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -11140,7 +12580,7 @@
    "calls_in_cell": 1425,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -11630,6 +13070,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      34573780,
+      34573780,
+      34573780
+     ],
+     "w_tokens": [
+      125639.12471877373,
+      127875.39052529898,
+      121492.78719966917
+     ],
+     "cached": [
+      33737408,
+      33737408,
+      33737408
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9758090668709062,
+      0.9758090668709062,
+      0.9758090668709062
+     ],
+     "R_range": [
+      0.9758090668709062,
+      0.9758090668709062
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -12186,6 +13697,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      34573780,
+      34573780,
+      34573780
+     ],
+     "w_tokens": [
+      125639.12471877373,
+      127875.39052529898,
+      121492.78719966917
+     ],
+     "cached": [
+      33737408,
+      33737408,
+      33737408
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9758090668709062,
+      0.9758090668709062,
+      0.9758090668709062
+     ],
+     "R_range": [
+      0.9758090668709062,
+      0.9758090668709062
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -12219,7 +13801,7 @@
    "calls_in_cell": 1528,
    "static_prefix_tokens": 35,
    "grid_cells": {
-    "core": 42
+    "core": 48
    },
    "fleets": [
     {
@@ -12709,6 +14291,77 @@
      "policy": "lru",
      "ttl_s": "none",
      "scope": "global",
+     "publish": "arrive",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      29873848,
+      29873848,
+      29873848
+     ],
+     "w_tokens": [
+      145175.13853707598,
+      164415.47957525245,
+      113596.35519112289
+     ],
+     "cached": [
+      29108864,
+      29108864,
+      29108864
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9743928535754751,
+      0.9743928535754751,
+      0.9743928535754751
+     ],
+     "R_range": [
+      0.9743928535754751,
+      0.9743928535754751
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
      "publish": "arrive",
      "seed": [
       20261214,
@@ -13265,6 +14918,77 @@
       1.0,
       1.0
      ]
+    },
+    {
+     "tier": "core",
+     "group": "session_core",
+     "note": null,
+     "concurrency": 16,
+     "gap_scale": null,
+     "block_size": 64,
+     "capacity_x": "inf",
+     "policy": "lru",
+     "ttl_s": "none",
+     "scope": "session",
+     "publish": "done",
+     "seed": [
+      20261214,
+      20261215,
+      20261216
+     ],
+     "prompt_tokens": [
+      29873848,
+      29873848,
+      29873848
+     ],
+     "w_tokens": [
+      145175.13853707598,
+      164415.47957525245,
+      113596.35519112289
+     ],
+     "cached": [
+      29108864,
+      29108864,
+      29108864
+     ],
+     "evicted": [
+      0,
+      0,
+      0
+     ],
+     "overflow_blocks": [
+      0,
+      0,
+      0
+     ],
+     "expired": [
+      0,
+      0,
+      0
+     ],
+     "capacity_blocks": [
+      null,
+      null,
+      null
+     ],
+     "R": [
+      0.9743928535754751,
+      0.9743928535754751,
+      0.9743928535754751
+     ],
+     "R_range": [
+      0.9743928535754751,
+      0.9743928535754751
+     ],
+     "R_rel_ideal": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "R_rel_ideal_range": [
+      1.0,
+      1.0
+     ]
     }
    ],
    "checks": {
@@ -13282,5 +15006,6 @@
     ]
    }
   }
- ]
+ ],
+ "freeze": null
 }
