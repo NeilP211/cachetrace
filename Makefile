@@ -1,4 +1,4 @@
-.PHONY: test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay
+.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -80,3 +80,53 @@ replay:
 	uv run --extra engine cachetrace replay-run --engine mlx --trace ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz
 	uv run cachetrace replay-compare --engine mlx --trace ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz --negative-controls
 	uv run python figures/f8_engine.py --split $(SPLIT) --engine mlx
+
+# ---------------------------------------------------------------- freeze and main run (part 1)
+
+# E1 runs qwen3 and o200k on every dataset, and qwen38 with the teacher's template on D4 only.
+E1_DATASETS = mini_v2,exgentic_v2,sweagent,lmcache,open_swe_traces
+FLEET_CHECK = --dataset mini_v2 --concurrency 16 --capacity-x 0.5,1,2,inf --policy lru,clairvoyant --block 64
+
+# Every experiment on dev at the code about to be frozen; each prints est_main_s (PROVISIONAL).
+# E6 runs the M7 check cell, which prints the estimate for the whole tiered grid.
+dev-all:
+	uv run cachetrace census --split dev --datasets $(E1_DATASETS) --tokenizers qwen3,o200k
+	uv run cachetrace census --split dev --datasets open_swe_traces --tokenizers qwen38 --renderer native_jinja
+	uv run cachetrace gap --split dev
+	uv run cachetrace breaks --split dev
+	uv run cachetrace provider --split dev
+	uv run cachetrace counterfactual --split dev --datasets mini_v2,open_swe_traces
+	uv run cachetrace fleet --split dev $(FLEET_CHECK)
+
+# Tag the committed plan, then write and commit results/FREEZE with the tagged commit.
+freeze:
+	@test -z "$$(git status --porcelain)" || { echo "commit everything before the freeze"; exit 1; }
+	@test ! -e results/FREEZE || { echo "results/FREEZE exists already"; exit 1; }
+	@test -z "$$(git ls-files results/main)" || { echo "main results exist already"; exit 1; }
+	git tag prereg-freeze
+	git rev-list -n1 prereg-freeze > results/FREEZE
+	git add results/FREEZE
+	git commit -m "Freeze the analysis plan"
+	git push origin HEAD prereg-freeze
+
+# E5, E2, E3 and E1 on the main split, cheapest first. Every step is resumable: token checks
+# whose recorded run is current are skipped and finished cells come from the work cache.
+VERIFY_MAIN = uv run cachetrace verify-tokens --split main --skip-verified
+results-part1:
+	$(VERIFY_MAIN) --datasets mini_v2,sweagent,lmcache,exgentic_v2 --tokenizer qwen3
+	uv run cachetrace provider --split main
+	uv run cachetrace gap --split main
+	uv run cachetrace breaks --split main
+	$(VERIFY_MAIN) --datasets open_swe_traces --tokenizer qwen3
+	uv run cachetrace census --split main --datasets $(E1_DATASETS) --tokenizers qwen3,o200k
+	$(VERIFY_MAIN) --datasets open_swe_traces --tokenizer qwen38 --renderer native_jinja
+	uv run cachetrace census --split main --datasets open_swe_traces --tokenizers qwen38 --renderer native_jinja
+
+figures-part1:
+	uv run python figures/f1_census.py --split main
+	uv run python figures/f2_gap.py --split main
+	uv run python figures/f3_breaks.py --split main
+	uv run python figures/f5_provider.py --split main
+
+tables-part1:
+	uv run python tools/make_tables.py T1 T2 T3 T4
