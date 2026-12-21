@@ -236,6 +236,49 @@ def test_clairvoyant_sees_a_reference_whose_hit_was_below_the_minimum():
     assert cache.simulate(reqs, profile) == want
 
 
+def finished_run(reqs, profile):
+    """The finished ``_Run`` of ``profile`` over ``reqs``, so its heaps can be inspected."""
+    sim = cache.FastSim(cache.Trace.from_requests(reqs, profile.block_size))
+    refs = (
+        sim.references(profile.scope, profile.min_prefill)
+        if profile.policy == "clairvoyant"
+        else None
+    )
+    run = cache._Run(sim, profile, refs)
+    return run, run.run()
+
+
+def test_clairvoyant_without_ttl_keeps_no_lru_heap():
+    """The lru heap is read only by the lru victim and by TTL expiry, so a clairvoyant run
+    without a TTL must not fill it: every eviction pushed one entry that was never popped,
+    which held about 0.6 GB per run on a 200-session main fleet."""
+    profile = EngineProfile(
+        "t",
+        block_size=1,
+        capacity_blocks=5,
+        policy="clairvoyant",
+        min_prefill=0,
+        cache_output=False,
+        publish="done",
+    )
+    reqs = [req(f"s{i}", 0, 2 * i, 2 * i + 1, chr(97 + i % 3) + "xyz" * 3) for i in range(30)]
+    run, out = finished_run(reqs, profile)
+    assert sum(o.evicted for o in out) > 100
+    assert run.lru == []
+    assert out == reference.simulate(reqs, profile)
+    lru_run, lru_out = finished_run(reqs, replace(profile, policy="lru"))
+    assert lru_run.lru and lru_out == reference.simulate(reqs, replace(profile, policy="lru"))
+
+
+@settings(max_examples=500, deadline=None)
+@given(fleets(), profiles(policy=st.just("clairvoyant")))
+def test_lru_heap_is_filled_only_when_a_rule_reads_it(reqs, profile):
+    run, out = finished_run(reqs, profile)
+    if profile.ttl_s is None:
+        assert run.lru == []
+    assert out == reference.simulate(reqs, profile)
+
+
 def test_trace_rejects_inconsistent_keys():
     # Slot 7 claims two different parents: a collision or a malformed trace.
     trace = cache.Trace(1, ["a", "b"], [0, 0], [0.0, 1.0], [0.5, 1.5], [2, 2], [[1, 7], [2, 7]])
