@@ -19,7 +19,8 @@ differential test in ``tests/test_sim_cache.py``). Differences are only in repre
   reference; a leaf's next reference changes only at an ARRIVE that references it, where it
   is either pinned or refreshed, and a popped entry whose reference has passed is re-pushed.
 - TTL expiry pops the lru heap while its oldest live leaf is stale. Unpinned blocks are never
-  older than their descendants, so this removes exactly the stale unpinned blocks.
+  older than their descendants, so this removes exactly the stale unpinned blocks. A
+  ``clairvoyant`` run without a TTL never reads the lru heap, so it does not fill it.
 """
 
 from __future__ import annotations
@@ -221,6 +222,9 @@ class _Run:
         self.n_present = 0
         self.n_pinned = 0
         self.lru: list[tuple] = []
+        # Only the lru victim and TTL expiry read the lru heap; without them it would grow by
+        # one entry per push and never be popped.
+        self.keep_lru = refs is None or profile.ttl_s is not None
         self.clair: list[tuple] | None = [] if refs is not None else None
         self.refs = refs
         self.held: dict[int, int] = {}
@@ -366,10 +370,11 @@ class _Run:
         )
 
     def push(self, slot: int) -> None:
-        heapq.heappush(
-            self.lru,
-            (float(self.stamp[slot]), -int(self.depth[slot]), int(self.release[slot]), slot),
-        )
+        if self.keep_lru:
+            heapq.heappush(
+                self.lru,
+                (float(self.stamp[slot]), -int(self.depth[slot]), int(self.release[slot]), slot),
+            )
         if self.clair is not None:
             self.push_clairvoyant(slot)
 
