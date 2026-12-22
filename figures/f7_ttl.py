@@ -56,7 +56,7 @@ def main() -> None:
     ap.add_argument("--publish", default="done")
     args = ap.parse_args()
     doc = e6.load_result(cli.RESULTS_DIR, args.split)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 3.6), constrained_layout=True)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 7.5), constrained_layout=True)
     recorded = [c for c in doc["cells"] if c["timing"] == "recorded"]
     for i, cell in enumerate(recorded):
         pts = ttl_points(cell, args.publish, None)
@@ -109,7 +109,9 @@ def main() -> None:
         )
     for ax in (ax1, ax2):
         if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=6, frameon=False, ncol=2, loc="lower right")
+            ax.legend(
+                fontsize=6, frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.15)
+            )
     fig.suptitle(
         f"split={doc['split']}; publish={args.publish}; lru, unbounded "
         "capacity at the concurrency and B of the TTL rows; band: range over seeds",

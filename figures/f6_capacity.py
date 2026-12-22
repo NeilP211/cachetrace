@@ -117,7 +117,7 @@ def main() -> None:
     for ext in ("pdf", "png"):
         p = out / f"f6_capacity.{ext}"
         meta = {"CreationDate": None} if ext == "pdf" else {"Software": None}
-        fig.savefig(p, dpi=150 if ext == "png" else None, metadata=meta)
+        fig.savefig(p, dpi=120 if ext == "png" else None, metadata=meta)
         print(f"written: {p.relative_to(cli.RESULTS_DIR.parent)}")
 
 
