@@ -8,7 +8,7 @@
  },
  "dataset": "sweagent",
  "entry": "20250511_sweagent_lm_32b",
- "commit": "fc8e212f3653c231ea19379eaae2479ab62c1836",
+ "commit": "6ae716466c58c0f0b72ef8b64228d9f18bcadeb1",
  "transform": "elide_observations",
  "processor": {
   "keep_last": 5,
