@@ -25,6 +25,14 @@ PREFIX = "20260217_mini-v2.0.0_"
 NO_TTL = 2.0e4  # where the "no TTL" point is drawn on the log axis
 
 
+def cell_label(cell: dict) -> str:
+    """Dataset, scaffold and entry; the scaffold is left out when the entry already names it."""
+    entry = cell["entry"].removeprefix(PREFIX)
+    if entry.startswith(f"{cell['scaffold']}/"):
+        return f"{cell['dataset']} {entry}"
+    return f"{cell['dataset']} {cell['scaffold']} {entry}"
+
+
 def ttl_points(cell: dict, publish: str, gap_scale):
     """Sorted [(ttl, lo, hi)] for one cell; the unbounded row stands for no TTL."""
     pts = []
@@ -64,7 +72,7 @@ def main() -> None:
             lw=1,
             marker="o",
             ms=3,
-            label=f"{cell['dataset']} {cell['entry'].removeprefix(PREFIX)}",
+            label=cell_label(cell),
         )
     synthetic = [c for c in doc["cells"] if c["timing"] == "synthetic"]
     for i, cell in enumerate(synthetic):

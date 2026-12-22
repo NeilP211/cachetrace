@@ -26,6 +26,14 @@ DASH = {"done": "-", "arrive": "--"}
 PREFIX = "20260217_mini-v2.0.0_"
 
 
+def cell_label(cell: dict) -> str:
+    """Dataset, scaffold and entry; the scaffold is left out when the entry already names it."""
+    entry = cell["entry"].removeprefix(PREFIX)
+    if entry.startswith(f"{cell['scaffold']}/"):
+        return f"{cell['dataset']} {entry}"
+    return f"{cell['dataset']} {cell['scaffold']} {entry}"
+
+
 def pick(doc: dict, key: str, wanted, preferred):
     """The requested value of a row field, else the preferred one if present, else the smallest."""
     have = sorted({r[key] for c in doc["cells"] for r in c["rows"]})
@@ -85,7 +93,7 @@ def main() -> None:
         ax.set_xscale("log", base=2)
         ax.set_ylim(0, 1.02)
         ax.grid(alpha=0.3)
-        ax.set_title(f"{cell['dataset']} {cell['entry'].removeprefix(PREFIX)}", fontsize=8)
+        ax.set_title(cell_label(cell), fontsize=7)
         ax.set_xlabel("capacity / W")
         ax.set_ylabel("hit ratio / unbounded")
     for ax in list(axes.flat)[len(cells) :]:
@@ -109,7 +117,7 @@ def main() -> None:
     for ext in ("pdf", "png"):
         p = out / f"f6_capacity.{ext}"
         meta = {"CreationDate": None} if ext == "pdf" else {"Software": None}
-        fig.savefig(p, dpi=200 if ext == "png" else None, metadata=meta)
+        fig.savefig(p, dpi=150 if ext == "png" else None, metadata=meta)
         print(f"written: {p.relative_to(cli.RESULTS_DIR.parent)}")
 
 
