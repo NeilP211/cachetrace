@@ -1106,10 +1106,15 @@ def load_result(results_dir: Path, split: str) -> dict:
     doc = json.loads((results_dir / split / "e6_fleet.json").read_text())
     if split != "main":
         return doc
-    rows = {(c["dataset"], c["entry"]): c["rows"] for c in read_tables(results_dir / split / "e6")}
+    rows = {_cell_id(c): c["rows"] for c in read_tables(results_dir / split / "e6")}
     for c in doc["cells"]:
-        c["rows"] = rows.get((c["dataset"], c["entry"]), [])
+        c["rows"] = rows.get(_cell_id(c), [])
     return doc
+
+
+def _cell_id(cell: dict) -> str:
+    """Dataset, scaffold and entry: D2 repeats an entry name under several scaffolds."""
+    return f"{cell['dataset']}:{cell['scaffold']}:{cell['entry']}"
 
 
 def _p4_rows(cell: dict) -> list[dict]:
@@ -1163,16 +1168,17 @@ def p4_cell(cell: dict) -> dict:
 
 
 def p4_summary(cells: list[dict]) -> dict:
-    """P4 per cell, and per dataset and scaffold over its cells: the median of the seed
-    midpoints, the smallest seed minimum and the largest seed maximum (keys ``<publish>.<name>``).
+    """P4 per cell (key ``<dataset>:<scaffold>:<entry>``), and per dataset and scaffold over its
+    cells: the median of the seed midpoints, the smallest seed minimum and the largest seed
+    maximum (keys ``<publish>.<name>``).
 
     ``share_ratio_max_over_min`` compares the median cross-trajectory share between scaffolds
     (all datasets); it is null when the smallest share is 0.
     """
-    per_cell = {f"{c['dataset']}:{c['entry']}": p4_cell(c) for c in cells}
+    per_cell = {_cell_id(c): p4_cell(c) for c in cells}
     groups: dict[str, dict] = defaultdict(lambda: defaultdict(list))
     for c in cells:
-        p = per_cell[f"{c['dataset']}:{c['entry']}"]
+        p = per_cell[_cell_id(c)]
         for pub, entry in p.items():
             for name, span in entry.items():
                 if name != "seeds" and span:
