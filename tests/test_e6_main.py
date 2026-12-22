@@ -134,6 +134,47 @@ def test_tables_round_trip_and_split_by_concurrency(tmp_path):
         e6.write_tables([_cell(rows)], tmp_path, 10)
 
 
+def _two_scaffolds_one_entry():
+    """Two cells with the same dataset and entry name under different scaffolds (as in D2)."""
+    rows = {
+        "s1": [
+            _row("arrive", "global", "inf", "lru", (800, 600), (1.0, 1.0)),
+            _row("arrive", "session", "inf", "lru", (600, 300), (0.75, 0.5)),
+            _row("arrive", "global", 1.0, "lru", (760, 540), (0.95, 0.9)),
+        ],
+        "s2": [
+            _row("arrive", "global", "inf", "lru", (500, 500), (1.0, 1.0)),
+            _row("arrive", "session", "inf", "lru", (450, 400), (0.9, 0.8)),
+            _row("arrive", "global", 1.0, "lru", (150, 100), (0.3, 0.2)),
+        ],
+    }
+    return [{**_cell(r), "scaffold": s} for s, r in rows.items()]
+
+
+def test_p4_summary_keeps_scaffolds_with_the_same_entry_apart():
+    s = e6.p4_summary(_two_scaffolds_one_entry())
+    assert len(s["per_cell"]) == 2
+    one, two = s["by_scaffold"]["mini_v2:s1"], s["by_scaffold"]["mini_v2:s2"]
+    assert one["arrive.lru_W"] == {"median": 0.925, "min": 0.9, "max": 0.95, "cells": 1}
+    assert two["arrive.lru_W"] == {"median": 0.25, "min": 0.2, "max": 0.3, "cells": 1}
+    # s1: (800 - 600) / 800 = 0.25, (600 - 300) / 600 = 0.5; s2: 0.1 and 0.2.
+    assert one["arrive.cross_trajectory_share"]["median"] == 0.375
+    assert two["arrive.cross_trajectory_share"]["median"] == pytest.approx(0.15)
+    assert s["share_ratio_max_over_min"]["arrive"]["max_over_min"] == pytest.approx(2.5)
+
+
+def test_load_result_gives_each_scaffold_its_own_rows(tmp_path):
+    cells = _two_scaffolds_one_entry()
+    e6.write_tables(cells, tmp_path / "main" / "e6")
+    doc = {"split": "main", "cells": [{k: v for k, v in c.items() if k != "rows"} for c in cells]}
+    (tmp_path / "main" / "e6_fleet.json").write_text(json.dumps(doc))
+    full = e6.load_result(tmp_path, "main")
+    for want, got in zip(cells, full["cells"], strict=True):
+        assert got["scaffold"] == want["scaffold"]
+        lru_w = next(r for r in got["rows"] if r["capacity_x"] == 1.0)
+        assert lru_w["cached"] == next(r for r in want["rows"] if r["capacity_x"] == 1.0)["cached"]
+
+
 def test_main_shards_then_collect(tmp_path, monkeypatch):
     out = make_input(tmp_path, monkeypatch, "main")
     lines = []
@@ -169,7 +210,8 @@ def test_main_shards_then_collect(tmp_path, monkeypatch):
         got = {json.dumps(r, sort_keys=True) for r in c["rows"]}
         assert got == want
     p4 = doc["p4"]["per_cell"]
-    assert set(p4) == {"mini_v2:A", "mini_v2:B"}
+    assert set(p4) == {f"mini_v2:{c['scaffold']}:{c['entry']}" for c in doc["cells"]}
+    assert {k.rsplit(":", 1)[1] for k in p4} == {"A", "B"}
     for entry in p4.values():
         assert set(entry) == {"arrive", "done"}
         assert entry["arrive"]["lru_W"] is not None
