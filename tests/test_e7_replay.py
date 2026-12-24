@@ -250,3 +250,38 @@ def test_replay_export_refuses_main_before_the_freeze(replay_store):
         cli.app, ["replay-export", "--split", "main", "--out", str(replay_store / "x.jsonl.gz")]
     )
     assert r.exit_code == 2 and "FREEZE" in r.output
+
+
+@pytest.fixture
+def stub_replay(replay_store, monkeypatch):
+    """An exported trace with its stub report: (trace, report path, summary path)."""
+    monkeypatch.setattr(rf, "ELISION_MIN_CALLS", 3)
+    monkeypatch.setattr(rf, "ELISION_MIN_BREAKS", 0)
+    trace = replay_store / "rs1.jsonl.gz"
+    for args in (
+        ["replay-export", "--split", "dev", "--token-budget", "900", "--out", str(trace)],
+        ["replay-run", "--engine", "stub", "--trace", str(trace)],
+    ):
+        r = runner.invoke(cli.app, args)
+        assert r.exit_code == 0, r.output
+    return trace, *cli._engine_paths(trace, "stub")
+
+
+def _compare(trace):
+    return runner.invoke(cli.app, ["replay-compare", "--engine", "stub", "--trace", str(trace)])
+
+
+def test_compare_predicts_with_the_cache_limit_of_the_run(stub_replay):
+    from cachetrace.engines import stub
+
+    trace, report, summary = stub_replay
+    lines = list(rf.read_jsonl(trace))
+    unlimited = [r["cached_tokens"] for r in rf.read_jsonl(report)]
+    rows = stub.replay(lines, cache_blocks=4)
+    assert [r["cached_tokens"] for r in rows] != unlimited
+    report.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    doc = json.loads(summary.read_text())
+    doc["config"]["cache_blocks"] = 4
+    summary.write_text(json.dumps(doc))
+    r = _compare(trace)
+    assert r.exit_code == 0 and "mismatches: 0" in r.output, r.output

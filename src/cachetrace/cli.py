@@ -1191,7 +1191,10 @@ def replay_compare(
 
         predicted = [p["cached"] for p in predict(lines, config)]
     else:
-        prof = e7.default_profile(int(summary.get("config", {}).get("block_size", 16)))
+        run_config = summary.get("config", {})
+        prof = e7.default_profile(
+            int(run_config.get("block_size", 16)), run_config.get("cache_blocks")
+        )
         body = e7.check_profile(lines, records, prof, negative_controls)
         predicted = e7.predict_profile(lines, prof)
     tc = body["token_check"]
