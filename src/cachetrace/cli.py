@@ -1221,11 +1221,13 @@ def replay_compare(
         typer.echo(f"negative control {name}: mismatches {c['mismatches']} of {c['calls']}")
         failed |= c["mismatches"] == 0
     fit = e7.timing_fit(records)
+    fit["simulated"] = any(r.get("simulated") for r in rows)
     if fit.get("available"):
         typer.echo(
             f"timing fit (held out): R^2 prefill {fit['prefill']['r2_heldout']:.4f} MAPE "
             f"{fit['prefill']['mape_heldout']:.4f} | baseline prompt R^2 "
-            f"{fit['baseline_prompt']['r2_heldout']:.4f} PROVISIONAL"
+            f"{fit['baseline_prompt']['r2_heldout']:.4f} "
+            f"{'SIMULATED' if fit['simulated'] else 'PROVISIONAL'}"
         )
     doc = {
         "experiment": "e7_replay",

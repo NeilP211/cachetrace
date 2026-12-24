@@ -313,3 +313,11 @@ def test_failed_rerun_leaves_no_old_report(stub_replay, monkeypatch):
     r = runner.invoke(cli.app, ["replay-run", "--engine", "stub", "--trace", str(trace)])
     assert r.exit_code != 0
     assert not report.exists() and not summary.exists()
+
+
+def test_simulated_times_are_labelled_in_the_fit(stub_replay, replay_store):
+    trace, _, _ = stub_replay
+    r = _compare(trace)
+    assert r.exit_code == 0, r.output
+    doc = json.loads((replay_store / "results" / "dev" / "e7_replay_stub.json").read_text())
+    assert doc["timing_fit"]["simulated"] is True
