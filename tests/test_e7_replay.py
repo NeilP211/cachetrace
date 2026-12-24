@@ -285,3 +285,17 @@ def test_compare_predicts_with_the_cache_limit_of_the_run(stub_replay):
     summary.write_text(json.dumps(doc))
     r = _compare(trace)
     assert r.exit_code == 0 and "mismatches: 0" in r.output, r.output
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"finish_reason": "error", "error": "out of memory"}, {"output_tokens": 0}, {"ttft_s": None}],
+)
+def test_compare_refuses_failed_or_short_calls(stub_replay, replay_store, change):
+    trace, report, _ = stub_replay
+    rows = list(rf.read_jsonl(report))
+    rows[-1].update(change)
+    report.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    r = _compare(trace)
+    assert r.exit_code == 1 and "1 failed or incomplete call" in r.output, r.output
+    assert not (replay_store / "results" / "dev" / "e7_replay_stub.json").exists()

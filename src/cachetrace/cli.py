@@ -1183,6 +1183,10 @@ def replay_compare(
     lines = list(rf.read_jsonl(path))
     rows = list(rf.read_jsonl(report))
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    bad = e7.incomplete_calls(lines, rows)
+    if bad:
+        typer.echo(f"{len(bad)} failed or incomplete call(s), first: {bad[0]}", err=True)
+        raise typer.Exit(1)
     records = rf.records_from_report(rows)
     if engine == "mlx":
         config = trie_config_from_summary(summary)

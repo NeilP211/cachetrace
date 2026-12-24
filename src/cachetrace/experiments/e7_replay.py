@@ -61,6 +61,21 @@ def positions(lines: list[dict]) -> list[str]:
     return out
 
 
+def incomplete_calls(lines: list[dict], rows: list[dict]) -> list[str]:
+    """Calls that failed, lack a time, or returned fewer tokens than the forced output."""
+    bad = []
+    for ln, r in zip(lines, rows, strict=False):
+        want = min(len(ln.get("output_token_ids") or []), ln["max_new_tokens"])
+        if (
+            r.get("error")
+            or r.get("finish_reason") == "error"
+            or r.get("ttft_s") is None
+            or r["output_tokens"] < want
+        ):
+            bad.append(r["call_id"])
+    return bad
+
+
 def compare(
     lines: list[dict], records: list[ReplayRecord], predicted: list[int], examples: int = 10
 ) -> dict:
