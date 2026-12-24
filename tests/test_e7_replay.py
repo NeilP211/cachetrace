@@ -299,3 +299,17 @@ def test_compare_refuses_failed_or_short_calls(stub_replay, replay_store, change
     r = _compare(trace)
     assert r.exit_code == 1 and "1 failed or incomplete call" in r.output, r.output
     assert not (replay_store / "results" / "dev" / "e7_replay_stub.json").exists()
+
+
+def test_failed_rerun_leaves_no_old_report(stub_replay, monkeypatch):
+    from cachetrace.engines import stub
+
+    trace, report, summary = stub_replay
+
+    def die(*a, **k):
+        raise RuntimeError("engine died")
+
+    monkeypatch.setattr(stub, "replay", die)
+    r = runner.invoke(cli.app, ["replay-run", "--engine", "stub", "--trace", str(trace)])
+    assert r.exit_code != 0
+    assert not report.exists() and not summary.exists()

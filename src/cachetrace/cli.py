@@ -1093,6 +1093,9 @@ def replay_run(
     lines = list(rf.read_jsonl(path))
     tag = engine if pilot_sessions is None else f"{engine}-pilot{pilot_sessions}"
     report, summary_path = _engine_paths(path, tag)
+    for p in (report, summary_path):  # a failed run must not leave the last run's files in place
+        if p.exists():
+            p.replace(p.with_name(p.name + ".old"))
     t0 = time.perf_counter()
     if engine == "mlx":
         from .engines import mlx_oracle
