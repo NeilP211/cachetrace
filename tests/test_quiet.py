@@ -1,0 +1,221 @@
+"""The detached quiet run: plan, load gate, watchdog, resume, status and the records that decide
+whether a result may drop its provisional label. Engines are small scripts here."""
+
+import json
+import sys
+from dataclasses import replace
+
+import pytest
+
+from cachetrace.engines import quiet
+from cachetrace.engines import replay_format as rf
+
+FAST = quiet.Settings(poll_s=30, max_wait_s=90, call_timeout_s=1.0, reps=2)
+
+
+@pytest.fixture
+def job(tmp_path):
+    """A prepared run directory with one-call traces and a scripted engine and load average."""
+    lines = [rf.make_line("a", 0, [1, 2, 3], [4])]
+    fleet = [{**lines[0], "arrival_s": 0.0}]
+    for name, ls in (("rs1", lines), ("timing", lines), ("rs2", fleet)):
+        path = tmp_path / f"{name}.jsonl.gz"
+        rf.write_trace(path, ls)
+        rf.meta_path(path).write_text(
+            json.dumps(
+                {
+                    "set": name,
+                    "split": "dev",
+                    "fleet": {"cache_limits_blocks": {"none": None, "0.5W": 4, "0.25W": 2}},
+                }
+            )
+        )
+    return Job(tmp_path)
+
+
+class Job:
+    def __init__(self, root):
+        self.root = root
+        self.loads = [1.0]  # consumed one per reading; the last value repeats
+        self.slept = 0.0
+        self.behaviour = {}  # run id -> list of python snippets, one per attempt
+        self.calls = []
+
+    def load(self):
+        x = self.loads.pop(0) if len(self.loads) > 1 else self.loads[0]
+        return (x, x, x)
+
+    def sleep(self, s):
+        self.slept += s
+
+    def command(self, run, prefix, progress):
+        self.calls.append(run["id"])
+        snippets = self.behaviour.get(run["id"], [])
+        body = snippets.pop(0) if snippets else ""
+        code = f"""
+import json, sys, time
+{body}
+row = dict(call_id="a:0", session_id="a", prompt_tokens=3, cached_tokens=0, computed_tokens=3,
+           output_tokens=1, ttft_s=0.1, total_s=0.2, finish_reason="forced", error=None,
+           simulated=False, preemptions=0)
+open({str(progress)!r}, "a").write(json.dumps(dict(calls=1)) + "\\n")
+open({str(prefix)!r} + ".report.jsonl", "w").write(json.dumps(row) + "\\n")
+open({str(prefix)!r} + ".summary.json", "w").write(json.dumps(dict(config=dict())))
+"""
+        return [sys.executable, "-c", code]
+
+    def run(self, settings=FAST):
+        return quiet.run_all(
+            self.root,
+            settings,
+            command=self.command,
+            load=self.load,
+            sleep=self.sleep,
+            poll_s=0.01,
+            echo=lambda s: None,
+        )
+
+    def record(self, run_id):
+        return json.loads((self.root / "runs" / run_id / "record.json").read_text())
+
+
+def test_plan_interleaves_off_and_on_and_puts_the_timed_runs_first():
+    plan = quiet.plan(replace(FAST, reps=3), {"none": None, "0.5W": 40, "0.25W": 20})
+    ids = [r["id"] for r in plan]
+    assert ids[:6] == [f"mlx-timing-{c}-{k}" for k in (1, 2, 3) for c in ("off", "on")]
+    assert ids[6:12] == [f"slipstream-timing-{c}-{k}" for k in (1, 2, 3) for c in ("off", "on")]
+    assert ids[12:] == [
+        "mlx-rs1",
+        "slipstream-rs1",
+        "slipstream-rs2-none",
+        "slipstream-rs2-0.5W",
+        "slipstream-rs2-0.25W",
+    ]
+    assert len(set(ids)) == 17
+    assert [r["timed"] for r in plan] == [True] * 12 + [False] * 5
+    assert [r["cache_blocks"] for r in plan[-3:]] == [None, 40, 20]
+
+
+def test_command_line_of_every_kind_of_run(tmp_path):
+    s = quiet.Settings()
+    by = {r["id"]: r for r in quiet.plan(s, {"none": None, "0.5W": 40, "0.25W": 20})}
+
+    def line(run_id):
+        cmd = quiet.replay_command(by[run_id], s, tmp_path, tmp_path / "x", tmp_path / "p", "/ss")
+        return " ".join(cmd[cmd.index("replay-run") :])
+
+    off = line("mlx-timing-off-1")
+    assert f"--trace {tmp_path / 'timing.jsonl.gz'}" in off and "--cache off" in off
+    assert f"--max-bytes {s.mlx_max_bytes}" in off and "--engine mlx" in off
+    on = line("slipstream-timing-on-2")
+    assert "--runner mlx" in on and "--cache on" in on and "--cache-blocks" not in on
+    assert f"--kv-blocks {s.pool_blocks}" in on and "--slipstream-dir /ss" in on
+    assert "--cache-blocks 40" in line("slipstream-rs2-0.5W")
+    assert f"--trace {tmp_path / 'rs1.jsonl.gz'}" in line("mlx-rs1")
+
+
+def test_a_full_run_writes_a_record_per_run_and_status_says_complete(job):
+    assert quiet.status(job.root, FAST)["state"] == "not complete"
+    assert job.run() == 0
+    st = quiet.status(job.root, FAST)
+    assert st["state"] == "complete" and st["done"] == st["runs"] == 13
+    rec = job.record("mlx-timing-off-1")
+    assert rec["ok"] and rec["gate_ok"] and rec["load_before"][0] == 1.0
+    assert rec["load_after"][0] == 1.0 and rec["attempts"] == 1 and rec["wall_s"] > 0
+    # A second start has nothing to do.
+    job.calls.clear()
+    assert job.run() == 0 and job.calls == []
+
+
+def test_the_gate_waits_for_the_load_and_records_the_wait(job):
+    job.loads = [5.0, 2.6, 2.0, 1.0]
+    assert job.run() == 0
+    rec = job.record("mlx-timing-off-1")
+    assert rec["load_before"][0] == 2.0 and rec["waited_s"] == 60 and job.slept == 60
+
+
+def test_the_gate_gives_up_after_the_wait_limit_and_the_run_can_resume(job):
+    job.loads = [1.0, 1.0, 9.0]  # the first run passes, the second never may start
+    assert job.run() == quiet.EXIT_LOAD
+    assert job.slept == FAST.max_wait_s
+    st = quiet.status(job.root, FAST)
+    assert st["state"] == "not complete" and st["done"] == 1 and "load" in st["last_stop"]
+    job.loads = [1.0]
+    assert job.run() == 0
+    assert job.calls.count("mlx-timing-off-1") == 1
+    assert quiet.status(job.root, FAST)["state"] == "complete"
+
+
+def test_runs_that_only_count_tokens_do_not_wait_for_the_load(job):
+    timed = [r for r in quiet.plan(FAST, {"none": None, "0.5W": 4, "0.25W": 2}) if r["timed"]]
+    job.loads = [1.0] * (2 * len(timed)) + [9.0]
+    assert job.run() == 0 and job.slept == 0
+    assert job.record("mlx-rs1")["load_before"][0] == 9.0
+
+
+def test_a_high_reading_after_a_run_repeats_it_at_most_twice(job):
+    s = replace(FAST, after_gates=True)
+    job.loads = [1.0, 3.0, 1.0, 3.0, 1.0, 1.5, 1.0]
+    assert job.run(s) == 0
+    assert job.record("mlx-timing-off-1")["attempts"] == 3
+    assert job.record("mlx-timing-off-1")["gate_ok"] is True
+    # Repeats end after two: the run is kept and marked.
+    for p in (job.root / "runs").glob("*/record.json"):
+        p.unlink()
+    job.loads = [1.0, 3.0, 1.0, 3.0, 1.0, 3.0, 1.0]
+    job.calls.clear()
+    assert job.run(s) == 0
+    rec = job.record("mlx-timing-off-1")
+    assert job.calls.count("mlx-timing-off-1") == 3
+    assert rec["attempts"] == 3 and rec["gate_ok"] is False and rec["ok"] is True
+
+
+def test_with_a_reported_after_reading_nothing_is_repeated(job):
+    job.loads = [1.0, 3.0, 1.0]
+    assert job.run(replace(FAST, after_gates=False)) == 0
+    rec = job.record("mlx-timing-off-1")
+    assert rec["attempts"] == 1 and rec["load_after"][0] == 3.0 and rec["gate_ok"] is True
+
+
+def test_a_hung_engine_is_killed_and_the_job_stops(job):
+    job.behaviour["mlx-timing-on-1"] = ["time.sleep(60)"]
+    assert job.run() == quiet.EXIT_ENGINE
+    st = quiet.status(job.root, FAST)
+    assert st["done"] == 1 and "no call finished" in st["last_stop"]
+    assert not (job.root / "runs" / "mlx-timing-on-1" / "record.json").exists()
+    assert job.run() == 0  # the relaunch runs it again
+
+
+@pytest.mark.parametrize(
+    "body, reason",
+    [
+        ("sys.exit(3)", "exit code 3"),
+        (
+            "json_dumps = json.dumps\n"
+            "json.dumps = lambda d: json_dumps({**d, 'finish_reason': 'error'})",
+            "failed or incomplete",
+        ),
+    ],
+)
+def test_a_failed_engine_leaves_no_record(job, body, reason):
+    job.behaviour["mlx-timing-off-1"] = [body]
+    assert job.run() == quiet.EXIT_ENGINE
+    st = quiet.status(job.root, FAST)
+    assert st["done"] == 0 and reason in st["last_stop"]
+
+
+def test_settings_cannot_change_under_a_started_run(job):
+    assert job.run() == 0
+    with pytest.raises(ValueError, match="pool_blocks"):
+        job.run(replace(FAST, pool_blocks=99))
+
+
+def test_status_names_a_live_job_and_the_current_run(job):
+    import os
+
+    quiet.write_json(job.root / "job.json", {"pid": os.getpid()})
+    quiet.write_json(job.root / "current.json", {"id": "mlx-rs1", "calls": 5})
+    st = quiet.status(job.root, FAST)
+    assert st["running"] is True and st["current"]["id"] == "mlx-rs1"
+    quiet.write_json(job.root / "job.json", {"pid": 2**22 + 12345})
+    assert quiet.status(job.root, FAST)["running"] is False
