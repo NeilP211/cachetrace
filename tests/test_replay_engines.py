@@ -84,12 +84,12 @@ def test_trace_round_trip_gzip_and_plain(tmp_path):
     assert rf.meta_path(tmp_path / "t.jsonl.gz").name == "t.jsonl.gz.meta.json"
 
 
-def session(prompts, outputs, cell="c", sid="s"):
+def session(prompts, outputs, cell="c", sid="s", cut=6):
     thunks = [
         (i, (lambda p=p: np.array(p)), (lambda o=o: None if o is None else np.array(o)))
         for i, (p, o) in enumerate(zip(prompts, outputs, strict=True))
     ]
-    return rf.cut_session(sid, sid, "ds", cell, thunks, cut=6)
+    return rf.cut_session(sid, sid, "ds", cell, thunks, cut=cut)
 
 
 def test_cut_stops_before_the_first_long_call_and_the_first_unknown_output():
@@ -177,15 +177,16 @@ def test_stub_cached_tokens_by_hand():
     rows = stub.replay(handwritten(), block_size=4)
     # a:0 cold. a:1 (28 tokens, limit 6 blocks) finds the 5 full blocks of a:0's prompt plus
     # output (22 tokens). b:0 shares 8 tokens with a's prompt (2 blocks). b:3 (13 tokens, limit 3
-    # blocks) extends b:0 plus its output (12 tokens): 3 blocks.
-    assert [r["cached_tokens"] for r in rows] == [0, 20, 8, 12]
-    assert [r["computed_tokens"] for r in rows] == [20, 8, 3, 1]
+    # blocks) extends b:0 plus its output (12 tokens), but the last output token is never run,
+    # so b:0 stored 11 tokens: 2 blocks.
+    assert [r["cached_tokens"] for r in rows] == [0, 20, 8, 8]
+    assert [r["computed_tokens"] for r in rows] == [20, 8, 3, 5]
     assert [r["output_tokens"] for r in rows] == [2, 3, 1, 8]
     assert [r["call_id"] for r in rows] == ["a:0", "a:1", "b:0", "b:3"]
     assert all(r["simulated"] and r["preemptions"] == 0 for r in rows)
     assert [r["cached_tokens"] for r in stub.replay(handwritten(), evict="none")] == [0] * 4
     session_rows = stub.replay(handwritten(), block_size=4, scope="session")
-    assert [r["cached_tokens"] for r in session_rows] == [0, 20, 0, 12]
+    assert [r["cached_tokens"] for r in session_rows] == [0, 20, 0, 8]
 
 
 @pytest.mark.parametrize("block_size, cache_blocks", [(1, None), (4, None), (16, None), (4, 3)])
@@ -219,7 +220,7 @@ def test_command_line_follows_section_9(tmp_path):
         cache_blocks=100,
         evict="none",
     )
-    assert cmd[:4] == ["uv", "run", "slipstream", "replay"]
+    assert cmd[:5] == ["uv", "run", "--no-sync", "slipstream", "replay"]
     joined = " ".join(cmd)
     for part in (
         "--runner fake",
@@ -242,8 +243,8 @@ def test_adapter_runs_against_the_stub_and_maps_the_report(tmp_path, monkeypatch
     monkeypatch.setenv(ss.ENV_DIR, str(tmp_path))
     exe = (sys.executable, "-m", "cachetrace.engines.stub")
     records, summary, rows = ss.run(trace, tmp_path / "work", exe=exe, block_size=4)
-    assert [r.cached for r in records] == [0, 20, 8, 12]
-    assert [r.prefill for r in records] == [20, 8, 3, 1]
+    assert [r.cached for r in records] == [0, 20, 8, 8]
+    assert [r.prefill for r in records] == [20, 8, 3, 5]
     assert [r.session for r in records] == ["a", "a", "b", "b"]
     assert records[1].call_id == "a:1" and records[1].prompt == 28
     assert summary["config"]["block_size"] == 4 and summary["provisional"] is True
@@ -265,6 +266,7 @@ def test_resends_by_hand_and_the_resend_rule_adds_sessions(monkeypatch):
     s = session([[1, 2, 3], [1, 2, 3], [1, 2, 3, 9], [1, 2, 4]], [[9], [9, 8], [5], [6]])
     assert s.resends() == 2
     monkeypatch.setattr(rf, "RESEND_MIN_CALLS", 2)
+    monkeypatch.setattr(rf, "ALIGNED_MIN_CALLS", 0)
     sessions = {
         ("d1", "t1"): session([[1, 2, 3]], [[9]], cell="x", sid="t1"),
         ("d1", "t2"): session([[4, 5, 6]], [[9]], cell="x", sid="t2"),
@@ -287,3 +289,146 @@ def test_resends_by_hand_and_the_resend_rule_adds_sessions(monkeypatch):
     # The budget stops after t2; t3 has no resend and is passed over; r1 and r2 are added.
     assert [x.session_id for x in sel.sessions] == ["t1", "t2", "r1", "r2"]
     assert sel.resend == {"calls": 3, "min_calls": 2, "met": True, "sessions_added": 2}
+
+
+# ---------------------------------------------------------------- timing subset and RS2
+
+
+def many_sessions(n=30, calls=4):
+    out = []
+    for s in range(n):
+        prompt = list(range(100 * s, 100 * s + 40))
+        for k in range(calls):
+            out.append(line(f"s{s}", k, prompt, [7, 8, 9]))
+            prompt = prompt + [7, 8, 9] + list(range(5000 + 50 * k, 5000 + 50 * k + 40))
+    return out
+
+
+def test_timing_subset_takes_whole_sessions_up_to_the_budget_in_rs1_order():
+    lines = many_sessions()
+    per_session = sum(len(ln["prompt_token_ids"]) for ln in lines[:4])
+    sub = rf.timing_subset(lines, budget=2 * per_session + 1, seed=5)
+    ids = list(dict.fromkeys(ln["session_id"] for ln in sub))
+    assert len(ids) == 3 and len(sub) == 12  # the session that crosses the budget is kept
+    assert sub == [ln for ln in lines if ln["session_id"] in ids]
+    assert set(ids) == set(rf.shuffled_sessions(lines, 5, "timing")[:3])
+    assert ids != ["s0", "s1", "s2"]
+    assert rf.timing_subset(lines, budget=10**9, seed=5) == lines
+
+
+def test_rs2_cuts_schedules_and_measures_the_working_set():
+    lines = many_sessions()
+    gaps = np.array([0.5, 2.0, 1000.0])
+    out, facts = rf.rs2_from_rs1(lines, cut=130, gaps=gaps, seed=3, sessions=20)
+    assert all(rf.validate_line(ln, closed=False) == [] for ln in out)
+    # Prompts of 40, 83, 126 and 169 tokens: the fourth call of every session is over the cut.
+    assert facts["sessions"] == 20 and facts["calls"] == len(out) == 60
+    assert facts["max_prompt_tokens"] == 126
+    times = [ln["arrival_s"] for ln in out]
+    assert times == sorted(times) and times[0] == 0.0
+    by = {}
+    for ln in out:
+        by.setdefault(ln["session_id"], []).append(ln)
+    for calls in by.values():  # a session keeps its call order and its gaps stay under the cap
+        assert [c["call_id"].split(":")[1] for c in calls] == ["0", "1", "2"]
+        gaps_s = np.diff([c["arrival_s"] for c in calls]) / facts["stretch"]
+        assert (gaps_s < rf.RS2_GAP_CAP_S + 1).all()
+    assert 0 < facts["w_tokens"] < 20 * 126
+    assert facts["new_prompt_tokens"] == 20 * 126 - 20 * 6  # 40 + 40 + 40 new per session
+    assert facts["new_prompt_tokens"] / 600 <= 0.5 * facts["span_s"] + 1e-9
+    again, same = rf.rs2_from_rs1(lines, cut=130, gaps=gaps, seed=3, sessions=20)
+    assert again == out and same == facts
+    with pytest.raises(ValueError, match="RS2 cut"):
+        rf.rs2_from_rs1(lines, cut=50, gaps=gaps, seed=3)
+
+
+def test_rs2_stretches_a_schedule_the_engine_could_not_follow():
+    lines = many_sessions(n=10)
+    out, facts = rf.rs2_from_rs1(lines, cut=200, gaps=np.array([0.0]), seed=1)
+    assert facts["sessions"] == 10 and facts["stretch"] > 1
+    assert facts["new_prompt_tokens"] / 600 == pytest.approx(0.5 * facts["span_s"])
+
+
+def test_rs2_cache_limits_in_blocks():
+    assert rf.rs2_cache_limits(16_000, 16) == {"none": None, "0.5W": 500, "0.25W": 250}
+
+
+# ---------------------------------------------------------------- slipstream driver
+
+
+def test_driver_writes_a_heartbeat_per_finished_call(tmp_path, monkeypatch, capsys):
+    import types
+
+    from cachetrace.engines import slipstream_driver as driver
+
+    class Engine:
+        def step(self):
+            return self.events.pop(0)
+
+    ev = types.SimpleNamespace
+
+    def cli_main(argv):
+        e = Engine()
+        e.events = [
+            [ev(finish_reason=None)],
+            [ev(finish_reason="forced")],
+            [],
+            [ev(finish_reason="forced"), ev(finish_reason="error")],
+        ]
+        while e.events:
+            e.step()
+        print(argv)
+        return 3
+
+    pkg = types.ModuleType("slipstream")
+    pkg.cli = types.SimpleNamespace(main=cli_main)
+    eng = types.ModuleType("slipstream.engine")
+    eng.Engine = Engine
+    monkeypatch.setitem(sys.modules, "slipstream", pkg)
+    monkeypatch.setitem(sys.modules, "slipstream.engine", eng)
+    monkeypatch.delitem(sys.modules, "mlx.core", raising=False)
+    progress = tmp_path / "p.jsonl"
+    assert driver.main([str(progress), "replay", "--trace", "x"]) == 3
+    assert "['replay', '--trace', 'x']" in capsys.readouterr().out
+    assert [json.loads(x)["calls"] for x in progress.read_text().splitlines()] == [1, 3]
+
+
+def test_adapter_uses_the_driver_only_when_progress_is_asked_for(tmp_path, monkeypatch):
+    trace = tmp_path / "rs.jsonl.gz"
+    rf.write_trace(trace, handwritten())
+    seen = []
+
+    def fake_run(cmd, **kw):
+        seen.append(cmd)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(ss.subprocess, "run", fake_run)
+    monkeypatch.setattr(ss.shutil, "which", lambda x: x)
+    for progress in (None, tmp_path / "p.jsonl"):
+        with pytest.raises(RuntimeError, match="stop here"):
+            ss.run(trace, tmp_path / "w", slipstream_dir=tmp_path, progress=progress)
+    assert seen[0][:5] == ["uv", "run", "--no-sync", "slipstream", "replay"]
+    assert seen[1][:5] == ["uv", "run", "--no-sync", "python", "-P"]
+    assert seen[1][5].endswith("slipstream_driver.py")
+    assert seen[1][6:8] == [str(tmp_path / "p.jsonl"), "replay"]
+
+
+def test_aligned_resend_rule_adds_sessions_that_can_show_min_prefill(monkeypatch):
+    monkeypatch.setattr(rf, "RESEND_MIN_CALLS", 1)
+    monkeypatch.setattr(rf, "ALIGNED_MIN_CALLS", 1)
+    odd, whole = list(range(20)), list(range(32))
+    sessions = {
+        ("d", "a"): session([odd, odd], [[9], [9]], cell="x", sid="a", cut=40),
+        ("d", "b"): session([odd], [[9]], cell="x", sid="b", cut=40),
+        ("d", "c"): session([odd, odd], [[9], [9]], cell="x", sid="c", cut=40),
+        ("d", "e"): session([whole, whole], [[9], [9]], cell="x", sid="e", cut=40),
+    }
+    assert [s.resends() for s in sessions.values()] == [1, 0, 1, 1]
+    assert [s.resends(16) for s in sessions.values()] == [0, 0, 0, 1]
+    order = [("d", "x", t) for _, t in sessions]
+    sel = rf.select(
+        order, lambda keys: {(k[0], k[2]): sessions[k[0], k[2]] for k in keys}, 20, None
+    )
+    assert [s.session_id for s in sel.sessions] == ["a", "e"]
+    assert sel.resend == {"calls": 1, "min_calls": 1, "met": True, "sessions_added": 0}
+    assert sel.aligned == {"calls": 1, "min_calls": 1, "met": True, "sessions_added": 1}

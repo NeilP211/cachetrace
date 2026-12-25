@@ -22,11 +22,12 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 
-from ..engines.mlx_oracle import TrieConfig, predict
-from ..engines.replay_format import ReplayRecord
+from ..engines.mlx_oracle import TrieConfig, predict, trie_config_from_summary
+from ..engines.replay_format import ReplayRecord, records_from_report
 from ..reuse import lcp
 from ..sim import cache as fast
 from ..sim.profile import SLIPSTREAM, EngineProfile, Request
@@ -167,8 +168,148 @@ def check_profile(
     return out
 
 
-def default_profile(block_size: int = 16, cache_blocks: int | None = None) -> EngineProfile:
-    return replace(SLIPSTREAM, block_size=block_size, capacity_blocks=cache_blocks)
+def default_profile(
+    block_size: int = 16, cache_blocks: int | None = None, pool_blocks: int | None = None
+) -> EngineProfile:
+    return replace(
+        SLIPSTREAM, block_size=block_size, capacity_blocks=cache_blocks, pool_blocks=pool_blocks
+    )
+
+
+def profile_of_run(config: dict) -> EngineProfile:
+    """The slipstream profile with the block size, cache limit and pool of a run's config echo."""
+    return default_profile(
+        int(config.get("block_size", 16)), config.get("cache_blocks"), config.get("kv_blocks")
+    )
+
+
+def check_run(
+    engine: str, lines: list[dict], rows: list[dict], summary: dict, negative_controls: bool
+) -> tuple[dict, list[int]]:
+    """(token check body, predicted cached tokens) of one closed-loop run, cache on or off."""
+    records = records_from_report(rows)
+    run_config = summary.get("config", {})
+    if summary.get("cache") == "off" or run_config.get("evict") == "none":
+        predicted = [0] * len(lines)
+        body = {"prediction": "cache off", "token_check": compare(lines, records, predicted)}
+    elif engine == "mlx":
+        config = trie_config_from_summary(summary)
+        body = check_mlx(lines, rows, records, config, negative_controls)
+        predicted = [p["cached"] for p in predict(lines, config)]
+    else:
+        prof = profile_of_run(run_config)
+        body = check_profile(lines, records, prof, negative_controls)
+        predicted = predict_profile(lines, prof)
+    return body, predicted
+
+
+def check_lines(body: dict) -> list[str]:
+    """The printed form of a token check."""
+    tc = body["token_check"]
+    out = [
+        f"calls: {tc['calls']}, exact matches: {tc['exact_matches']}, mismatches: "
+        f"{tc['mismatches']}"
+    ]
+    out += [f"  mismatch class {cls}: {n}" for cls, n in tc["mismatch_classes"].items()]
+    if tc["excluded_preempted"]:
+        out.append(f"excluded (preemptions > 0): {tc['excluded_preempted']}")
+    if "entry_bytes_check" in body:
+        n = body["entry_bytes_check"]["mismatches"]
+        out.append(f"entry bytes (predicted vs mlx-lm nbytes): mismatches {n}")
+    for name, c in (body.get("negative_controls") or {}).items():
+        out.append(f"negative control {name}: mismatches {c['mismatches']} of {c['calls']}")
+    return out
+
+
+def check_failed(body: dict) -> bool:
+    controls = (body.get("negative_controls") or {}).values()
+    return body["token_check"]["mismatches"] > 0 or any(c["mismatches"] == 0 for c in controls)
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def trace_meta(meta: dict) -> dict:
+    """The parts of a trace's meta file that go into a results file (no trajectory ids)."""
+    left_out = ("session_trajectories", "cells", "renderer_options", "invalid_lines")
+    return {k: v for k, v in meta.items() if k not in left_out}
+
+
+# ---------------------------------------------------------------- RS2 publish bracket
+
+
+def check_bracket(lines: list[dict], rows: list[dict], summary: dict) -> dict:
+    """RS2: every call's cached tokens against the bracket of ``publish="done"`` and
+    ``publish="arrive"``, simulated on the run's own admission and finish times.
+
+    The profile has the run's cache limit and pool size. Calls with preemptions are left out and
+    counted.
+    """
+    if [r["call_id"] for r in rows] != [ln["call_id"] for ln in lines]:
+        raise ValueError("report calls are not the trace calls in trace order")
+    bad = incomplete_calls(lines, rows)
+    if bad:
+        raise ValueError(f"{len(bad)} failed or incomplete call(s), first: {bad[0]}")
+    base = profile_of_run(summary["config"])
+    reqs = []
+    for i, (ln, r) in enumerate(zip(lines, rows, strict=True)):
+        prompt = ln["prompt_token_ids"]
+        reqs.append(
+            Request(
+                ln["session_id"],
+                i,
+                r["arrival_s"] + r["queue_s"],
+                r["arrival_s"] + r["total_s"],
+                len(prompt),
+                tuple(prompt + ln["output_token_ids"]),
+            )
+        )
+    trace = fast.Trace.from_requests(reqs, base.block_size)
+    sim = fast.FastSim(trace)
+    done, arrive = (
+        [o.cached_tokens for o in sim.run(replace(base, publish=p))] for p in ("done", "arrive")
+    )
+    n = inside = below = above = preempted = 0
+    exact = {"done": 0, "arrive": 0}
+    for r, d, a in zip(rows, done, arrive, strict=True):
+        if r["preemptions"] > 0:
+            preempted += 1
+            continue
+        n += 1
+        c = r["cached_tokens"]
+        exact["done"] += c == d
+        exact["arrive"] += c == a
+        below += c < min(d, a)
+        above += c > max(d, a)
+        inside += min(d, a) <= c <= max(d, a)
+    prompt = sum(r["prompt_tokens"] for r in rows)
+    return {
+        "calls": n,
+        "inside": inside,
+        "share_inside": inside / n if n else None,
+        "below": below,
+        "above": above,
+        "exact_done": exact["done"],
+        "exact_arrive": exact["arrive"],
+        "bracket_width_zero": sum(d == a for d, a in zip(done, arrive, strict=True)),
+        "excluded_preempted": preempted,
+        "hit_ratio_engine": sum(r["cached_tokens"] for r in rows) / prompt,
+        "hit_ratio_done": sum(done) / prompt,
+        "hit_ratio_arrive": sum(arrive) / prompt,
+        "simulated": any(bool(r.get("simulated")) for r in rows),
+    }
+
+
+def bracket_line(label: str, blocks: int | None, b: dict) -> str:
+    share = "no calls" if b["share_inside"] is None else f"{b['share_inside']:.4f}"
+    return (
+        f"cache limit {label} ({'pool only' if blocks is None else f'{blocks} blocks'}): inside "
+        f"the publish bracket {b['inside']} of {b['calls']} calls ({share}), below {b['below']}, "
+        f"above {b['above']}, preempted {b['excluded_preempted']}, hit ratio "
+        f"{b['hit_ratio_engine']:.4f} (bracket {b['hit_ratio_done']:.4f} to "
+        f"{b['hit_ratio_arrive']:.4f}){' SIMULATED' if b['simulated'] else ''}"
+    )
 
 
 # ---------------------------------------------------------------- timing

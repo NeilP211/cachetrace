@@ -23,7 +23,7 @@ runner = CliRunner()
 
 
 def lines_by_hand():
-    a0 = list(range(1000, 1040))  # 40 tokens
+    a0 = list(range(1000, 1041))  # 41 tokens
     a1 = a0 + list(range(5000, 5008)) + list(range(2000, 2030))  # extends a0 + output
     b0 = list(range(1000, 1020)) + list(range(3000, 3012))  # shares 20 tokens with a0
     b1 = list(b0)  # a retry: the same 32-token prompt again
@@ -73,7 +73,8 @@ def test_preempted_calls_are_left_out_and_counted():
 def test_profile_check_matches_the_stub_and_every_control_disagrees():
     lines = lines_by_hand()
     rows = stub.replay(lines, block_size=16)
-    # a:1 hits a:0's prompt plus output, 48 tokens = 3 blocks; b:0 hits one block of a's prefix;
+    # a:1 hits a:0's prompt plus output without the last output token, which is never run: 48
+    # tokens = 3 blocks; b:0 hits one block of a's prefix;
     # the retry b:1 (32 tokens) may use at most (32 - 1) // 16 = 1 block, with min_prefill 0 it
     # would use 2.
     assert [r["cached_tokens"] for r in rows] == [0, 48, 16, 16]
@@ -93,7 +94,7 @@ def test_mlx_check_and_controls_on_trie_predictions():
     lines = lines_by_hand()
     cfg = TrieConfig(alloc_step=4, bytes_per_token=8)
     pred = predict(lines, cfg)
-    assert [p["cached"] for p in pred] == [0, 48, 20, 31]
+    assert [p["cached"] for p in pred] == [0, 49, 20, 31]
     rows = [
         {
             "call_id": ln["call_id"],

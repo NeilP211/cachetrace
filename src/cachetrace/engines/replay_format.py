@@ -31,6 +31,24 @@ RS1 selection (closed loop, concurrency 1), all rules in one place:
   calls whose whole prompt is a prefix of an earlier call's prompt plus forced output in the same
   session (a resend). Otherwise sessions that contain a resend are added, in draw order after
   the ones already taken, until it does; they go past the budget, and the meta file counts them.
+
+- Aligned resend rule (the same control on slipstream, added 2026-12-25 before any main draw): with
+  16-token blocks reusing a whole prompt differs only when the prompt length is a multiple of 16,
+  about one resend in 16. The set must hold at least 3 such calls; sessions are added the same way.
+
+Sets derived from a written RS1 trace (``shuffled_sessions``: its sessions in an order drawn from
+the set seed, so the elision cell taken first in a redraw does not lead):
+
+- Timing subset: whole sessions in shuffled order until their prompt tokens reach the budget (the
+  session that crosses it is kept), written in RS1 order.
+- RS2 (fleet, slipstream only): the first 64 sessions in shuffled order that keep at least 2 calls
+  when cut again at the RS2 cut. Offsets within a session follow the fleet simulator's synthetic
+  timing (``sim.fleet.synthetic_times``: service from new prompt tokens and 8 output tokens, gaps
+  drawn from the recorded mini-swe-agent gaps of the dev split, capped at 60 s); sessions start as
+  a Poisson process with rate 8 / mean session duration. W is ``sim.fleet.working_set`` of that
+  schedule. All times are then stretched by one factor so that the new prompt tokens at 600 per
+  second fill half of the schedule's span (never compressed); a common factor changes neither the
+  concurrency nor W. Lines are written in arrival order with ``arrival_s``.
 """
 
 from __future__ import annotations
@@ -40,6 +58,7 @@ import hashlib
 import io
 import json
 import random
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +75,15 @@ ELISION_CELL = ("sweagent", "20250511_sweagent_lm_32b")
 ELISION_MIN_CALLS = 200
 ELISION_MIN_BREAKS = 50
 RESEND_MIN_CALLS = 10
+ALIGNED_MIN_CALLS = 3
+ALIGNED_BLOCK = 16
+RS2_CUT = 4000
+RS2_SESSIONS = 64
+RS2_CONCURRENCY = 8
+RS2_MIN_CALLS = 2
+RS2_GAP_CAP_S = 60.0
+RS2_PREFILL_TOKENS_PER_S = 600.0
+RS2_BUSY_SHARE = 0.5
 
 # Section 9 key table: required keys and their types, then optional keys.
 REQUIRED_KEYS = {
@@ -224,27 +252,32 @@ class SessionCalls:
             for i, p, o in zip(self.idx, self.prompts, self.outputs, strict=True)
         ]
 
-    def new_tokens(self) -> int:
+    def new_per_call(self) -> list[int]:
         refs: list[np.ndarray] = []
-        total = 0
+        out = []
         for p, o in zip(self.prompts, self.outputs, strict=True):
             best = max((lcp(p, r) for r in refs), default=0)
-            total += p.size - best
+            out.append(int(p.size - best))
             refs.append(np.concatenate([p, o[:MAX_NEW_TOKENS]]))
-        return total
+        return out
+
+    def new_tokens(self) -> int:
+        return sum(self.new_per_call())
 
     def breaks(self) -> int:
         ps = self.prompts
         return sum(1 for a, b in zip(ps, ps[1:], strict=False) if lcp(b, a) < a.size)
 
-    def resends(self) -> int:
+    def resends(self, multiple_of: int = 1) -> int:
         """Calls whose whole prompt is a prefix of an earlier call's prompt plus forced output
         in this session: the only calls where reusing the whole prompt (min_prefill 0) differs
-        from keeping one token to run."""
+        from keeping one token to run. ``multiple_of`` counts only prompts of such a length."""
         refs: list[np.ndarray] = []
         n = 0
         for p, o in zip(self.prompts, self.outputs, strict=True):
-            if any(r.size >= p.size and lcp(p, r) == p.size for r in refs):
+            if p.size % multiple_of == 0 and any(
+                r.size >= p.size and lcp(p, r) == p.size for r in refs
+            ):
                 n += 1
             refs.append(np.concatenate([p, o[:MAX_NEW_TOKENS]]))
         return n
@@ -306,6 +339,7 @@ class Selection:
     redrawn: bool
     elision: dict
     resend: dict = field(default_factory=dict)
+    aligned: dict = field(default_factory=dict)
 
 
 def select(
@@ -368,27 +402,33 @@ def select(
         rest, total = take(order, used, total, over_budget)
         picked = head + rest
         el = _elision_stats(picked, elision_cell)
-    found = sum(s.resends() for s in picked)
-    added: list[SessionCalls] = []
-    if found < RESEND_MIN_CALLS:
+    rules = []
+    for block, least in ((1, RESEND_MIN_CALLS), (ALIGNED_BLOCK, ALIGNED_MIN_CALLS)):
 
-        def resends_met(p, _total):
-            return found + sum(s.resends() for s in p) >= RESEND_MIN_CALLS
+        def count(sessions, block=block):
+            return sum(s.resends(block) for s in sessions)
 
-        added, total = take(order, used, total, resends_met, keep=lambda s: s.resends() > 0)
-        picked = picked + added
-    resend = {
-        "calls": sum(s.resends() for s in picked),
-        "min_calls": RESEND_MIN_CALLS,
-        "met": sum(s.resends() for s in picked) >= RESEND_MIN_CALLS,
-        "sessions_added": len(added),
-    }
+        found = count(picked)
+        added: list[SessionCalls] = []
+        if found < least:
+            added, total = take(
+                order,
+                used,
+                total,
+                lambda p, _total, found=found, least=least, count=count: found + count(p) >= least,
+                keep=lambda s, block=block: s.resends(block) > 0,
+            )
+            picked = picked + added
+        n = count(picked)
+        rules.append(
+            {"calls": n, "min_calls": least, "met": n >= least, "sessions_added": len(added)}
+        )
     empty: dict[str, int] = {}
     for s in picked:
         if not s.idx:
             empty[s.cell] = empty.get(s.cell, 0) + 1
     kept = [s for s in picked if s.idx]
-    return Selection(kept, empty, sum(s.new_tokens() for s in kept), redrawn, el, resend)
+    return Selection(kept, empty, sum(s.new_tokens() for s in kept), redrawn, el, *rules)
 
 
 def _elision_stats(sessions: list[SessionCalls], cell: str | None) -> dict:
@@ -553,10 +593,162 @@ def export_rs1(
         "elision_rule": sel.elision,
         "redrawn": sel.redrawn,
         "resend_rule": sel.resend,
+        "aligned_resend_rule": sel.aligned,
         "session_trajectories": {
             s.session_id: {"dataset": s.dataset, "traj_id": s.traj_id, "cell": s.cell}
             for s in sel.sessions
         },
+        "invalid_lines": 0,
+    }
+    meta_path(out).write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return meta
+
+
+# ---------------------------------------------------------------- sets derived from RS1
+
+
+def shuffled_sessions(lines: list[dict], seed: int, label: str) -> list[str]:
+    ids = list(dict.fromkeys(ln["session_id"] for ln in lines))
+    random.Random(f"{seed}:{label}").shuffle(ids)
+    return ids
+
+
+def _by_session(lines: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for ln in lines:
+        out.setdefault(ln["session_id"], []).append(ln)
+    return out
+
+
+def timing_subset(lines: list[dict], budget: int, seed: int) -> list[dict]:
+    """Whole sessions in shuffled order until ``budget`` prompt tokens, in RS1 order."""
+    groups = _by_session(lines)
+    keep: set[str] = set()
+    total = 0
+    for sid in shuffled_sessions(lines, seed, "timing"):
+        if total >= budget:
+            break
+        keep.add(sid)
+        total += sum(len(ln["prompt_token_ids"]) for ln in groups[sid])
+    return [ln for ln in lines if ln["session_id"] in keep]
+
+
+def rs2_from_rs1(
+    lines: list[dict],
+    *,
+    cut: int,
+    gaps: np.ndarray,
+    seed: int,
+    sessions: int = RS2_SESSIONS,
+    concurrency: int = RS2_CONCURRENCY,
+) -> tuple[list[dict], dict]:
+    """(RS2 lines in arrival order, facts for the meta file); rules in the module docstring."""
+    from ..sim.fleet import synthetic_times, working_set
+
+    groups = _by_session(lines)
+    rng = np.random.default_rng(seed)
+    gaps = np.minimum(np.asarray(gaps, dtype=np.float64), RS2_GAP_CAP_S)
+    members: list[tuple[list[dict], np.ndarray, np.ndarray, np.ndarray, int]] = []
+    for sid in shuffled_sessions(lines, seed, "rs2"):
+        if len(members) == sessions:
+            break
+        kept = []
+        for ln in groups[sid]:
+            if len(ln["prompt_token_ids"]) > cut:
+                break
+            kept.append(ln)
+        if len(kept) < RS2_MIN_CALLS:
+            continue
+        s = SessionCalls(sid, "", "", "")
+        s.prompts = [np.asarray(ln["prompt_token_ids"]) for ln in kept]
+        s.outputs = [np.asarray(ln["output_token_ids"]) for ln in kept]
+        new = s.new_per_call()
+        n_out = [len(o) for o in s.outputs]
+        arrive, done = synthetic_times(new, n_out, gaps=gaps, gap_scale=1.0, rng=rng)
+        members.append((kept, arrive, done, np.array([p.size for p in s.prompts]), sum(new)))
+    if not members:
+        raise ValueError("no RS1 session keeps 2 calls at the RS2 cut")
+    mean_duration = float(np.mean([d.max() for _, _, d, _, _ in members]))
+    starts = np.cumsum(rng.exponential(mean_duration / concurrency, size=len(members)))
+    starts -= starts[0]
+    rows = [(a + t, d + t, n) for (_, a, d, n, _), t in zip(members, starts, strict=True)]
+    w_tokens = working_set(rows)
+    span = max(float(d.max()) for _, d, _ in rows)
+    new_tokens = sum(m[4] for m in members)
+    stretch = max(1.0, new_tokens / RS2_PREFILL_TOKENS_PER_S / (RS2_BUSY_SHARE * span))
+    out = [
+        {**ln, "arrival_s": round(float(t) * stretch, 6)}
+        for (kept, *_), (arrive, _, _) in zip(members, rows, strict=True)
+        for ln, t in zip(kept, arrive, strict=True)
+    ]
+    out.sort(key=lambda ln: ln["arrival_s"])  # stable: equal times keep session and call order
+    facts = {
+        "cut": cut,
+        "seed": seed,
+        "sessions": len(members),
+        "sessions_wanted": sessions,
+        "concurrency": concurrency,
+        "calls": len(out),
+        "prompt_tokens": int(sum(len(ln["prompt_token_ids"]) for ln in out)),
+        "new_prompt_tokens": int(new_tokens),
+        "max_prompt_tokens": max(len(ln["prompt_token_ids"]) for ln in out),
+        "w_tokens": w_tokens,
+        "stretch": stretch,
+        "span_s": span * stretch,
+        "gap_cap_s": RS2_GAP_CAP_S,
+        "prefill_tokens_per_s_assumed": RS2_PREFILL_TOKENS_PER_S,
+        "busy_share": RS2_BUSY_SHARE,
+    }
+    return out, facts
+
+
+def rs2_cache_limits(w_tokens: float, block_size: int) -> dict[str, int | None]:
+    """The three registered cache limits in blocks (cap on unreferenced cached blocks)."""
+    w = w_tokens / block_size
+    return {"none": None, "0.5W": round(0.5 * w), "0.25W": round(0.25 * w)}
+
+
+def dev_gaps(iter_dataset=None) -> np.ndarray:
+    """Recorded idle gaps between the calls of the dev-split mini-swe-agent sessions."""
+    from ..config import dataset_config
+    from ..render import renderer_for
+    from ..sim.fleet import prepare_session, recorded_gaps
+    from ..store import iter_dataset as _iter
+    from ..tokens import TokenStore
+
+    store = TokenStore("qwen3")
+    r = renderer_for("chatml_generic", dataset_config("mini_v2"))
+    it = (iter_dataset or _iter)("mini_v2", "dev")
+    return recorded_gaps([prepare_session(t, r, store, [64]) for t in it])
+
+
+def export_rs2(
+    rs1: Path, split: str, *, cut: int, seed: int, out: Path, gaps=None, block_size: int = 16
+) -> dict:
+    """Draw RS2 from a written RS1 trace, write it and its meta file, return the meta document."""
+    base = json.loads(meta_path(rs1).read_text(encoding="utf-8"))
+    if base["split"] != split or base["set"] != "rs1":
+        raise ValueError(f"{rs1.name} is not the RS1 trace of the {split} split")
+    lines, facts = rs2_from_rs1(
+        list(read_jsonl(rs1)), cut=cut, gaps=dev_gaps() if gaps is None else gaps, seed=seed
+    )
+    bad = [(ln["call_id"], p) for ln in lines for p in validate_line(ln, closed=False)]
+    if bad:
+        raise ValueError(f"{len(bad)} invalid lines, first: {bad[0]}")
+    facts["cache_limits_blocks"] = rs2_cache_limits(facts["w_tokens"], block_size)
+    facts["block_size"] = block_size
+    cells = {s: v["cell"] for s, v in base["session_trajectories"].items()}
+    meta = {
+        **{k: base[k] for k in ("schema", "split", "renderer", "tokenizer", "tokenizer_sha256")},
+        "set": "rs2",
+        "seed": seed,
+        "cut": cut,
+        "timing": "arrival",
+        "source_trace": rs1.name,
+        "source_sha256": hashlib.sha256(rs1.read_bytes()).hexdigest(),
+        "calls": write_trace(out, lines),
+        "calls_per_cell": dict(sorted(Counter(cells[ln["session_id"]] for ln in lines).items())),
+        "fleet": facts,
         "invalid_lines": 0,
     }
     meta_path(out).write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")

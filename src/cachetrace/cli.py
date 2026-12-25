@@ -1007,29 +1007,54 @@ def _replay_default(name: str) -> Path:
 
 @app.command("replay-export")
 def replay_export(
-    set_name: str = typer.Option("rs1", "--set", help="replay set (rs1: closed loop)"),
+    set_name: str = typer.Option("rs1", "--set", help="rs1 (closed loop) or rs2 (fleet)"),
     split: str = typer.Option("dev", "--split"),
-    cut: int = typer.Option(
-        6000, "--cut", min=1, help="drop a session's calls from the first prompt longer than this"
+    cut: int | None = typer.Option(
+        None,
+        "--cut",
+        min=1,
+        help="drop a session's calls from the first prompt longer than this (rs1: 6000)",
     ),
     token_budget: int = typer.Option(400_000, "--token-budget", min=1),
     seed: int = typer.Option(20261214, "--seed"),
     out: str = typer.Option("", "--out", help="trace path (.jsonl.gz)"),
+    source: str = typer.Option("", "--from", help="rs2: the RS1 trace it is drawn from"),
 ) -> None:
     """E7: write a replay trace in slipstream.replay/v1 plus its meta file."""
     _guarded(split)
     from .engines import replay_format as rf
     from .tokens import TokenizerFileError
 
-    if set_name != "rs1":
-        raise typer.BadParameter("only rs1 is built here (RS2 is the slipstream fleet set)")
+    if set_name not in ("rs1", "rs2"):
+        raise typer.BadParameter("--set is rs1 or rs2")
     if split not in ("dev", "main"):
         raise typer.BadParameter("replay-export requires a single split")
-    path = Path(out).expanduser() if out else _replay_default(f"rs1_{split}.jsonl.gz")
+    path = Path(out).expanduser() if out else _replay_default(f"{set_name}_{split}.jsonl.gz")
     t0 = time.perf_counter()
+    if set_name == "rs2":
+        rs1 = Path(source).expanduser() if source else _replay_default(f"rs1_{split}.jsonl.gz")
+        try:
+            meta = rf.export_rs2(rs1, split, cut=cut or rf.RS2_CUT, seed=seed, out=path)
+        except (OSError, ValueError, TokenizerFileError) as e:
+            typer.echo(f"replay-export failed: {e}", err=True)
+            raise typer.Exit(1) from e
+        f = meta["fleet"]
+        limits = ", ".join(f"{k} {v}" for k, v in f["cache_limits_blocks"].items())
+        typer.echo(
+            f"rs2: sessions {f['sessions']} (wanted {f['sessions_wanted']}) concurrency "
+            f"{f['concurrency']} cut {f['cut']} calls {f['calls']} prompt tokens "
+            f"{f['prompt_tokens']} new {f['new_prompt_tokens']}"
+        )
+        typer.echo(
+            f"W {f['w_tokens']:.0f} tokens; cache limits in blocks: {limits}; span "
+            f"{f['span_s']:.0f} s (stretch {f['stretch']:.3f})"
+        )
+        typer.echo(f"lines validated against slipstream.replay/v1: {meta['calls']}, invalid: 0")
+        typer.echo(f"written: {path}")
+        return
     try:
         meta = rf.export_rs1(
-            split, cut=cut, budget=token_budget, seed=seed, out=path, echo=typer.echo
+            split, cut=cut or 6000, budget=token_budget, seed=seed, out=path, echo=typer.echo
         )
     except (OSError, ValueError, TokenizerFileError) as e:
         typer.echo(f"replay-export failed: {e}", err=True)
@@ -1052,6 +1077,12 @@ def replay_export(
         f"{rs['min_calls']}, sessions added past the budget {rs['sessions_added']}): "
         f"{'met' if rs['met'] else 'NOT met'}"
     )
+    ar = meta["aligned_resend_rule"]
+    typer.echo(
+        f"resend calls with a prompt of whole {rf.ALIGNED_BLOCK}-token blocks: {ar['calls']} "
+        f"(needs {ar['min_calls']}, sessions added past the budget {ar['sessions_added']}): "
+        f"{'met' if ar['met'] else 'NOT met'}"
+    )
     typer.echo(
         f"sessions {meta['sessions']} calls {meta['calls']} prompt tokens {meta['prompt_tokens']} "
         f"new prompt tokens {meta['new_prompt_tokens']} (budget {token_budget})"
@@ -1062,9 +1093,23 @@ def replay_export(
     typer.echo(f"written: {rf.meta_path(path)}")
 
 
-def _engine_paths(trace: Path, engine: str) -> tuple[Path, Path]:
+def _engine_paths(trace: Path | str, engine: str) -> tuple[Path, Path]:
     base = str(trace)
     return Path(f"{base}.{engine}.report.jsonl"), Path(f"{base}.{engine}.summary.json")
+
+
+def _run_name(engine: str, runner: str, cache: str, limit: str = "", pilot: int | None = None):
+    """The part of a report's name that keeps fake and real engines, cache off and on, cache
+    limits (RS2) and pilots apart."""
+    name = f"{engine}-{runner}" if engine == "slipstream" else engine
+    name += "-off" if cache == "off" else ""
+    name += f"-cap{limit}" if limit else ""
+    return name if pilot is None else f"{name}-pilot{pilot}"
+
+
+def _heartbeat(path: Path, calls: int) -> None:
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"calls": calls, "t": time.time()}) + "\n")
 
 
 @app.command("replay-run")
@@ -1081,8 +1126,16 @@ def replay_run(
     ),
     block_size: int = typer.Option(16, "--block-size", help="stub and slipstream"),
     kv_blocks: int | None = typer.Option(None, "--kv-blocks", help="slipstream"),
+    cache_blocks: int | None = typer.Option(
+        None, "--cache-blocks", help="stub and slipstream: cap on unreferenced cached blocks"
+    ),
     runner: str = typer.Option("fake", "--runner", help="slipstream: fake or mlx"),
+    cache: str = typer.Option("on", "--cache", help="on, or off (no prefix reuse)"),
     slipstream_dir: str | None = typer.Option(None, "--slipstream-dir"),
+    out_prefix: str = typer.Option(
+        "", "--out-prefix", help="write <prefix>.report.jsonl and <prefix>.summary.json"
+    ),
+    progress: str = typer.Option("", "--progress", help="heartbeat file, a line per call"),
 ) -> None:
     """E7: replay a trace on an engine; write its report and summary next to the trace."""
     from .engines import replay_format as rf
@@ -1091,8 +1144,18 @@ def replay_run(
     meta = json.loads(rf.meta_path(path).read_text(encoding="utf-8"))
     _guarded(meta["split"])
     lines = list(rf.read_jsonl(path))
-    tag = engine if pilot_sessions is None else f"{engine}-pilot{pilot_sessions}"
-    report, summary_path = _engine_paths(path, tag)
+    if cache not in ("on", "off"):
+        raise typer.BadParameter("--cache is on or off")
+    fleet = meta["set"] == "rs2"
+    if fleet and engine != "slipstream":
+        raise typer.BadParameter("rs2 is a fleet set for slipstream only")
+    limit = str(cache_blocks if cache_blocks is not None else "none") if fleet else ""
+    name = _run_name(engine, runner, cache, limit, pilot_sessions)
+    report, summary_path = _engine_paths(path, name)
+    if out_prefix:
+        report = Path(f"{out_prefix}.report.jsonl")
+        summary_path = Path(f"{out_prefix}.summary.json")
+    beat = Path(progress) if progress else None
     for p in (report, summary_path):  # a failed run must not leave the last run's files in place
         if p.exists():
             p.replace(p.with_name(p.name + ".old"))
@@ -1115,16 +1178,19 @@ def replay_run(
             prefill_step=prefill_step,
             echo=typer.echo,
             limit_sessions=pilot_sessions,
+            cache=cache == "on",
+            on_call=None if beat is None else lambda n: _heartbeat(beat, n),
         )
     elif engine == "stub":
         from .engines import stub
 
         if pilot_sessions is not None:
             raise typer.BadParameter("--pilot-sessions is for engines that take time")
-        rows = stub.replay(lines, block_size=block_size)
+        evict = "lru" if cache == "on" else "none"
+        rows = stub.replay(lines, block_size=block_size, cache_blocks=cache_blocks, evict=evict)
         summary = {
             "engine": "cachetrace-stub",
-            "config": {"block_size": block_size},
+            "config": {"block_size": block_size, "cache_blocks": cache_blocks, "evict": evict},
             "provisional": True,
         }
     elif engine == "slipstream":
@@ -1133,11 +1199,15 @@ def replay_run(
         try:
             _, summary, rows = slipstream.run(
                 path,
-                path.parent / f"{path.name}.slipstream-work",
+                path.parent / f"{path.name}.{name}-work",
                 slipstream_dir=slipstream_dir,
+                progress=beat,
                 runner=runner,
                 block_size=block_size,
                 kv_blocks=kv_blocks,
+                cache_blocks=cache_blocks,
+                evict="lru" if cache == "on" else "none",
+                timing="arrival" if fleet else "closed",
             )
         except (ValueError, RuntimeError) as e:
             typer.echo(f"replay-run failed: {e}", err=True)
@@ -1161,17 +1231,27 @@ def replay_run(
     typer.echo(f"written: {summary_path}")
 
 
+def _find_report(path: Path, engine: str, runner: str, cache: str) -> str:
+    """Report name for replay-compare; without --runner, the newest slipstream report."""
+    names = [_run_name(engine, r, cache) for r in ([runner] if runner else ["fake", "mlx"])]
+    have = [n for n in dict.fromkeys(names) if _engine_paths(path, n)[0].exists()]
+    if not have:
+        want = _engine_paths(path, names[-1])[0]
+        typer.echo(f"no report for {engine}: run replay-run first ({want})", err=True)
+        raise typer.Exit(1)
+    return max(have, key=lambda n: _engine_paths(path, n)[0].stat().st_mtime)
+
+
 @app.command("replay-compare")
 def replay_compare(
     engine: str = typer.Option(..., "--engine", help="mlx, stub or slipstream"),
     trace: str = typer.Option("", "--trace", help="trace path (default: rs1_dev in the cache)"),
     negative_controls: bool = typer.Option(False, "--negative-controls"),
+    runner: str = typer.Option("", "--runner", help="slipstream: fake or mlx (default: newest)"),
+    cache: str = typer.Option("on", "--cache", help="on or off"),
 ) -> None:
     """E7: engine cached tokens against the prediction, call by call; results JSON."""
-    import hashlib
-
     from .engines import replay_format as rf
-    from .engines.mlx_oracle import trie_config_from_summary
     from .experiments import e7_replay as e7
     from .experiments.e1_census import write_json
 
@@ -1179,10 +1259,11 @@ def replay_compare(
     meta = json.loads(rf.meta_path(path).read_text(encoding="utf-8"))
     split = meta["split"]
     _guarded(split)
-    report, summary_path = _engine_paths(path, engine)
-    if not report.exists():
-        typer.echo(f"no report for {engine}: run replay-run first ({report})", err=True)
-        raise typer.Exit(1)
+    if meta["set"] == "rs2":
+        _compare_rs2(path, meta)
+        return
+    name = _find_report(path, engine, runner, cache)
+    report, summary_path = _engine_paths(path, name)
     lines = list(rf.read_jsonl(path))
     rows = list(rf.read_jsonl(report))
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -1191,37 +1272,13 @@ def replay_compare(
         typer.echo(f"{len(bad)} failed or incomplete call(s), first: {bad[0]}", err=True)
         raise typer.Exit(1)
     records = rf.records_from_report(rows)
-    if engine == "mlx":
-        config = trie_config_from_summary(summary)
-        body = e7.check_mlx(lines, rows, records, config, negative_controls)
-        from .engines.mlx_oracle import predict
-
-        predicted = [p["cached"] for p in predict(lines, config)]
-    else:
-        run_config = summary.get("config", {})
-        prof = e7.default_profile(
-            int(run_config.get("block_size", 16)), run_config.get("cache_blocks")
-        )
-        body = e7.check_profile(lines, records, prof, negative_controls)
-        predicted = e7.predict_profile(lines, prof)
-    tc = body["token_check"]
-    typer.echo(
-        f"calls: {tc['calls']}, exact matches: {tc['exact_matches']}, mismatches: "
-        f"{tc['mismatches']}"
-    )
-    for cls, n in tc["mismatch_classes"].items():
-        typer.echo(f"  mismatch class {cls}: {n}")
-    if tc["excluded_preempted"]:
-        typer.echo(f"excluded (preemptions > 0): {tc['excluded_preempted']}")
-    if "entry_bytes_check" in body:
-        eb = body["entry_bytes_check"]
-        typer.echo(f"entry bytes (predicted vs mlx-lm nbytes): mismatches {eb['mismatches']}")
-    failed = tc["mismatches"] > 0
-    for name, c in (body.get("negative_controls") or {}).items():
-        typer.echo(f"negative control {name}: mismatches {c['mismatches']} of {c['calls']}")
-        failed |= c["mismatches"] == 0
+    body, predicted = e7.check_run(engine, lines, rows, summary, negative_controls)
+    simulated = any(r.get("simulated") for r in rows)
+    typer.echo(f"report: {name}{' (simulated)' if simulated else ''}")
+    for text in e7.check_lines(body):
+        typer.echo(text)
     fit = e7.timing_fit(records)
-    fit["simulated"] = any(r.get("simulated") for r in rows)
+    fit["simulated"] = simulated
     if fit.get("available"):
         typer.echo(
             f"timing fit (held out): R^2 prefill {fit['prefill']['r2_heldout']:.4f} MAPE "
@@ -1235,34 +1292,39 @@ def replay_compare(
         "split": split,
         "commit": _git_commit(),
         "trace": path.name,
-        "trace_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-        "trace_meta": {
-            k: meta[k]
-            for k in (
-                "set",
-                "seed",
-                "cut",
-                "token_budget",
-                "calls",
-                "sessions",
-                "prompt_tokens",
-                "new_prompt_tokens",
-                "calls_per_cell",
-                "elision_rule",
-                "redrawn",
-                "resend_rule",
-                "tokenizer_sha256",
-            )
-        },
+        "trace_sha256": e7.sha256(path),
+        "trace_meta": e7.trace_meta(meta),
         "engine_summary": {k: v for k, v in summary.items() if k != "trace"},
         **body,
         "timing_fit": fit,
         "per_call": e7.per_call(lines, records, predicted),
     }
-    out = RESULTS_DIR / split / f"e7_replay_{engine}.json"
+    out = RESULTS_DIR / split / f"e7_replay_{name}.json"
     write_json(out, doc)
     typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
-    if failed:
+    if e7.check_failed(body):
+        raise typer.Exit(1)
+
+
+def _compare_rs2(path: Path, meta: dict) -> None:
+    """Print, per cache limit with a report, the share of calls inside the publish bracket."""
+    from .engines import replay_format as rf
+    from .experiments import e7_replay as e7
+
+    lines = list(rf.read_jsonl(path))
+    seen = 0
+    for label, blocks in meta["fleet"]["cache_limits_blocks"].items():
+        limit = "none" if blocks is None else str(blocks)
+        for runner in ("fake", "mlx"):
+            report, summary = _engine_paths(path, _run_name("slipstream", runner, "on", limit))
+            if not report.exists():
+                continue
+            seen += 1
+            rows = list(rf.read_jsonl(report))
+            b = e7.check_bracket(lines, rows, json.loads(summary.read_text(encoding="utf-8")))
+            typer.echo(f"{runner} {e7.bracket_line(label, blocks, b)}")
+    if not seen:
+        typer.echo("no rs2 report: run replay-run --engine slipstream on this trace", err=True)
         raise typer.Exit(1)
 
 
