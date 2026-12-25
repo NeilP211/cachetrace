@@ -51,6 +51,8 @@ def profiles(**overrides):
         "min_prefill": st.sampled_from([0, 1, 1, 3]),
         "min_cacheable_tokens": st.sampled_from([0, 0, 0, 2, 5]),
         "cache_output": st.booleans(),
+        "output_tail": st.sampled_from([0, 0, 1, 2]),
+        "pool_blocks": st.one_of(st.none(), st.none(), st.integers(1, 20)),
         "publish": st.sampled_from(["done", "arrive"]),
         "scope": st.sampled_from(["global", "session"]),
     }
@@ -87,6 +89,7 @@ def hashed_trace(reqs, block_size):
         [r.t_done for r in reqs],
         [r.n_prompt for r in reqs],
         keys,
+        [len(r.tokens) for r in reqs],
     )
 
 
@@ -114,6 +117,7 @@ def shared_trace(plain):
         plain.t_done,
         plain.n_prompt,
         keys,
+        plain.n_tokens,
     )
 
 
@@ -204,6 +208,14 @@ def test_shipped_profiles_on_a_long_shared_prefix(profile):
         req("s3", 0, 5, 6, base[:33]),
     ]
     assert cache.simulate(reqs, profile) == reference.simulate(reqs, profile)
+
+
+def test_an_output_tail_needs_token_counts():
+    """Block ids alone do not say how many tokens follow the last full block."""
+    trace = cache.Trace(2, ["s"], [0], [0.0], [1.0], [2], [np.array([5, 6])])
+    cache.FastSim(trace).run(EngineProfile("t", block_size=2))
+    with pytest.raises(ValueError, match="n_tokens"):
+        cache.FastSim(trace).run(EngineProfile("t", block_size=2, output_tail=1))
 
 
 def test_clairvoyant_sees_a_reference_whose_hit_was_below_the_minimum():

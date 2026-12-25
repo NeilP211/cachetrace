@@ -259,6 +259,68 @@ def test_cache_output_stores_the_blocks_completed_by_generated_tokens():
     assert col(simulate(reqs, replace(P2, cache_output=False))) == [0, 2]
 
 
+def test_output_tail_leaves_the_last_output_tokens_out_of_the_cache():
+    """An engine that samples its last token and never runs it stores no block that needs it."""
+    reqs = [
+        req("s", 0, 0, 1, "aab", out="bc"),  # tail 1: tokens run are aabb; tail 2: aab
+        req("s", 1, 2, 3, "aabbcd"),
+        req("t", 0, 4, 5, "xx"),  # no output: the tail never reaches into the prompt
+        req("t", 1, 6, 7, "xxy"),
+        req("u", 0, 8, 9, "zz", out="w"),  # shorter output than the tail
+        req("u", 1, 10, 11, "zzww"),
+    ]
+    base = replace(P2, cache_output=True)
+    assert col(simulate(reqs, base)) == [0, 4, 0, 2, 0, 2]
+    assert col(simulate(reqs, replace(base, output_tail=1))) == [0, 4, 0, 2, 0, 2]
+    assert col(simulate(reqs, replace(base, output_tail=2))) == [0, 2, 0, 2, 0, 2]
+    with pytest.raises(ValueError, match="output_tail"):
+        replace(base, output_tail=-1)
+
+
+def test_slipstream_profile_does_not_cache_a_block_completed_by_the_last_output_token():
+    prompt = tuple(range(24))
+    out = tuple(range(100, 108))  # 24 + 8 = 32 tokens: the second block needs the last one
+    later = prompt + out + (7,)
+    reqs = [Request("a", 0, 0, 1, 24, prompt + out), Request("a", 1, 2, 3, 33, later)]
+    assert SLIPSTREAM.output_tail == 1
+    assert col(simulate(reqs, SLIPSTREAM)) == [0, 16]
+    assert col(simulate(reqs, replace(SLIPSTREAM, output_tail=0))) == [0, 32]
+
+
+def test_a_pool_makes_room_for_a_running_call_at_its_arrival():
+    """Pool of 6 two-token blocks. A running call holds a block for every started piece of the
+    tokens it runs, the partial one included, and cached blocks give way before it runs."""
+    pool = replace(P2, cache_output=True, pool_blocks=6, capacity_counts="unreferenced")
+    reqs = [
+        req("a", 0, 0, 1, "aabbcc"),  # caches 3 blocks
+        req("b", 0, 2, 3, "ddeef"),  # needs 3 (one partial): 3 cached + 3 = 6, no eviction
+        req("a", 1, 4, 5, "aabbccg"),  # hits 3; 5 cached + 1 new = 6
+        req("c", 0, 6, 7, "hhiij"),  # 5 cached + 3 new: evicts ee, then dd (the oldest)
+        req("b", 1, 8, 9, "ddeef"),  # both gone; 5 cached + 3 new: evicts cc, then bb
+        req("a", 2, 10, 11, "aabbccg"),  # aa is left: 5 cached + 3 new evicts ii, then hh
+    ]
+    out = simulate(reqs, pool)
+    assert col(out) == [0, 0, 6, 0, 0, 2]
+    assert col(out, "evicted") == [0, 0, 0, 2, 2, 2]
+    free = simulate(reqs, replace(pool, pool_blocks=None))
+    assert col(free) == [0, 0, 6, 0, 4, 6]
+    with pytest.raises(ValueError, match="pool_blocks"):
+        replace(pool, pool_blocks=0)
+
+
+def test_a_pool_counts_the_private_blocks_of_every_running_call():
+    pool = replace(P2, cache_output=True, pool_blocks=5, capacity_counts="unreferenced")
+    reqs = [
+        req("a", 0, 0, 1, "aabb"),  # caches 2 blocks
+        req("b", 0, 2, 9, "ccd"),  # runs from 2 to 9 with 2 private blocks: 4 of 5 in use
+        req("c", 0, 3, 4, "eef"),  # 2 more: evicts bb
+        req("a", 1, 5, 6, "aabbg"),  # hits aa only
+    ]
+    out = simulate(reqs, pool)
+    assert col(out) == [0, 0, 0, 2]
+    assert col(out, "evicted")[:3] == [0, 0, 1]
+
+
 def test_output_blocks_appear_at_done_even_when_publish_is_arrive():
     profile = replace(P2, cache_output=True, publish="arrive")
     reqs = [

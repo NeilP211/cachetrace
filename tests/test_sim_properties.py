@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 from sim_optimum import optimum
 
 from cachetrace.sim.profile import EngineProfile, Request
-from cachetrace.sim.reference import Simulation, simulate
+from cachetrace.sim.reference import ARRIVE, Simulation, simulate
 
 SESSIONS = ("s0", "s1", "s2")
 
@@ -48,6 +48,8 @@ def profiles(**overrides):
         "min_prefill": st.sampled_from([0, 1, 1, 3]),
         "min_cacheable_tokens": st.sampled_from([0, 0, 0, 2, 5]),
         "cache_output": st.booleans(),
+        "output_tail": st.sampled_from([0, 0, 1, 2]),
+        "pool_blocks": st.one_of(st.none(), st.none(), st.integers(1, 20)),
         "publish": st.sampled_from(["done", "arrive"]),
         "scope": st.sampled_from(["global", "session"]),
     }
@@ -77,7 +79,11 @@ class Checked(Simulation):
                 assert len(rows) <= p.capacity_blocks
             else:
                 assert sum(1 for _, pins in state.values() if not pins) <= p.capacity_blocks
+        if p.pool_blocks is not None and self.events[self.position][1] == ARRIVE:
+            if len(rows) + sum(self.private.values()) > p.pool_blocks:
+                assert all(pins for _, pins in state.values()), "room was left in the pool"
         if self.position == len(self.events) - 1:
+            assert not self.private
             assert not self.held and not any(pins for _, pins in state.values())
 
 
@@ -101,7 +107,8 @@ def test_accounting_holds_and_the_cache_stays_prefix_closed(reqs, profile):
         assert o.cached_tokens == 0 or o.cached_tokens >= profile.min_cacheable_tokens
         assert min(o.evicted, o.overflow_blocks, o.expired) >= 0
         if profile.capacity_blocks is None:
-            assert o.evicted == 0 and o.overflow_blocks == 0
+            assert o.overflow_blocks == 0
+            assert profile.pool_blocks is not None or o.evicted == 0
         if profile.capacity_counts == "unreferenced":
             assert o.overflow_blocks == 0
         if profile.ttl_s is None:
@@ -158,7 +165,8 @@ def brute_force_cached(c, reqs, p):
             continue
         prompt_blocks = other.n_prompt // size
         if other.t_done <= c.t_arrive:
-            blocks = len(other.tokens) // size if p.cache_output else prompt_blocks
+            ran = max(len(other.tokens) - p.output_tail, other.n_prompt)
+            blocks = ran // size if p.cache_output else prompt_blocks
         elif p.publish == "arrive" and (other.t_arrive, other.session, other.idx) < (
             c.t_arrive,
             c.session,
@@ -173,7 +181,7 @@ def brute_force_cached(c, reqs, p):
 
 
 @settings(max_examples=1500, deadline=None)
-@given(fleets(), profiles(capacity_blocks=st.none(), ttl_s=st.none()))
+@given(fleets(), profiles(capacity_blocks=st.none(), ttl_s=st.none(), pool_blocks=st.none()))
 def test_unbounded_result_is_the_block_floor_of_the_best_earlier_match(reqs, profile):
     out = simulate(reqs, profile)
     assert [o.cached_tokens for o in out] == [brute_force_cached(r, reqs, profile) for r in reqs]

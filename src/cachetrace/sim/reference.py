@@ -12,6 +12,7 @@ Rules
 2. A request's blocks are the consecutive B-token pieces of ``tokens``. Its prompt blocks are
    the ``n_prompt // B`` blocks that lie inside the prompt. With ``cache_output`` its chain
    also includes the blocks completed by output tokens, ``len(tokens) // B`` blocks in all.
+   The last ``output_tail`` output tokens (at most the whole output) are not counted there.
    A trailing partial block is never stored.
 3. ARRIVE, in this order:
    a. With a TTL, every unpinned block whose stamp is more than ``ttl_s`` old is removed.
@@ -22,10 +23,16 @@ Rules
    c. The request pins its hit blocks until its DONE.
    d. With ``publish="arrive"`` the request walks the rest of its prompt blocks, inserts the
       missing ones and pins each block it walks.
+   e. With ``pool_blocks`` the request takes private blocks for the tokens it will run and does
+      not already hold: ``ceil(ran / B)`` blocks, ``ran`` being the prompt plus the output
+      without its ``output_tail``, minus the blocks it pinned. Victims are evicted until the
+      cached blocks plus the private blocks of all running requests fit the pool. If no
+      victim is left the request runs anyway (queueing and preemption are not modelled).
 4. DONE, in this order:
-   a. The request walks its chain from the first block, pins each block it finds and inserts
-      each one that is missing. With ``publish="arrive"`` a missing prompt block is one that
-      found no room at arrival: it is not retried and the walk stops there.
+   a. The request gives back its private blocks (3e) and walks its chain from the first block,
+      pins each block it finds and inserts each one that is missing. With ``publish="arrive"`` a
+      missing prompt block is one that found no room at arrival: it is not retried and the walk
+      stops there.
    b. The request drops every pin it took (at arrival and in step a).
    c. Every block of the walked chain is stamped with the DONE time. A block's stamp is
       therefore the release time of the last request that held it.
@@ -102,6 +109,7 @@ class Simulation:
         self.held: dict[tuple[str, int], list[Block]] = {}
         self.outcomes = {k: Outcome(*k) for k in keys}
         self.position = -1  # index of the event being processed
+        self.private: dict[tuple[str, int], int] = {}  # running request -> private blocks
 
     def run(self) -> list[Outcome]:
         for position, (now, kind, session, idx, r) in enumerate(self.events):
@@ -145,11 +153,21 @@ class Simulation:
                 node.pins += 1
                 held.append(node)
         self.held[r.session, r.idx] = held
+        if p.pool_blocks is not None:
+            started = -(-self.tokens_run(r) // p.block_size)
+            self.private[r.session, r.idx] = max(started - len(held), 0)
+            while sum(1 for _ in self.blocks()) + sum(self.private.values()) > p.pool_blocks:
+                victim = self.victim()
+                if victim is None:
+                    break
+                self.remove(victim)
+                out.evicted += 1
 
     def done(self, r: Request, now: float, out: Outcome) -> None:
         p = self.profile
         prompt_blocks = r.n_prompt // p.block_size
-        target = len(r.tokens) // p.block_size if p.cache_output else prompt_blocks
+        target = self.tokens_run(r) // p.block_size if p.cache_output else prompt_blocks
+        self.private.pop((r.session, r.idx), None)
         node = self.root(r)
         chain = []
         for i in range(target):
@@ -202,6 +220,9 @@ class Simulation:
     def block(self, r: Request, i: int) -> tuple[int, ...]:
         size = self.profile.block_size
         return tuple(r.tokens[i * size : (i + 1) * size])
+
+    def tokens_run(self, r: Request) -> int:
+        return max(len(r.tokens) - self.profile.output_tail, r.n_prompt)
 
     def hit_limit(self, r: Request) -> int:
         return max(r.n_prompt - self.profile.min_prefill, 0) // self.profile.block_size

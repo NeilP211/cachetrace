@@ -22,6 +22,8 @@ class EngineProfile:
     min_prefill: int = 1  # tokens the engine always recomputes
     min_cacheable_tokens: int = 0
     cache_output: bool = True
+    output_tail: int = 0  # last output tokens the engine never runs, so never caches
+    pool_blocks: int | None = None  # blocks for cached and running together; None = unbounded
     publish: Literal["done", "arrive"] = "done"  # when a request's new blocks become visible
     scope: Literal["global", "session"] = "global"
 
@@ -34,6 +36,10 @@ class EngineProfile:
             raise ValueError("ttl_s must be nonnegative or None")
         if self.min_prefill < 0 or self.min_cacheable_tokens < 0:
             raise ValueError("min_prefill and min_cacheable_tokens must be nonnegative")
+        if self.output_tail < 0:
+            raise ValueError("output_tail must be nonnegative")
+        if self.pool_blocks is not None and self.pool_blocks < 1:
+            raise ValueError("pool_blocks must be positive or None")
         for field, allowed in (
             ("capacity_counts", ("all", "unreferenced")),
             ("policy", ("lru", "clairvoyant")),
@@ -88,7 +94,9 @@ IDEAL = EngineProfile("ideal", block_size=1, min_prefill=0, publish="arrive")
 VLLM_LIKE = EngineProfile("vllm_like", block_size=16, min_prefill=1, publish="arrive")
 
 # The cache that slipstream specifies: a block is shared once the call that filled it has
-# committed it, and the capacity bounds only the blocks no running call references.
+# committed it, and the capacity bounds only the blocks no running call references. The last output
+# token is sampled (or forced) and never run through the model, so a block that needs it is never
+# filled (output_tail=1, found on the dev split: docs/deviations.md, 7).
 SLIPSTREAM = EngineProfile(
     "slipstream",
     block_size=16,
@@ -96,6 +104,7 @@ SLIPSTREAM = EngineProfile(
     capacity_counts="unreferenced",
     publish="done",
     cache_output=True,
+    output_tail=1,
 )
 
 PROFILES = {p.name: p for p in (IDEAL, VLLM_LIKE, SLIPSTREAM)}

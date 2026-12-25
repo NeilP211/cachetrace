@@ -38,7 +38,9 @@ DONE, ARRIVE = 0, 1
 
 
 class Trace:
-    """Requests in columns. ``keys[i]`` names every full block of prompt then output."""
+    """Requests in columns. ``keys[i]`` names every full block of prompt then output.
+    ``n_tokens`` (prompt plus output) is needed only by profiles with an ``output_tail`` or
+    ``pool_blocks``."""
 
     def __init__(
         self,
@@ -49,6 +51,7 @@ class Trace:
         t_done: Sequence[float],
         n_prompt: Sequence[int],
         keys: Sequence[Sequence[int]],
+        n_tokens: Sequence[int] | None = None,
     ) -> None:
         n = len(session)
         if not all(len(c) == n for c in (idx, t_arrive, t_done, n_prompt, keys)):
@@ -62,6 +65,11 @@ class Trace:
         self.t_done = [float(t) for t in t_done]
         self.n_prompt = [int(x) for x in n_prompt]
         self.keys = [np.asarray(k) for k in keys]
+        self.n_tokens = None if n_tokens is None else [int(x) for x in n_tokens]
+        if self.n_tokens is not None and [x // block_size for x in self.n_tokens] != [
+            len(k) for k in self.keys
+        ]:
+            raise ValueError("n_tokens and keys disagree on the number of full blocks")
         if len(set(zip(self.session, self.idx, strict=True))) != n:
             raise ValueError("duplicate (session, idx)")
         for a, d, m, k in zip(self.t_arrive, self.t_done, self.n_prompt, self.keys, strict=True):
@@ -97,6 +105,7 @@ class Trace:
             [r.t_done for r in requests],
             [r.n_prompt for r in requests],
             keys,
+            [len(r.tokens) for r in requests],
         )
 
 
@@ -196,6 +205,8 @@ class FastSim:
         """One outcome per request, in trace order."""
         if profile.block_size != self.trace.block_size:
             raise ValueError("profile block size differs from the trace block size")
+        if (profile.output_tail or profile.pool_blocks) and self.trace.n_tokens is None:
+            raise ValueError("output_tail and pool_blocks need the trace's n_tokens")
         refs = (
             self.references(profile.scope, profile.min_prefill)
             if profile.policy == "clairvoyant"
@@ -228,6 +239,8 @@ class _Run:
         self.clair: list[tuple] | None = [] if refs is not None else None
         self.refs = refs
         self.held: dict[int, int] = {}
+        self.private: dict[int, int] = {}
+        self.n_private = 0
         self.position = -1
         self.out = [Outcome(s, i) for s, i in zip(self.trace.session, self.trace.idx, strict=True)]
 
@@ -269,6 +282,10 @@ class _Run:
                     break
                 held = i + 1
         self.held[r] = held
+        if p.pool_blocks is not None:
+            self.private[r] = max(-(-self.tokens_run(r) // size) - held, 0)
+            self.n_private += self.private[r]
+            self.fit_pool(out)
         if self.clair is not None and raw:
             tail = int(chain[raw - 1])
             if not self.pins[tail] and not self.nchild[tail]:
@@ -281,6 +298,9 @@ class _Run:
         chain = self.chains[r]
         prompt_blocks = self.trace.n_prompt[r] // size
         target = len(chain) if p.cache_output else prompt_blocks
+        if p.output_tail and p.cache_output:
+            target = self.tokens_run(r) // size
+        self.n_private -= self.private.pop(r, 0)
         held = self.held.pop(r)
         found = self.present_prefix(chain, target)
         if found > held:
@@ -307,6 +327,17 @@ class _Run:
             while self.n_present - self.n_pinned > p.capacity_blocks:
                 self.remove(self.victim())
                 out.evicted += 1
+
+    def tokens_run(self, r: int) -> int:
+        return max(self.trace.n_tokens[r] - self.p.output_tail, self.trace.n_prompt[r])
+
+    def fit_pool(self, out: Outcome) -> None:
+        while self.n_present + self.n_private > self.p.pool_blocks:
+            victim = self.victim()
+            if victim < 0:
+                break
+            self.remove(victim)
+            out.evicted += 1
 
     # Cache state
 
