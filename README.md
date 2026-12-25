@@ -359,6 +359,18 @@ tool-calling-with-shortlisting cell and both Open-SWE-Traces opencode cells cont
 cell has 53 calls and 1 prefix break, so its rule (200 calls, 50 breaks) is `met: false` in the
 meta file; that rule applies to the 12,000-token quiet-machine export.
 
+slipstream, an inference engine with its own block pool and prefix cache, is replayed through the
+adapter. Its cached counts follow the `slipstream` simulator profile with two rules found on dev: the last
+output token is never cached, and cached and running blocks share one pool (`docs/deviations.md`, 7).
+Its simulated runner, whose token columns are exact and whose times are not measurements, agrees with
+the prediction on 1,948 of 1,948 calls of the dev set at cut 12,000.
+
+The reported numbers of E7 come from one detached run on a quiet machine (`cachetrace replay-quiet`): RS1
+on both engines, a timing subset with the cache off and on 3 times each, and RS2, a fleet of 64
+sessions on slipstream at three cache limits. Each timed run waits for a 1-minute load average of at most
+2.0. Its settings, fixed on dev before any engine ran on the main split, are in `docs/engines.md`
+("Quiet run"). That run has not been done yet: there is no main-split engine result, and H5 is open.
+
 ## Rendering and tokenization
 
 `render.py` turns each call into chunks: one text chunk per message (`role\n` + body) between

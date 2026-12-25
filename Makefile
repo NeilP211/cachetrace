@@ -1,4 +1,4 @@
-.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay
+.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -80,6 +80,17 @@ replay:
 	uv run --extra engine cachetrace replay-run --engine mlx --trace ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz
 	uv run cachetrace replay-compare --engine mlx --trace ~/.cache/cachetrace/replay/rs1_$(SPLIT).jsonl.gz --negative-controls
 	uv run python figures/f8_engine.py --split $(SPLIT) --engine mlx
+
+# The quiet run of E7 on the main split (docs/engines.md): export the sets, start the detached job
+# with `cachetrace replay-quiet launch`, and once `replay-quiet status` says complete, build.
+replay-main-export:
+	uv run cachetrace replay-export --set rs1 --split main --cut 12000 --token-budget 2000000
+	uv run cachetrace replay-export --set rs2 --split main
+
+replay-main-build:
+	uv run cachetrace replay-quiet build --split main
+	uv run python figures/f8_engine.py --split main
+	uv run python tools/make_tables.py T5
 
 # ---------------------------------------------------------------- freeze and main run (part 1)
 
