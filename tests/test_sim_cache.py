@@ -311,3 +311,29 @@ def test_trace_validates_times_and_ids():
         cache.Trace(1, ["a", "a"], [0, 0], [0.0, 1.0], [0.5, 1.5], [1, 1], [[1], [1]])
     with pytest.raises(ValueError, match="prompt"):
         cache.Trace(2, ["a"], [0], [0.0], [1.0], [4], [[1]])
+
+
+def test_a_pool_eviction_sees_the_next_use_refreshed_by_the_same_arrival():
+    """Clairvoyant with a pool: an arrival whose hit is below the minimum pins nothing, but moves
+    the next use of the leaf it referenced. The eviction that makes room for the same arrival
+    must rank the leaf by the new next use (found by the differential test)."""
+    profile = EngineProfile(
+        "t",
+        block_size=1,
+        policy="clairvoyant",
+        min_prefill=0,
+        min_cacheable_tokens=5,
+        cache_output=False,
+        pool_blocks=12,
+        scope="session",
+    )
+    reqs = [
+        Request("s0", 0, 0.0, 0.5, 2, (0,) * 2),
+        Request("s1", 1, 0.0, 0.5, 5, (0,) * 5),
+        Request("s0", 2, 0.5, 1.0, 6, (0,) * 6),
+        Request("s1", 3, 0.5, 1.0, 6, (0,) * 6),
+        Request("s0", 4, 0.5, 1.0, 1, (0,)),
+    ]
+    want = reference.simulate(reqs, profile)
+    assert [o.cached_tokens for o in want] == [0, 0, 0, 5, 0]
+    assert cache.simulate(reqs, profile) == want

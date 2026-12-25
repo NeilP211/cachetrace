@@ -282,14 +282,14 @@ class _Run:
                     break
                 held = i + 1
         self.held[r] = held
-        if p.pool_blocks is not None:
-            self.private[r] = max(-(-self.tokens_run(r) // size) - held, 0)
-            self.n_private += self.private[r]
-            self.fit_pool(out)
         if self.clair is not None and raw:
             tail = int(chain[raw - 1])
             if not self.pins[tail] and not self.nchild[tail]:
                 self.push_clairvoyant(tail)
+        if p.pool_blocks is not None:
+            self.private[r] = max(-(-self.tokens_run(r) // size) - held, 0)
+            self.n_private += self.private[r]
+            self.fit_pool(out)
 
     def done(self, r: int, now: float) -> None:
         p = self.p
