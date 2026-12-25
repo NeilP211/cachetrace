@@ -4,7 +4,11 @@ The only module besides the ``slipstream`` simulator profile that knows slipstre
 It writes the trace as plain JSONL (slipstream reads uncompressed JSONL), runs ``slipstream
 replay`` in the directory given by ``--slipstream-dir`` or ``CACHETRACE_SLIPSTREAM_DIR``, and maps
 the report to ``ReplayRecord`` (``computed_tokens`` is cachetrace's prefill). The summary JSON's
-config echo and ``provisional`` flag are returned as they are.
+config echo and ``provisional`` flag are returned as they are. ``uv run --no-sync`` leaves that
+directory's environment as it is.
+
+slipstream writes its report only at the end. With ``progress`` the same command line runs through
+``slipstream_driver.py``, which writes a heartbeat line per finished call.
 """
 
 from __future__ import annotations
@@ -18,7 +22,8 @@ from pathlib import Path
 from .replay_format import ReplayRecord, read_jsonl, records_from_report
 
 ENV_DIR = "CACHETRACE_SLIPSTREAM_DIR"
-DEFAULT_EXE = ("uv", "run", "slipstream")
+DEFAULT_EXE = ("uv", "run", "--no-sync", "slipstream")
+DRIVER = Path(__file__).with_name("slipstream_driver.py")
 MODEL = "qwen3-0.6b"
 
 
@@ -70,6 +75,7 @@ def run(
     *,
     slipstream_dir: str | Path | None = None,
     exe: tuple[str, ...] | list[str] = DEFAULT_EXE,
+    progress: Path | None = None,
     **options,
 ) -> tuple[list[ReplayRecord], dict, list[dict]]:
     """Run one replay. Returns (records, summary, raw report rows)."""
@@ -84,6 +90,9 @@ def run(
         p.unlink(missing_ok=True)
     if not shutil.which(exe[0]) and not Path(exe[0]).exists():
         raise ValueError(f"{exe[0]} not found")
+    if progress is not None and exe is DEFAULT_EXE:
+        # -P: without it Python puts this folder, with this file's name, ahead of slipstream.
+        exe = (*exe[:-1], "python", "-P", str(DRIVER), str(progress))
     cmd = command(plain, report, summary, exe=exe, **options)
     proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     if proc.returncode != 0:

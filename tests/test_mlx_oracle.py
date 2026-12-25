@@ -162,3 +162,27 @@ def test_trie_model_equals_mlx_lm_lru_prompt_cache(calls, max_size, max_bytes, p
         assert got["nbytes"] == want["nbytes"]
         assert got["lru_bytes"] == m.n_bytes
         assert got["lru_entries"] == len(m.lru)
+
+
+def test_cache_off_runs_the_whole_prompt_every_time():
+    seen = []
+
+    class KV:
+        nbytes = 0
+
+    r = [
+        oracle_call(
+            None,
+            [1, 2, 3, 4, 5],
+            [6, 7],
+            make_cache=lambda: [KV()],
+            forward=lambda ids, cache, logits: seen.append((ids, logits)),
+            trim=None,
+            prefill_step=3,
+        )
+        for _ in range(2)
+    ]
+    one = [([1, 2, 3], False), ([4], False), ([5], True), ([6, 7], False)]
+    assert seen == one + one
+    assert [(x["cached"], x["computed"], x["lru_entries"]) for x in r] == [(0, 5, 0)] * 2
+    assert all(x["fetch_s"] >= 0 and x["ttft_s"] >= 0 for x in r)

@@ -14,6 +14,10 @@ at a time in trace order (closed loop, concurrency 1). Per call (``oracle_call``
    output.
 5. ``lru.insert_cache(MODEL_KEY, prompt + output, cache)``.
 
+With the cache off (``lru=None``) steps 1, 2 and 5 are skipped and every call runs its whole
+prompt in a new cache. ``ttft_s`` starts after the lookup of step 1; the lookup, which copies the
+stored cache, is timed apart as ``fetch_s``.
+
 ``MlxLmTrieModel`` predicts the cached token count of every call from the trace alone, by the
 rules read from the pinned source (listed in docs/engines.md): the same trie search (exact,
 longest stored prefix of length at least 2, shortest stored extension of the longest walked
@@ -250,7 +254,8 @@ def oracle_call(
 ) -> dict:
     """One call through ``LRUPromptCache`` (module docstring). ``forward(ids, cache, logits)``
     runs the model on ``ids`` and evaluates the cache state, plus the last logits if asked."""
-    cache, rest = lru.fetch_nearest_cache(model_key, tokens)
+    t_fetch = clock()
+    cache, rest = (None, tokens) if lru is None else lru.fetch_nearest_cache(model_key, tokens)
     if cache is None:
         cache = make_cache()
     rest = list(rest)
@@ -267,15 +272,17 @@ def oracle_call(
         forward(list(output), cache, False)
     total = clock() - t0
     nbytes = sum(c.nbytes for c in cache)
-    lru.insert_cache(model_key, list(tokens) + list(output), cache)
+    if lru is not None:
+        lru.insert_cache(model_key, list(tokens) + list(output), cache)
     return {
         "cached": cached,
         "computed": len(rest),
+        "fetch_s": t0 - t_fetch,
         "ttft_s": ttft,
         "total_s": total,
         "nbytes": nbytes,
-        "lru_bytes": lru.nbytes,
-        "lru_entries": len(lru),
+        "lru_bytes": 0 if lru is None else lru.nbytes,
+        "lru_entries": 0 if lru is None else len(lru),
     }
 
 
@@ -295,8 +302,11 @@ def run_mlx(
     prefill_step: int,
     echo: Callable[[str], None] = print,
     limit_sessions: int | None = None,
+    cache: bool = True,
+    on_call: Callable[[int], None] | None = None,
 ) -> tuple[list[dict], dict]:
-    """Replay ``lines`` through mlx-lm. Returns (report rows in slipstream's schema, summary)."""
+    """Replay ``lines`` through mlx-lm. Returns (report rows in slipstream's schema, summary).
+    ``on_call`` is told the number of finished calls after each one."""
     import mlx.core as mx
     from mlx_lm.models.cache import LRUPromptCache, make_prompt_cache, trim_prompt_cache
     from mlx_lm.utils import load_model
@@ -311,7 +321,7 @@ def run_mlx(
         lines = keep
     mx.reset_peak_memory()
     model, _config = load_model(model_dir)
-    lru = LRUPromptCache(max_size=max_size, max_bytes=max_bytes)
+    lru = LRUPromptCache(max_size=max_size, max_bytes=max_bytes) if cache else None
 
     def forward(ids: list[int], cache: list, logits: bool) -> None:
         out = model(mx.array(ids)[None], cache=cache)
@@ -344,6 +354,7 @@ def run_mlx(
                 "output_tokens": len(ln.get("output_token_ids") or []),
                 "arrival_s": t_rel,
                 "queue_s": 0.0,
+                "fetch_s": r["fetch_s"],
                 "ttft_s": r["ttft_s"],
                 "total_s": r["total_s"],
                 "finish_reason": "forced",
@@ -356,6 +367,8 @@ def run_mlx(
                 "lru_entries": r["lru_entries"],
             }
         )
+        if on_call is not None:
+            on_call(i + 1)
         if (i + 1) % 100 == 0:
             el = time.perf_counter() - t_start
             echo(
@@ -375,6 +388,7 @@ def run_mlx(
         "mlx_version": _version("mlx"),
         "model_dir_name": model_dir.name,
         "config": asdict(config),
+        "cache": "on" if cache else "off",
         "calls": len(rows),
         "sessions": len({r["session_id"] for r in rows}),
         "prompt_tokens": sum(r["prompt_tokens"] for r in rows),
