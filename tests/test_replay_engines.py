@@ -462,3 +462,9 @@ def test_a_written_subset_has_its_own_meta_file(tmp_path):
     assert meta["calls_per_cell"] == {"c0": 4, "c1": 4} and meta["prompt_token_budget"] == 9
     assert list(meta["session_trajectories"]) == ["s1", "s2"]
     assert list(rf.read_jsonl(out)) == lines[4:]
+
+
+def test_recut_drops_a_session_from_its_first_long_prompt():
+    a = [line("a", i, [1] * n, [2]) for i, n in enumerate((3, 9, 4))]
+    b = [line("b", 0, [1] * 5, [2])]
+    assert rf.recut([a[0], b[0], *a[1:]], cut=6) == [a[0], b[0]]

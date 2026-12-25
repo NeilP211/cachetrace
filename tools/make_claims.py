@@ -3,9 +3,9 @@
 ``--check`` exits 0 only if every entry of ``paper/claims.yaml`` resolves: its evidence file is
 a JSON file under ``results/main/``, its pointer names a number in it, its optional ``ci``
 pointer names a pair of numbers, and its text template formats with them (``{value}``, ``{lo}``,
-``{hi}``). Hypotheses H1 to H4 each need at least one claim. Pointers are JSON pointers (RFC
-6901) with one extension: a segment ``[key=value,...]`` selects the single list element whose
-fields have those values.
+``{hi}``). Evidence flagged provisional, simulated or invalid is refused. Hypotheses H1 to H4 each
+need at least one claim. Pointers are JSON pointers (RFC 6901) with one extension: a segment
+``[key=value,...]`` selects the single list element whose fields have those values.
 
 ``--check-freeze`` exits 0 only if
 - ``results/FREEZE`` names the commit of the tag ``prereg-freeze``,
@@ -160,6 +160,11 @@ def check_claims(repo: Path) -> tuple[list[str], list[str]]:
             except (OSError, ValueError) as e:
                 problems.append(f"claim {name}: cannot read {ev}: {e}")
                 continue
+        flags = [k for k in ("provisional", "simulated") if docs[ev].get(k)]
+        flags += ["invalid"] if docs[ev].get("valid") is False else []
+        if flags:
+            problems.append(f"claim {name}: {ev} is {', '.join(flags)}")
+            continue
         try:
             value = resolve(docs[ev], c["pointer"])
             ci = resolve(docs[ev], c["ci"]) if c.get("ci") else None

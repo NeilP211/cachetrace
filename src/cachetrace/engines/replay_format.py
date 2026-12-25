@@ -620,6 +620,18 @@ def _by_session(lines: list[dict]) -> dict[str, list[dict]]:
     return out
 
 
+def recut(lines: list[dict], cut: int) -> list[dict]:
+    """Drop every session's calls from its first prompt longer than ``cut``."""
+    closed: set[str] = set()
+    out = []
+    for ln in lines:
+        if len(ln["prompt_token_ids"]) > cut:
+            closed.add(ln["session_id"])
+        if ln["session_id"] not in closed:
+            out.append(ln)
+    return out
+
+
 def timing_subset(lines: list[dict], budget: int, seed: int) -> list[dict]:
     """Whole sessions in shuffled order until ``budget`` prompt tokens, in RS1 order."""
     groups = _by_session(lines)
@@ -652,11 +664,7 @@ def rs2_from_rs1(
     for sid in shuffled_sessions(lines, seed, "rs2"):
         if len(members) == sessions:
             break
-        kept = []
-        for ln in groups[sid]:
-            if len(ln["prompt_token_ids"]) > cut:
-                break
-            kept.append(ln)
+        kept = recut(groups[sid], cut)
         if len(kept) < RS2_MIN_CALLS:
             continue
         s = SessionCalls(sid, "", "", "")

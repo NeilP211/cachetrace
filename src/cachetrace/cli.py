@@ -1428,7 +1428,8 @@ def quiet_status(split: str = SPLIT_OPTION) -> None:
         if r is not None:
             typer.echo(
                 f"  {run_id}: {r['wall_s']:.0f} s, load {r['load_before'][0]:.2f} before, "
-                f"{r['load_after'][0]:.2f} after, attempts {r['attempts']}, waited "
+                f"{r['load_after'][0]:.2f} after, own CPU {r['cpu_s'] / r['wall_s']:.2f}, "
+                f"attempts {r['attempts']}, waited "
                 f"{r['waited_s']:.0f} s{'' if r['gate_ok'] else ', LOAD GATE FAILED'}"
             )
     if st["current"] and st["running"]:

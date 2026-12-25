@@ -8,8 +8,9 @@ calls kept (ledger), exactness. T2 (denominators): listed, kept and dropped by r
 entry; the Exgentic (D2) cells are summed per harness. T3 (sensitivity of the reuse fraction R to
 the tokenizer, the block size and the minimum cacheable length) from ``e1_census.json`` of one
 split. T4 (classifier injection validation: precision and recall per cause) from
-``e3_breaks.json``. Only tabular bodies are written, no captions. Tables that read a results
-split go to ``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for dev.
+``e3_breaks.json``. T5 (simulator against engines) from ``e7_replay.json``. Only tabular bodies are
+written, no captions. Tables that read a results split go to ``paper/tables`` for main (after the
+freeze) and to ``results/dev/tables`` for dev.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 
 from cachetrace import cli, ledger
 from cachetrace.config import cache_root, datasets_config
+from cachetrace.experiments.e7_replay import CONTROLS, result_flags
 from cachetrace.fetch import load_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -246,8 +248,63 @@ def t4(split: str) -> str:
     return "".join(lines)
 
 
+def t5(split: str) -> str:
+    """Simulator against engine from ``e7_replay.json``: token check and negative controls on RS1,
+    the TTFT fit of the timing subset, and the RS2 publish bracket per cache limit. The status
+    column carries the result's flags; a result without flags reads ``measured``."""
+    src = cli.RESULTS_DIR / split / "e7_replay.json"
+    doc = json.loads(src.read_text())
+    if doc.get("split") != split:
+        raise ValueError(f"{src} holds split {doc.get('split')!r}, not {split!r}")
+    status = " ".join(result_flags(doc)).lower() or "measured"
+    lines = [
+        HEADER.format(src=f"results/{split}/e7_replay.json"),
+        "\\begin{tabular}{lrrr" + "r" * len(CONTROLS) + "rrrrl}\n\\toprule\n",
+        "Engine & Calls & Exact & Mismatches"
+        + "".join(f" & \\texttt{{{tex(c)}}}" for c in CONTROLS)
+        + " & $R^2$ prefill & MAPE & $R^2$ prompt & Saving ratio & Timing \\\\\n\\midrule\n",
+    ]
+    for engine, e in doc["engines"].items():
+        tc, t = e["token_check"], e["timing"]
+        fit, base = t["fits"]["cache_on"]["prefill"], t["fits"]["cache_on"]["baseline_prompt"]
+        lines.append(
+            f"{tex(engine)} & {num(tc['calls'])} & {num(tc['exact_matches'])} & "
+            f"{num(tc['mismatches'])}"
+            + "".join(f" & {num(e['negative_controls'][c]['mismatches'])}" for c in CONTROLS)
+            + f" & {_ratio(fit['r2_heldout'])} & {_ratio(fit['mape_heldout'])} & "
+            f"{_ratio(base['r2_heldout'])} & "
+            f"{_ratio(t['saving']['ratio_predicted_to_measured'])} & {status} \\\\\n"
+        )
+    lines.append("\\bottomrule\n\\end{tabular}\n\n")
+    lines += [
+        "\\begin{tabular}{lrrrrrr}\n\\toprule\n",
+        "Cache limit & Blocks & Calls & Inside bracket & Below & Above & Preempted"
+        " \\\\\n\\midrule\n",
+    ]
+    for r in doc["rs2"]:
+        blocks = "pool only" if r["cache_blocks"] is None else num(r["cache_blocks"])
+        lines.append(
+            f"{tex(r['limit'])} & {blocks} & {num(r['calls'])} & {num(r['inside'])} & "
+            f"{num(r['below'])} & {num(r['above'])} & {num(r['excluded_preempted'])} \\\\\n"
+        )
+    lines.append("\\bottomrule\n\\end{tabular}\n")
+    classes = {e: d["token_check"]["mismatch_classes"] for e, d in doc["engines"].items()}
+    lines.append(
+        "% Control columns: calls that disagree when that rule is perturbed. Mismatch classes: "
+        + "; ".join(f"{e} {c or 'none'}" for e, c in classes.items())
+        + ".\n"
+    )
+    for p in doc["problems"]:
+        lines.append(f"% Problem: {p}\n")
+    return "".join(lines)
+
+
 TABLES = {"T1": (t1, "t1_datasets.tex"), "T2": (t2, "t2_ledger.tex")}
-SPLIT_TABLES = {"T3": (t3, "t3_sensitivity.tex"), "T4": (t4, "t4_injection.tex")}
+SPLIT_TABLES = {
+    "T3": (t3, "t3_sensitivity.tex"),
+    "T4": (t4, "t4_injection.tex"),
+    "T5": (t5, "t5_engine.tex"),
+}
 
 
 def main(argv: list[str]) -> int:

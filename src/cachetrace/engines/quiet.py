@@ -146,6 +146,12 @@ def _finished_calls(progress: Path) -> int:
     return n
 
 
+def _children_cpu_s() -> float:
+    """CPU seconds of every finished child; over the wall time of a run, what it adds to load."""
+    t = os.times()
+    return t.children_user + t.children_system
+
+
 def _kill_group(proc: subprocess.Popen) -> None:
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(proc.pid, signal.SIGTERM)
@@ -162,7 +168,7 @@ def execute(
     from ..experiments.e7_replay import incomplete_calls
 
     progress = folder / "progress.jsonl"
-    t0 = time.time()
+    t0, cpu0 = time.time(), _children_cpu_s()
     with open(folder / "log.txt", "a", encoding="utf-8") as log:
         proc = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True
@@ -181,7 +187,7 @@ def execute(
         finally:
             if proc.poll() is None:
                 _kill_group(proc)
-    wall = time.time() - t0
+    wall, cpu = time.time() - t0, _children_cpu_s() - cpu0
     if proc.returncode != 0:
         raise EngineFailure(f"{run['id']}: exit code {proc.returncode} (see {folder / 'log.txt'})")
     rows = list(rf.read_jsonl(folder / "run.report.jsonl"))
@@ -190,7 +196,8 @@ def execute(
     bad = incomplete_calls(lines, rows)
     if bad:
         raise EngineFailure(f"{run['id']}: {len(bad)} failed or incomplete call(s): {bad[0]}")
-    return {"calls": len(rows), "wall_s": wall, "simulated": any(r["simulated"] for r in rows)}
+    simulated = any(r["simulated"] for r in rows)
+    return {"calls": len(rows), "wall_s": wall, "cpu_s": cpu, "simulated": simulated}
 
 
 # ---------------------------------------------------------------- the job
@@ -359,6 +366,7 @@ def rehearsal(s: Settings, max_load: float) -> Settings:
 
 REHEARSAL_RS1_PROMPT_TOKENS = 250_000
 REHEARSAL_RS2_SESSIONS = 12
+REHEARSAL_TIMING_CUT = 2_500  # short prompts, so that few tokens still give enough sessions
 
 
 def prepare(root: Path, s: Settings, split: str, rs1: Path, rs2: Path | None) -> None:
@@ -393,9 +401,16 @@ def prepare(root: Path, s: Settings, split: str, rs1: Path, rs2: Path | None) ->
             out=trace_path(root, "rs2"),
             sessions=REHEARSAL_RS2_SESSIONS,
         )
-    subset = rf.timing_subset(list(rf.read_jsonl(own)), s.timing_budget, s.seed)
+    lines = list(rf.read_jsonl(own if split == "main" else rs1))
+    if split != "main":
+        lines = rf.recut(lines, REHEARSAL_TIMING_CUT)
+    subset = rf.timing_subset(lines, s.timing_budget, s.seed)
     rf.write_subset(
-        own, "timing", subset, trace_path(root, "timing"), prompt_token_budget=s.timing_budget
+        own if split == "main" else rs1,
+        "timing",
+        subset,
+        trace_path(root, "timing"),
+        prompt_token_budget=s.timing_budget,
     )
 
 

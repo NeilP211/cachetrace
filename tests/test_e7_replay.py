@@ -522,3 +522,45 @@ def test_a_missing_failed_or_mixed_run_is_refused_or_named(quiet_dir):
     (root / "runs" / "mlx-timing-off-1" / "record.json").unlink()
     with pytest.raises(ValueError, match="mlx-timing-off-1 has no record"):
         e7.build_result(root, s, "main")
+
+
+@pytest.fixture
+def built(quiet_dir, tmp_path, monkeypatch):
+    """The scripted quiet run as a dev result file; returns its path."""
+    root, s = quiet_dir
+    results = tmp_path / "results"
+    (results / "dev").mkdir(parents=True)
+    path = results / "dev" / "e7_replay.json"
+    cli.write_compact_json(path, e7.build_result(root, s, "dev"))
+    monkeypatch.setattr(cli, "RESULTS_DIR", results)
+    return path
+
+
+@pytest.mark.parametrize(
+    "change, status",
+    [
+        ({"provisional": False}, "measured"),
+        ({}, "provisional"),
+        ({"valid": False, "problems": ["r1: did not pass the load gate"]}, "invalid provisional"),
+        ({"simulated": True}, "simulated provisional"),
+    ],
+)
+def test_t5_and_f8_carry_the_flags_of_the_result(built, monkeypatch, change, status):
+    edit(built, **change)
+    path = str(Path(__file__).parents[1] / "tools" / "make_tables.py")
+    text = runpy.run_path(path)["t5"]("dev")
+    engine_rows = [x for x in text.splitlines() if x.startswith(("mlx &", "slipstream &"))]
+    assert len(engine_rows) == 2 and all(x.endswith(f"& {status} \\\\") for x in engine_rows)
+    assert "mlx & 60 & 60 & 0 &" in text and "pool only & 60 & 60 & 0 & 0 & 0" in text
+    assert ("% Problem: r1" in text) == ("problems" in change)
+    doc = json.loads(built.read_text())
+    f8 = runpy.run_path(str(Path(__file__).parents[1] / "figures" / "f8_engine.py"))
+    note = f8["plot_quiet"](doc).texts[0].get_text()
+    assert note.endswith("" if status == "measured" else status.upper())
+    assert ("PROVISIONAL" in note) == ("provisional" in status)
+
+
+def test_f8_of_the_quiet_run_is_written(built, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["f8_engine.py", "--split", "dev"])
+    runpy.run_path(str(Path(__file__).parents[1] / "figures" / "f8_engine.py"), run_name="__main__")
+    assert (built.parent / "fig" / "f8_engine.pdf").stat().st_size > 1000

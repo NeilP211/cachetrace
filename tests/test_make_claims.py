@@ -198,3 +198,23 @@ def test_check_needs_every_hypothesis(tmp_path, capsys):
     assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
     out = capsys.readouterr().out
     assert "no claim for H2" in out and "no claim for H4" in out
+
+
+@pytest.mark.parametrize(
+    "flags, word",
+    [
+        ({"provisional": True}, "provisional"),
+        ({"provisional": False, "simulated": True}, "simulated"),
+        ({"provisional": False, "valid": False}, "invalid"),
+    ],
+)
+def test_check_refuses_flagged_evidence(tmp_path, capsys, flags, word):
+    entries = [_claim(h, h, "/cells/0/summary/U_ratio") for h in ("H1", "H2", "H3", "H4")]
+    entries.append(_claim("t", "H5", "/r2", evidence="results/main/e7.json"))
+    _claims(tmp_path, entries)
+    path = tmp_path / "results" / "main" / "e7.json"
+    path.write_text(json.dumps({"r2": 0.97, "provisional": False, "valid": True}))
+    assert mc.main(["--check", "--repo", str(tmp_path)]) == 0
+    path.write_text(json.dumps({"r2": 0.97, **flags}))
+    assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
+    assert f"results/main/e7.json is {word}" in capsys.readouterr().out

@@ -467,7 +467,7 @@ def protocol_timing(lines: list[dict], off: list[list[dict]], on: list[list[dict
 
 
 RECORD_KEYS = ("id", "engine", "trace", "cache", "cache_blocks", "timed", "attempts", "waited_s")
-RECORD_KEYS += ("load_before", "load_after", "wall_s", "nice", "gate_ok", "simulated")
+RECORD_KEYS += ("load_before", "load_after", "wall_s", "cpu_s", "nice", "gate_ok", "simulated")
 
 
 def build_result(root: Path, s, split: str) -> dict:

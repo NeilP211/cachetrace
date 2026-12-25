@@ -121,7 +121,8 @@ def test_a_full_run_writes_a_record_per_run_and_status_says_complete(job):
     assert st["state"] == "complete" and st["done"] == st["runs"] == 13
     rec = job.record("mlx-timing-off-1")
     assert rec["ok"] and rec["gate_ok"] and rec["load_before"][0] == 1.0
-    assert rec["load_after"][0] == 1.0 and rec["attempts"] == 1 and rec["wall_s"] > 0
+    assert rec["load_after"][0] == 1.0 and rec["attempts"] == 1
+    assert rec["wall_s"] > 0 and rec["cpu_s"] >= 0
     # A second start has nothing to do.
     job.calls.clear()
     assert job.run() == 0 and job.calls == []
@@ -219,3 +220,50 @@ def test_status_names_a_live_job_and_the_current_run(job):
     assert st["running"] is True and st["current"]["id"] == "mlx-rs1"
     quiet.write_json(job.root / "job.json", {"pid": 2**22 + 12345})
     assert quiet.status(job.root, FAST)["running"] is False
+
+
+def exported(tmp_path, split="main", **change):
+    """An RS1 trace with its meta file as replay-export writes them, and an RS2 drawn from it."""
+    import hashlib
+
+    lines = [
+        rf.make_line(f"s{i}", k, [i] * (40 + 10 * k), [1, 2]) for i in range(12) for k in range(3)
+    ]
+    rs1, rs2 = tmp_path / "rs1_x.jsonl.gz", tmp_path / "rs2_x.jsonl.gz"
+    rf.write_trace(rs1, lines)
+    where = {f"s{i}": {"cell": "c", "dataset": "d", "traj_id": str(i)} for i in range(12)}
+    meta = {"set": "rs1", "split": split, "seed": 20261214, "cut": 12_000}
+    meta |= {"token_budget": 2_000_000, "session_trajectories": where, **change}
+    rf.meta_path(rs1).write_text(json.dumps(meta))
+    rf.write_trace(rs2, [{**lines[0], "arrival_s": 0.0}])
+    sha = hashlib.sha256(rs1.read_bytes()).hexdigest()
+    rf.meta_path(rs2).write_text(json.dumps({"set": "rs2", "cut": 4000, "source_sha256": sha}))
+    return rs1, rs2, lines
+
+
+def test_prepare_main_copies_the_exports_and_draws_the_timing_subset(tmp_path):
+    rs1, rs2, lines = exported(tmp_path)
+    s = replace(quiet.Settings(), timing_budget=300)
+    root = tmp_path / "run"
+    quiet.prepare(root, s, "main", rs1, rs2)
+    assert quiet.trace_path(root, "rs1").read_bytes() == rs1.read_bytes()
+    assert quiet.trace_path(root, "rs2").read_bytes() == rs2.read_bytes()
+    timing = list(rf.read_jsonl(quiet.trace_path(root, "timing")))
+    assert timing == rf.timing_subset(lines, 300, s.seed) and len(timing) == 6
+    before = quiet.trace_path(root, "timing").stat().st_mtime_ns
+    quiet.prepare(root, s, "main", rs1, rs2)  # a resume keeps the traces
+    assert quiet.trace_path(root, "timing").stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize("change", [{"cut": 6000}, {"token_budget": 5}, {"split": "dev"}])
+def test_prepare_refuses_a_trace_with_other_settings(tmp_path, change):
+    rs1, rs2, _ = exported(tmp_path, **change)
+    with pytest.raises(ValueError, match="registered settings"):
+        quiet.prepare(tmp_path / "run", quiet.Settings(), "main", rs1, rs2)
+
+
+def test_prepare_refuses_an_rs2_of_another_rs1(tmp_path):
+    rs1, rs2, lines = exported(tmp_path)
+    rf.write_trace(rs1, lines[:-3])
+    with pytest.raises(ValueError, match="was not drawn from"):
+        quiet.prepare(tmp_path / "run", quiet.Settings(), "main", rs1, rs2)
