@@ -47,13 +47,33 @@ slipstream replay --trace IN --out REPORT --summary SUMMARY --runner fake|mlx --
     --block-size 16 [--kv-blocks N] [--cache-blocks M] --evict lru|none --timing closed --concurrency 1
 ```
 
-(default prefix `uv run slipstream`) in the directory given by `--slipstream-dir` or
+(default prefix `uv run --no-sync slipstream`, which leaves that directory's environment as it is) in the directory given by `--slipstream-dir` or
 `CACHETRACE_SLIPSTREAM_DIR`, and maps each report line to (session, call id, prompt, cached,
 prefill = `computed_tokens`, ttft, total, preemptions). Calls with `preemptions > 0` are left out
 of the token check and counted. The tests run the adapter against the stub's command line.
 slipstream's section 9 was re-read on 2026-12-19: simulated mode now arrives with slipstream:M6
 and the real engine with slipstream:M10 (the design named M3 and M5); `--model` is optional, the
-report gained `arrival_s` and `error`; the keys cachetrace writes and reads are unchanged.
+report gained `arrival_s` and `error`; the keys cachetrace writes and reads are unchanged. Re-read
+on 2026-12-25 against the finished engine: the summary's config echo is compared with the command
+line after every run, and `models.toml` must pin the same `tokenizer.json` sha256 as cachetrace's
+`qwen3`. slipstream writes its report only at the end, so with `--progress` the same command line runs
+through `engines/slipstream_driver.py`, which wraps `Engine.step` to append a line per finished call.
+
+### Rules of the `slipstream` profile, as confirmed on dev
+
+- Lookup limit `(prompt - 1) // 16` blocks, full blocks only, a block is shared once its call has
+  committed it, `lru` stamps at release with the deepest block first out.
+- The last output token is sampled or forced and never run, so the cache covers prompt plus output
+  minus one token (`output_tail = 1`).
+- Cached and running blocks share one pool (`pool_blocks`, the run's `--kv-blocks`): a call takes the
+  blocks it will fill, a partial last one included, and evicts the least recently used cached blocks when
+  the pool is full. `--cache-blocks` caps the unreferenced cached blocks on top of that.
+- Not modelled: queueing and preemption (calls with preemptions are left out and counted) and the
+  private second copy of a prompt's last block when the whole prompt is cached.
+
+The last output token and the pool were found on the dev split (`docs/deviations.md`, 7). With them the
+simulated runner agrees on 493 of 493 calls (cut 6,000; pools of 400 to 32,768 blocks, with and
+without a cap) and on 1,948 of 1,948 calls (cut 12,000, pool 832).
 
 ## mlx-lm oracle (`engines/mlx_oracle.py`)
 
@@ -71,7 +91,13 @@ order:
 3. Prefill like `generate_step`: `rest[:-1]` in chunks of `prefill_step` (512) tokens with only the
    cache state evaluated, then the last token; the TTFT timer stops after `mx.eval` of its logits.
 4. Teacher forcing: the forced output ids run as one chunk, so the cache covers prompt plus output.
+   (slipstream's cache ends one token earlier.)
 5. `insert_cache(model_key, prompt + output, cache)`; `mx.clear_cache()` after every call.
+
+`--cache off` skips steps 1, 2 and 5. `ttft_s` starts after the lookup; the lookup, which copies the
+stored cache, is timed apart as `fetch_s`. slipstream's `ttft_s` includes its lookup and `queue_s`. MLX may
+keep at most 256 MB of freed buffers (`BUFFER_CACHE_BYTES`): without the limit a 12,000-token prompt
+took 5.43 GB of process memory, with it 3.82 GB.
 
 Report lines use slipstream's report schema plus `entry_nbytes`, `lru_bytes` and `lru_entries`.
 
@@ -113,6 +139,61 @@ of the same replay: block size 32 (cached counts floored to multiples of 32), `c
 `scope="session"` (one trie per session, no cross-session hits). For slipstream and the stub the
 same four perturb the `slipstream` simulator profile.
 
+## Quiet run
+
+`replay-quiet` (`engines/quiet.py`) does every engine run behind the reported numbers. The choices below
+were fixed on the dev split on 2026-12-25, before any engine ran on the main split, and do not
+change after the main run starts (a start with other settings is refused).
+
+Sizes (`quiet.Settings`):
+
+| Setting | Value | Why |
+|---|---|---|
+| RS1 | cut 12,000, 2,000,000 new prompt tokens, seed 20261214 | registered |
+| slipstream pool | 832 blocks, no cap on cached blocks | the longest call takes 751 blocks; 3.74 GB of process memory against a limit of 4 GB. 1,008 blocks took 4.18 GB and 1,504 took 4.90 GB, so a pool that covers a useful cap plus the longest call does not fit, and evictions are predicted from the pool instead |
+| mlx-lm cache | 10 entries, 1,500,000,000 bytes | an entry of 12,008 tokens takes at most 1.44 GB, so a call at the cut is not evicted as it is stored; 3.82 GB of process memory |
+| Timing subset | whole RS1 sessions in seeded random order until 1,000,000 prompt tokens | registered size; a random order because a redraw puts the elision cell first |
+
+RS2, where the plan left choices open:
+
+- Sessions: the first 64 RS1 sessions, in a seeded random order, that keep at least 2 calls at the RS2 cut.
+- Cut 4,000: of the cuts tried on dev (1,500, 2,000, 2,500, 3,000, 4,000, 6,000) the largest whose
+  working set fits the pool, so that the run without a cap is not capped by the pool below W. On dev W is
+  10,845 tokens (678 blocks).
+- Arrival times: the fleet simulator's synthetic timing (service times from new tokens, gaps drawn from
+  the recorded mini-swe-agent gaps of the dev split, capped at 60 s), Poisson session starts for 8 sessions
+  at a time, all stretched by one factor so that the new tokens at 600 per second fill half of the span.
+- W: time average of the summed live context lengths of that schedule (`sim.fleet.working_set`). Limits:
+  no cap, 0.5 W and 0.25 W as `--cache-blocks`, all with the 832-block pool.
+- Bracket: `publish="done"` and `publish="arrive"` simulated on the run's own admission and finish times. A
+  call is inside if its cached tokens lie between the two predictions.
+
+Timing: per engine cache off, on, off, on, off, on; per call the median of 3; the first session is
+warmup. The registered fit is `ttft = a + b * prefill` on the cache-on runs, where prefill and prompt
+length differ; fits on the cache-off runs and on both together are printed as exploratory. The predicted
+saving of a held-out call is `b` times its cached tokens, against median off minus median on.
+
+Load gate: the 1-minute load average must be at most 2.0 before each timed run; above it the job waits
+in steps of 30 s for up to 3 hours, then stops and can be resumed. The reading after the run is recorded;
+a run that ends above 2.0 is repeated at most twice. Runs that only count tokens are not gated. An
+engine that finishes no call for 600 s is killed and the job stops.
+
+`provisional: false` is written only by `replay-quiet build` for the main split, and only if every timed
+run passed its gate, no time is simulated, every run had nice 0 and slipstream's commit did not change.
+F8, T5 and the claims check read these flags.
+
+```
+uv run cachetrace replay-export --set rs1 --split main --cut 12000 --token-budget 2000000
+uv run cachetrace replay-export --set rs2 --split main
+uv run --extra engine cachetrace replay-quiet launch --split main --slipstream-dir DIR
+uv run cachetrace replay-quiet status --split main      # last line: complete
+uv run cachetrace replay-quiet stop --split main        # launch again to resume
+uv run cachetrace replay-quiet build --split main       # results/main/e7_replay.json
+```
+
+`--split dev` is a rehearsal of the same path on small sets (250,000 prompt tokens of RS1, a timing subset
+of 60,000 prompt tokens cut at 2,500, 12 RS2 sessions) and always stays provisional.
+
 ## Commands
 
 ```
@@ -123,8 +204,9 @@ uv run cachetrace replay-compare --engine mlx --negative-controls
 uv run python figures/f8_engine.py --split dev --engine mlx
 ```
 
-`replay-run` writes `<trace>.<engine>.report.jsonl` and `<trace>.<engine>.summary.json` next to
-the trace (`--pilot-sessions N` replays the first N sessions only, under the tag
-`<engine>-pilotN`). `replay-compare` writes `results/<split>/e7_replay_<engine>.json` with the
+`replay-run` writes `<trace>.<name>.report.jsonl` and `<trace>.<name>.summary.json` next to the
+trace. The name keeps runs apart: `mlx`, `stub`, `slipstream-fake`, `slipstream-mlx`, with `-off` for a
+cache-off run, `-cap<blocks>` for RS2 and `-pilotN` for the first N sessions only. `replay-compare`
+writes `results/<split>/e7_replay_<name>.json` with the
 token check, mismatch classes, the entry-bytes check (mlx), negative controls, the timing fit
 (`provisional: true`) and compact per-call columns for F8.
