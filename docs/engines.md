@@ -194,6 +194,12 @@ uv run cachetrace replay-quiet build --split main       # results/main/e7_replay
 `--split dev` is a rehearsal of the same path on small sets (250,000 prompt tokens of RS1, a timing subset
 of 60,000 prompt tokens cut at 2,500, 12 RS2 sessions) and always stays provisional.
 
+The rehearsal of 2026-12-25 (`results/dev/e7_replay.json`, shared machine, load gate set to 8) did all 17 runs:
+both engines agreed with the simulator on all 46 RS1 calls. Its set is too small for every negative control
+to disagree, which is why its build exits with an error. The engine processes used 0.04 to 0.33 CPU
+seconds per second (`cpu_s` over `wall_s` of each run), so an engine does not by itself push the load
+after a run above 2.0, and the reading after a run stays part of the gate.
+
 ## Commands
 
 ```

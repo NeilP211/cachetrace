@@ -1196,6 +1196,8 @@ def replay_run(
     elif engine == "slipstream":
         from .engines import slipstream
 
+        if pilot_sessions is not None:
+            raise typer.BadParameter("--pilot-sessions is for the mlx engine")
         try:
             _, summary, rows = slipstream.run(
                 path,

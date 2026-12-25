@@ -80,6 +80,7 @@ def finish(fig, axes, note: str):
         ax.tick_params(labelsize=8)
         ax.grid(color="#DEE3E7", lw=0.6)
         ax.set_axisbelow(True)
+        ax.set_ylim(top=1.12 * ax.get_ylim()[1])  # room for the text line
     fig.text(0.01, 0.015, note, fontsize=7)
     return fig
 
