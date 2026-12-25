@@ -432,3 +432,33 @@ def test_aligned_resend_rule_adds_sessions_that_can_show_min_prefill(monkeypatch
     assert [s.session_id for s in sel.sessions] == ["a", "e"]
     assert sel.resend == {"calls": 1, "min_calls": 1, "met": True, "sessions_added": 0}
     assert sel.aligned == {"calls": 1, "min_calls": 1, "met": True, "sessions_added": 1}
+
+
+def test_slipstream_settings_and_tokenizer_are_checked(tmp_path):
+    echo = {"kv_blocks": 832, "evict": "lru", "cache_blocks": None}
+    assert ss.echo_problems(echo, {"kv_blocks": 832, "evict": "lru", "cache_blocks": None}) == []
+    assert ss.echo_problems(echo, {"kv_blocks": 100}) == ["kv_blocks is 832, asked for 100"]
+    (tmp_path / "models.toml").write_text(
+        '[[artifact]]\nname = "qwen3-0.6b"\nfiles = [{ path = "config.json", sha256 = "x" },\n'
+        '  { path = "tokenizer.json", sha256 = "abc" }]\n'
+    )
+    assert ss.tokenizer_sha256(tmp_path) == "abc"
+    with pytest.raises(ValueError, match="no other"):
+        ss.tokenizer_sha256(tmp_path, "other")
+
+
+def test_a_written_subset_has_its_own_meta_file(tmp_path):
+    lines = many_sessions(n=3)
+    src = tmp_path / "rs1.jsonl.gz"
+    rf.write_trace(src, lines)
+    where = {f"s{i}": {"cell": f"c{i % 2}", "dataset": "d", "traj_id": str(i)} for i in range(3)}
+    rf.meta_path(src).write_text(
+        json.dumps({"set": "rs1", "split": "dev", "cells": {}, "session_trajectories": where})
+    )
+    out = tmp_path / "timing.jsonl.gz"
+    rf.write_subset(src, "timing", lines[4:], out, prompt_token_budget=9)
+    meta = json.loads(rf.meta_path(out).read_text())
+    assert (meta["set"], meta["split"], meta["calls"], meta["sessions"]) == ("timing", "dev", 8, 2)
+    assert meta["calls_per_cell"] == {"c0": 4, "c1": 4} and meta["prompt_token_budget"] == 9
+    assert list(meta["session_trajectories"]) == ["s1", "s2"]
+    assert list(rf.read_jsonl(out)) == lines[4:]

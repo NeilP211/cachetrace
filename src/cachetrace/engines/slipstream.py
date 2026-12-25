@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 from .replay_format import ReplayRecord, read_jsonl, records_from_report
@@ -69,6 +70,24 @@ def resolve_dir(slipstream_dir: str | Path | None) -> Path:
     return p
 
 
+def tokenizer_sha256(slipstream_dir: str | Path | None, model: str = MODEL) -> str:
+    """sha256 of the model's tokenizer.json as slipstream's ``models.toml`` pins it."""
+    doc = tomllib.loads((resolve_dir(slipstream_dir) / "models.toml").read_text(encoding="utf-8"))
+    for a in doc["artifact"]:
+        if a["name"] == model:
+            return next(f["sha256"] for f in a["files"] if f["path"] == "tokenizer.json")
+    raise ValueError(f"slipstream's models.toml has no {model}")
+
+
+def echo_problems(config: dict, options: dict) -> list[str]:
+    """Options of the command line that the summary's config echo does not repeat."""
+    return [
+        f"{k} is {config.get(k)!r}, asked for {v!r}"
+        for k, v in options.items()
+        if v is not None and k in config and config[k] != v
+    ]
+
+
 def run(
     trace: Path,
     workdir: Path,
@@ -102,4 +121,7 @@ def run(
     if errors:
         raise RuntimeError(f"{len(errors)} calls ended with an error, first: {errors[0]}")
     doc = json.loads(summary.read_text(encoding="utf-8")) if summary.exists() else {}
+    wrong = echo_problems(doc.get("config", {}), options)
+    if wrong:
+        raise RuntimeError(f"slipstream ran with other settings: {'; '.join(wrong)}")
     return records_from_report(rows), doc, rows

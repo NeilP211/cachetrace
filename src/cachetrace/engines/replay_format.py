@@ -723,14 +723,26 @@ def dev_gaps(iter_dataset=None) -> np.ndarray:
 
 
 def export_rs2(
-    rs1: Path, split: str, *, cut: int, seed: int, out: Path, gaps=None, block_size: int = 16
+    rs1: Path,
+    split: str,
+    *,
+    cut: int,
+    seed: int,
+    out: Path,
+    gaps=None,
+    block_size: int = 16,
+    sessions: int = RS2_SESSIONS,
 ) -> dict:
     """Draw RS2 from a written RS1 trace, write it and its meta file, return the meta document."""
     base = json.loads(meta_path(rs1).read_text(encoding="utf-8"))
     if base["split"] != split or base["set"] != "rs1":
         raise ValueError(f"{rs1.name} is not the RS1 trace of the {split} split")
     lines, facts = rs2_from_rs1(
-        list(read_jsonl(rs1)), cut=cut, gaps=dev_gaps() if gaps is None else gaps, seed=seed
+        list(read_jsonl(rs1)),
+        cut=cut,
+        gaps=dev_gaps() if gaps is None else gaps,
+        seed=seed,
+        sessions=sessions,
     )
     bad = [(ln["call_id"], p) for ln in lines for p in validate_line(ln, closed=False)]
     if bad:
@@ -753,3 +765,24 @@ def export_rs2(
     }
     meta_path(out).write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return meta
+
+
+def write_subset(source: Path, name: str, lines: list[dict], out: Path, **facts) -> None:
+    """Write ``lines`` of the RS1 trace ``source`` as a set of its own with a short meta file."""
+    base = json.loads(meta_path(source).read_text(encoding="utf-8"))
+    cells = {s: v["cell"] for s, v in base["session_trajectories"].items()}
+    ids = {ln["session_id"] for ln in lines}
+    meta = {k: v for k, v in base.items() if k not in ("cells", "session_trajectories")}
+    meta |= {
+        "set": name,
+        "source_trace": source.name,
+        "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "calls": write_trace(out, lines),
+        "sessions": len(ids),
+        "prompt_tokens": int(sum(len(ln["prompt_token_ids"]) for ln in lines)),
+        "calls_per_cell": dict(sorted(Counter(cells[ln["session_id"]] for ln in lines).items())),
+        "session_trajectories": {s: base["session_trajectories"][s] for s in sorted(ids)},
+        **facts,
+    }
+    meta.pop("new_prompt_tokens", None)
+    meta_path(out).write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")

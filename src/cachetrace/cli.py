@@ -1328,6 +1328,169 @@ def _compare_rs2(path: Path, meta: dict) -> None:
         raise typer.Exit(1)
 
 
+quiet_app = typer.Typer(no_args_is_help=True, help="E7: the detached quiet-machine run.")
+app.add_typer(quiet_app, name="replay-quiet")
+SPLIT_OPTION = typer.Option("dev", "--split", help="main: the quiet run; dev: a rehearsal")
+MAX_LOAD_OPTION = typer.Option(None, "--max-load", help="dev only: the rehearsal's load gate")
+
+
+def _quiet_setup(split: str, max_load: float | None = None):
+    """(run directory, settings) of a split; only a rehearsal may choose its load gate."""
+    from .engines import quiet
+
+    if split not in ("dev", "main"):
+        raise typer.BadParameter("--split is dev or main")
+    _guarded(split)
+    root = quiet.root_of(cache_root(), split)
+    if split == "main":
+        if max_load is not None:
+            raise typer.BadParameter("the main run keeps the registered load gate")
+        return root, quiet.Settings()
+    saved = quiet.read_json(root / "settings.json")
+    return root, quiet.rehearsal(
+        quiet.Settings(), max_load or (saved or {}).get("max_load", quiet.Settings().max_load)
+    )
+
+
+@quiet_app.command("launch")
+def quiet_launch(
+    split: str = SPLIT_OPTION,
+    slipstream_dir: str | None = typer.Option(None, "--slipstream-dir"),
+    max_load: float | None = MAX_LOAD_OPTION,
+) -> None:
+    """Start or resume the run, detached."""
+    import sys
+
+    from .engines import quiet, slipstream
+
+    root, s = _quiet_setup(split, max_load)
+    root.mkdir(parents=True, exist_ok=True)
+    if quiet.status(root, s)["running"]:
+        typer.echo("already running", err=True)
+        raise typer.Exit(1)
+    folder = str(slipstream.resolve_dir(slipstream_dir).resolve())
+    argv = [sys.executable, "-m", "cachetrace.cli", "replay-quiet", "run", "--split", split]
+    argv += ["--slipstream-dir", folder]
+    if split == "dev":
+        argv += ["--max-load", str(s.max_load)]
+    pid = quiet.launch(root, argv)
+    typer.echo(f"started pid {pid}, log {root / 'job.log'}")
+
+
+@quiet_app.command("run")
+def quiet_run(
+    split: str = SPLIT_OPTION,
+    slipstream_dir: str | None = typer.Option(None, "--slipstream-dir"),
+    max_load: float | None = MAX_LOAD_OPTION,
+) -> None:
+    """The job itself in the foreground (``launch`` starts this one detached)."""
+    import os
+    import signal
+    import sys
+
+    from .engines import quiet, slipstream
+    from .tokens import tokenizers_config
+
+    root, s = _quiet_setup(split, max_load)
+    if split == "main" and os.nice(0) != 0:
+        typer.echo(f"refused: running at nice {os.nice(0)}, use launch", err=True)
+        raise typer.Exit(2)
+    folder = str(slipstream.resolve_dir(slipstream_dir).resolve())
+    want = tokenizers_config()["qwen3"]["sha256"]["tokenizer.json"]
+    if slipstream.tokenizer_sha256(folder) != want:
+        typer.echo("slipstream's tokenizer differs from the trace tokenizer", err=True)
+        raise typer.Exit(1)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # lets the watchdog end the engine
+    if sys.platform == "darwin":
+        subprocess.Popen(["caffeinate", "-dims", "-w", str(os.getpid())])
+    name = "rs1_dev_c12000" if split == "dev" else "rs1_main"
+    rs1, rs2 = _replay_default(f"{name}.jsonl.gz"), _replay_default(f"rs2_{split}.jsonl.gz")
+    quiet.prepare(root, s, split, rs1, rs2)
+    code = quiet.run_all(
+        root,
+        s,
+        command=lambda run, prefix, progress: quiet.replay_command(
+            run, s, root, prefix, progress, folder
+        ),
+        echo=lambda text: print(text, flush=True),
+    )
+    raise typer.Exit(code)
+
+
+@quiet_app.command("status")
+def quiet_status(split: str = SPLIT_OPTION) -> None:
+    """One line per run, then ``complete`` or ``not complete``."""
+    from .engines import quiet
+
+    root, s = _quiet_setup(split)
+    st = quiet.status(root, s)
+    for run_id, r in st["records"].items():
+        if r is not None:
+            typer.echo(
+                f"  {run_id}: {r['wall_s']:.0f} s, load {r['load_before'][0]:.2f} before, "
+                f"{r['load_after'][0]:.2f} after, attempts {r['attempts']}, waited "
+                f"{r['waited_s']:.0f} s{'' if r['gate_ok'] else ', LOAD GATE FAILED'}"
+            )
+    if st["current"] and st["running"]:
+        c = st["current"]
+        typer.echo(f"  now: {c['id']}, call {c['calls']} of {c['of']}")
+    typer.echo(f"runs done {st['done']} of {st['runs']}, job {'alive' if st['running'] else 'not'}")
+    if st["last_stop"] and not st["running"]:
+        typer.echo(f"last stop: {st['last_stop']}")
+    typer.echo(st["state"])
+
+
+@quiet_app.command("stop")
+def quiet_stop(split: str = SPLIT_OPTION) -> None:
+    """End the job and its engine; finished runs are kept."""
+    from .engines import quiet
+
+    gone = quiet.stop(_quiet_setup(split)[0])
+    typer.echo("stopped" if gone else "still running")
+    raise typer.Exit(0 if gone else 1)
+
+
+@quiet_app.command("build")
+def quiet_build(split: str = SPLIT_OPTION) -> None:
+    """Write results/<split>/e7_replay.json from a complete run and print its checks."""
+    from .experiments import e7_replay as e7
+
+    root, s = _quiet_setup(split)
+    doc = e7.build_result(root, s, split)
+    doc = {"freeze": freeze_hash(), "commit": _git_commit(), "seed": s.seed, **doc}
+    for engine, e in doc["engines"].items():
+        typer.echo(f"{engine} RS1")
+        for text in e7.check_lines(e):
+            typer.echo(f"  {text}")
+        t = e["timing"]
+        fit, sv = t["fits"]["cache_on"], t["saving"]
+        typer.echo(
+            f"  TTFT on prefill tokens, held out: R^2 {fit['prefill']['r2_heldout']:.4f} MAPE "
+            f"{fit['prefill']['mape_heldout']:.4f}; on prompt tokens R^2 "
+            f"{fit['baseline_prompt']['r2_heldout']:.4f}"
+        )
+        typer.echo(
+            f"  saving predicted over measured {sv['ratio_predicted_to_measured']:.4f} on "
+            f"{sv['calls']} calls; spread of 3 repetitions, median: off "
+            f"{t['spread']['cache_off']['median']:.4f}, on {t['spread']['cache_on']['median']:.4f}"
+        )
+    for r in doc["rs2"]:
+        typer.echo(e7.bracket_line(r["limit"], r["cache_blocks"], r))
+    ld = doc["load"]
+    typer.echo(
+        f"load before timed runs at most {ld['max_before_timed']:.2f}, after "
+        f"{ld['max_after_timed']:.2f} (limit {ld['limit']})"
+    )
+    for p in doc["problems"]:
+        typer.echo(f"problem: {p}")
+    typer.echo(f"provisional: {str(doc['provisional']).lower()}")
+    out = RESULTS_DIR / split / "e7_replay.json"
+    write_compact_json(out, doc)
+    typer.echo(f"written: {out.relative_to(RESULTS_DIR.parent)}")
+    if any(e7.check_failed(e) for e in doc["engines"].values()):
+        raise typer.Exit(1)
+
+
 @app.command("transform-check")
 def transform_check(
     dataset: str = typer.Option("sweagent", "--dataset"),

@@ -44,6 +44,9 @@ from pathlib import Path
 
 MODEL_KEY = "qwen3_0_6b_4bit"
 VALUE = "__value__"
+# Freed buffers MLX may keep for reuse during a call. Without a limit a 12,000-token prefill, whose
+# cache is reallocated every chunk, held 2 GB of them on top of the live arrays.
+BUFFER_CACHE_BYTES = 256_000_000
 
 
 @dataclass(frozen=True)
@@ -319,6 +322,7 @@ def run_mlx(
             if len(seen) <= limit_sessions:
                 keep.append(ln)
         lines = keep
+    mx.set_cache_limit(BUFFER_CACHE_BYTES)
     mx.reset_peak_memory()
     model, _config = load_model(model_dir)
     lru = LRUPromptCache(max_size=max_size, max_bytes=max_bytes) if cache else None
@@ -389,6 +393,7 @@ def run_mlx(
         "model_dir_name": model_dir.name,
         "config": asdict(config),
         "cache": "on" if cache else "off",
+        "mlx_buffer_cache_limit_bytes": BUFFER_CACHE_BYTES,
         "calls": len(rows),
         "sessions": len({r["session_id"] for r in rows}),
         "prompt_tokens": sum(r["prompt_tokens"] for r in rows),
