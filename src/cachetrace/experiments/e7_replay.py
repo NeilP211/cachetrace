@@ -11,6 +11,16 @@ Negative controls run the prediction again with one rule perturbed (block size 3
 ``cache_output=False``, ``min_prefill=0``, ``scope="session"``) on the same engine results; each
 must disagree on at least one call, or the replay set cannot tell that rule apart.
 
+Timing protocol (``protocol_timing``): the timing subset runs 3 times with the cache off and 3
+times with it on; per call the median of the 3 TTFTs counts. The registered fit (H5) is the one on
+the cache-on runs, where prefill and prompt tokens differ; the cache-off and pooled fits are
+printed next to it and are exploratory. The predicted saving of a held-out call is the slope of the
+registered fit times its cached tokens, against median off minus median on.
+
+``build_result`` reads a finished quiet run (``engines/quiet.py``) and is the only code that can
+write ``provisional: false``: only for the main split, with a passing gate record for every timed
+run, no simulated times, nice 0 and one slipstream commit.
+
 Timing fit (PROVISIONAL unless run on a quiet machine): the first session is warmup and left
 out; sessions are split in two halves by a hash of the session id; ``ttft = a + b * prefill`` is
 fitted on one half and scored on the other (R^2 and MAPE), and the same for the baseline
@@ -27,7 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from ..engines.mlx_oracle import TrieConfig, predict, trie_config_from_summary
-from ..engines.replay_format import ReplayRecord, records_from_report
+from ..engines.replay_format import ReplayRecord, meta_path, read_jsonl, records_from_report
 from ..reuse import lcp
 from ..sim import cache as fast
 from ..sim.profile import SLIPSTREAM, EngineProfile, Request
@@ -374,3 +384,195 @@ def per_call(lines: list[dict], records: list[ReplayRecord], predicted: list[int
         "heldout": [_half(r.session) for r in records],
         "warmup": [r.session == records[0].session for r in records] if records else [],
     }
+
+
+def _fits(fit: list[ReplayRecord], test: list[ReplayRecord]) -> dict:
+    y_fit, y_test = [r.ttft_s for r in fit], [r.ttft_s for r in test]
+    return {
+        name: _fit_score([x(r) for r in fit], y_fit, [x(r) for r in test], y_test)
+        for name, x in (("prefill", lambda r: r.prefill), ("baseline_prompt", lambda r: r.prompt))
+    }
+
+
+def protocol_timing(lines: list[dict], off: list[list[dict]], on: list[list[dict]]) -> dict:
+    """The timing protocol on report rows: ``off`` and ``on`` hold one row list per repetition."""
+    warm = lines[0]["session_id"]
+    use = [i for i, ln in enumerate(lines) if ln["session_id"] != warm]
+    med: dict[str, list[ReplayRecord]] = {}
+    spread = {}
+    for name, reps in (("cache_off", off), ("cache_on", on)):
+        t = np.array([[r["ttft_s"] for r in rows] for rows in reps])
+        m = np.median(t, axis=0)
+        recs = records_from_report(reps[0])
+        med[name] = [replace(recs[i], ttft_s=float(m[i])) for i in range(len(lines))]
+        rel = ((t.max(axis=0) - t.min(axis=0)) / m)[use]
+        spread[name] = {
+            "median": float(np.median(rel)),
+            "p90": float(np.quantile(rel, 0.9)),
+            "max": float(rel.max()),
+        }
+    held = [i for i in use if _half(lines[i]["session_id"]) == 1]
+    fitted = [i for i in use if _half(lines[i]["session_id"]) == 0]
+    a, b = med["cache_off"], med["cache_on"]
+    fits = {
+        "cache_on": _fits([b[i] for i in fitted], [b[i] for i in held]),
+        "cache_off": _fits([a[i] for i in fitted], [a[i] for i in held]),
+        "pooled": _fits(
+            [m[i] for m in (a, b) for i in fitted], [m[i] for m in (a, b) for i in held]
+        ),
+    }
+    reg = fits["cache_on"]
+    hit = [i for i in held if b[i].cached > 0]
+    pred = np.array([reg["prefill"]["b_s_per_token"] * b[i].cached for i in hit])
+    meas = np.array([a[i].ttft_s - b[i].ttft_s for i in hit])
+    r2, base = reg["prefill"]["r2_heldout"], reg["baseline_prompt"]["r2_heldout"]
+    return {
+        "repetitions": len(on),
+        "warmup_session_excluded": warm,
+        "calls": len(use),
+        "calls_fit": len(fitted),
+        "calls_heldout": len(held),
+        "split": "blake2b(session_id) first byte parity: even fits, odd is held out",
+        "registered_fit": "cache_on",
+        "fits": fits,
+        "saving": {
+            "calls": len(hit),
+            "predicted_s": float(pred.sum()),
+            "measured_s": float(meas.sum()),
+            "ratio_predicted_to_measured": float(pred.sum() / meas.sum()) if hit else None,
+            "median_abs_error_s": float(np.median(np.abs(pred - meas))) if hit else None,
+        },
+        "spread": spread,
+        "queue_s_max": max(r.get("queue_s") or 0.0 for rows in (*off, *on) for r in rows),
+        "cached_tokens_differ_between_reps": sum(
+            len({r["cached_tokens"] for r in rows}) > 1 for rows in zip(*on, strict=True)
+        ),
+        "h5": {
+            "r2_at_least_0.95": r2 >= 0.95,
+            "beats_baseline": r2 > base,
+            "r2_below_0.8": r2 < 0.8,
+        },
+        "per_call": {
+            "prompt": [r.prompt for r in b],
+            "prefill": [r.prefill for r in b],
+            "ttft_off_s": [round(r.ttft_s, 6) for r in a],
+            "ttft_on_s": [round(r.ttft_s, 6) for r in b],
+            "heldout": [_half(ln["session_id"]) for ln in lines],
+            "warmup": [ln["session_id"] == warm for ln in lines],
+        },
+    }
+
+
+# ---------------------------------------------------------------- the quiet run's result
+
+
+RECORD_KEYS = ("id", "engine", "trace", "cache", "cache_blocks", "timed", "attempts", "waited_s")
+RECORD_KEYS += ("load_before", "load_after", "wall_s", "nice", "gate_ok", "simulated")
+
+
+def build_result(root: Path, s, split: str) -> dict:
+    """The body of ``e7_replay.json`` from a finished run directory (``engines/quiet.py``)."""
+    from ..engines import quiet
+
+    runs, rows, summaries = {}, {}, {}
+    lines = {k: list(read_jsonl(quiet.trace_path(root, k))) for k in ("rs1", "timing", "rs2")}
+    metas = {k: quiet.read_json(meta_path(quiet.trace_path(root, k))) for k in lines}
+    plan = quiet.plan_of(root, s)
+    for run in plan:
+        folder = root / "runs" / run["id"]
+        rec = quiet.read_json(folder / "record.json")
+        if rec is None:
+            raise ValueError(f"run {run['id']} has no record: the quiet run is not complete")
+        rows[run["id"]] = list(read_jsonl(folder / "run.report.jsonl"))
+        bad = incomplete_calls(lines[run["trace"]], rows[run["id"]])
+        if bad:
+            raise ValueError(f"{run['id']}: {len(bad)} failed or incomplete call(s): {bad[0]}")
+        runs[run["id"]] = rec
+        summaries[run["id"]] = quiet.read_json(folder / "run.summary.json")
+
+    problems = []
+    for k, r in runs.items():
+        gate = r["gate_ok"] and r["load_before"][0] <= s.max_load
+        if r["timed"] and not gate:
+            problems.append(f"{k}: did not pass the load gate")
+        if r["simulated"] or any(x.get("simulated") for x in rows[k]):
+            problems.append(f"{k}: simulated times")
+        if r["nice"] != 0:
+            problems.append(f"{k}: ran at nice {r['nice']}")
+    commits = sorted(
+        {str(v.get("git_sha")) for k, v in summaries.items() if k.startswith("slipstream")}
+    )
+    if len(commits) != 1:
+        problems.append(f"slipstream commits differ between runs: {commits}")
+
+    engines = {}
+    for e in quiet.ENGINES:
+        body, predicted = check_run(e, lines["rs1"], rows[f"{e}-rs1"], summaries[f"{e}-rs1"], True)
+        reps = range(1, s.reps + 1)
+        off, on = ([rows[f"{e}-timing-{c}-{k}"] for k in reps] for c in ("off", "on"))
+        timing = protocol_timing(lines["timing"], off, on)
+        if timing["cached_tokens_differ_between_reps"]:
+            problems.append(f"{e}: cached tokens differ between repetitions")
+        records = records_from_report(rows[f"{e}-rs1"])
+        engines[e] = {
+            **body,
+            "summary": summaries[f"{e}-rs1"],
+            "timing": timing,
+            "per_call": {
+                "prefill_predicted": [
+                    r.prompt - p for r, p in zip(records, predicted, strict=True)
+                ],
+                "prefill_engine": [r.prefill for r in records],
+            },
+        }
+    rs2 = [
+        {
+            "limit": k,
+            "cache_blocks": blocks,
+            **check_bracket(
+                lines["rs2"], rows[f"slipstream-rs2-{k}"], summaries[f"slipstream-rs2-{k}"]
+            ),
+        }
+        for k, blocks in (
+            (k, metas["rs2"]["fleet"]["cache_limits_blocks"][k]) for k in ("none", "0.5W", "0.25W")
+        )
+    ]
+    timed = [r for r in runs.values() if r["timed"]]
+    simulated = any("simulated" in p for p in problems)
+    return {
+        "experiment": "e7_replay",
+        "split": split,
+        "mode": "quiet" if split == "main" else "rehearsal",
+        "provisional": split != "main" or bool(problems),
+        "simulated": simulated,
+        "valid": not problems,
+        "problems": problems,
+        "settings": s.__dict__,
+        "slipstream_commit": commits[0] if len(commits) == 1 else commits,
+        "load": {
+            "limit": s.max_load,
+            "after_reading_gates": s.after_gates,
+            "max_before_timed": max(r["load_before"][0] for r in timed),
+            "max_after_timed": max(r["load_after"][0] for r in timed),
+        },
+        "sets": {
+            k: {**trace_meta(m), "sha256": sha256(quiet.trace_path(root, k))}
+            for k, m in metas.items()
+        },
+        "engines": engines,
+        "rs2": rs2,
+        "runs": [{k: r.get(k) for k in RECORD_KEYS} for r in runs.values()],
+    }
+
+
+def result_flags(doc: dict) -> list[str]:
+    """Why the numbers of an E7 result may not be quoted as measured (empty: they may)."""
+    out = []
+    if doc.get("simulated") or (doc.get("timing_fit") or {}).get("simulated"):
+        out.append("SIMULATED")
+    if doc.get("valid") is False:
+        out.append("INVALID")
+    fit = doc.get("timing_fit") or {}
+    if doc.get("provisional", fit.get("provisional", False)):
+        out.append("PROVISIONAL")
+    return out

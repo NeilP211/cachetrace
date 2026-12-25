@@ -322,3 +322,203 @@ def test_simulated_times_are_labelled_in_the_fit(stub_replay, replay_store):
     assert r.exit_code == 0, r.output
     doc = json.loads((replay_store / "results" / "dev" / "e7_replay_stub.json").read_text())
     assert doc["timing_fit"]["simulated"] is True
+
+
+# ---------------------------------------------------------------- timing protocol and result file
+
+
+def protocol_lines(sessions=40, calls=5):
+    out = []
+    for s in range(sessions):
+        prompt = list(range(1000 * s, 1000 * s + 100 + 7 * s))
+        for k in range(calls):
+            out.append(rf.make_line(f"s{s}", k, prompt, [1, 2, 3, 4, 5, 6, 7, 8]))
+            prompt = prompt + [1, 2, 3, 4, 5, 6, 7, 8] + [9] * (20 + 13 * ((s * k) % 7))
+    return out
+
+
+def protocol_rows(lines, cached, noise, a=0.05, b=0.001, simulated=False):
+    return [
+        {
+            "call_id": ln["call_id"],
+            "session_id": ln["session_id"],
+            "prompt_tokens": len(ln["prompt_token_ids"]),
+            "cached_tokens": c,
+            "computed_tokens": len(ln["prompt_token_ids"]) - c,
+            "output_tokens": 8,
+            "arrival_s": 0.0,
+            "queue_s": 0.0,
+            "ttft_s": a + b * (len(ln["prompt_token_ids"]) - c) + noise,
+            "total_s": 1.0,
+            "finish_reason": "forced",
+            "preemptions": 0,
+            "error": None,
+            "simulated": simulated,
+        }
+        for ln, c in zip(lines, cached, strict=True)
+    ]
+
+
+def test_protocol_timing_uses_the_median_of_the_repetitions():
+    lines = protocol_lines()
+    cached = e7.predict_profile(lines, e7.default_profile())
+    zero = [0] * len(lines)
+    # One repetition is off by a constant that would move every intercept if it were averaged.
+    on = [protocol_rows(lines, cached, n) for n in (0.0, 0.002, 5.0)]
+    off = [protocol_rows(lines, zero, n) for n in (0.0, 0.002, 5.0)]
+    t = e7.protocol_timing(lines, off, on)
+    fit = t["fits"]["cache_on"]
+    assert fit["prefill"]["r2_heldout"] == pytest.approx(1.0)
+    assert fit["prefill"]["b_s_per_token"] == pytest.approx(0.001)
+    assert fit["prefill"]["a_s"] == pytest.approx(0.052)
+    assert fit["baseline_prompt"]["r2_heldout"] < fit["prefill"]["r2_heldout"]
+    assert t["warmup_session_excluded"] == "s0" and t["repetitions"] == 3
+    assert t["calls"] == len(lines) - 5
+    sv = t["saving"]
+    assert sv["calls"] > 0 and sv["ratio_predicted_to_measured"] == pytest.approx(1.0)
+    assert t["spread"]["cache_on"]["max"] > 1 and t["cached_tokens_differ_between_reps"] == 0
+    assert t["h5"] == {"r2_at_least_0.95": True, "beats_baseline": True, "r2_below_0.8": False}
+    moved = [dict(r) for r in on[1]]
+    moved[7]["cached_tokens"] += 16
+    assert (
+        e7.protocol_timing(lines, off, [on[0], moved, on[2]])["cached_tokens_differ_between_reps"]
+        == 1
+    )
+
+
+def test_bracket_by_hand():
+    p = list(range(40))
+    lines = [
+        {**rf.make_line("a", 0, p, [1, 2]), "arrival_s": 0.0},
+        {**rf.make_line("b", 0, p, [1, 2]), "arrival_s": 1.0},  # a is still running
+        {**rf.make_line("c", 0, p, [1, 2]), "arrival_s": 9.0},
+    ]
+
+    def rows(cached):
+        out = protocol_rows(lines, cached, 0.0)
+        for r, ln in zip(out, lines, strict=True):
+            r.update(arrival_s=ln["arrival_s"], output_tokens=2, total_s=4.0)
+        return out
+
+    summary = {"config": {"block_size": 16, "cache_blocks": None, "kv_blocks": 100}}
+    # done: 0, 0, 32. arrive: 0, 32, 32.
+    b = e7.check_bracket(lines, rows([0, 16, 32]), summary)
+    assert (b["inside"], b["below"], b["above"], b["exact_done"], b["exact_arrive"]) == (
+        3,
+        0,
+        0,
+        2,
+        2,
+    )
+    b = e7.check_bracket(lines, rows([16, 0, 16]), summary)
+    assert (b["inside"], b["below"], b["above"]) == (1, 1, 1)
+    pre = rows([0, 0, 0])
+    pre[2]["preemptions"] = 1
+    b = e7.check_bracket(lines, pre, summary)
+    assert b["calls"] == 2 and b["excluded_preempted"] == 1 and b["share_inside"] == 1.0
+    assert "inside the publish bracket 2 of 2" in e7.bracket_line("none", None, b)
+    bad = rows([0, 0, 32])
+    bad[1]["finish_reason"] = "error"
+    with pytest.raises(ValueError, match="failed or incomplete"):
+        e7.check_bracket(lines, bad, summary)
+
+
+@pytest.fixture
+def quiet_dir(tmp_path):
+    """A finished quiet-run directory with scripted reports; returns (root, settings)."""
+    from cachetrace.engines import quiet
+
+    s = quiet.Settings()
+    lines = protocol_lines(sessions=12)
+    fleet = [{**ln, "arrival_s": float(i)} for i, ln in enumerate(lines)]
+    limits = {"none": None, "0.5W": 60, "0.25W": 30}
+    for name, ls in (("rs1", lines), ("timing", lines), ("rs2", fleet)):
+        path = quiet.trace_path(tmp_path, name)
+        rf.write_trace(path, ls)
+        meta = {"set": name, "split": "main", "seed": 1, "cut": 12000, "token_budget": 5}
+        meta |= {"calls": len(ls), "fleet": {"cache_limits_blocks": limits}}
+        rf.meta_path(path).write_text(json.dumps(meta))
+    quiet.check_settings(tmp_path, s)
+    for run in quiet.plan(s, limits):
+        ls = fleet if run["trace"] == "rs2" else lines
+        folder = tmp_path / "runs" / run["id"]
+        folder.mkdir(parents=True)
+        off = run["cache"] == "off"
+        if run["engine"] == "mlx":
+            cfg = {**TrieConfig(max_bytes=s.mlx_max_bytes).__dict__}
+            pred = predict(ls, TrieConfig(**cfg))
+            cached = [0 if off else p["cached"] for p in pred]
+        else:
+            cfg = {"block_size": 16, "kv_blocks": s.pool_blocks, "evict": "none" if off else "lru"}
+            cfg["cache_blocks"] = run["cache_blocks"]
+            prof = e7.default_profile(16, run["cache_blocks"], s.pool_blocks)
+            cached = [0] * len(ls) if off else e7.predict_profile(ls, prof)
+        rows = protocol_rows(ls, cached, 0.0)
+        for i, r in enumerate(rows):
+            r["arrival_s"], r["total_s"] = float(i), 0.5
+            if run["engine"] == "mlx":
+                r["entry_nbytes"] = 0 if off else pred[i]["nbytes"]
+        summary = {"config": cfg, "cache": run["cache"], "git_sha": "abc"}
+        (folder / "run.report.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (folder / "run.summary.json").write_text(json.dumps(summary))
+        rec = {**run, "ok": True, "gate_ok": True, "attempts": 1, "waited_s": 0, "nice": 0}
+        rec |= {"load_before": [1.2, 1, 1], "load_after": [1.9, 1, 1], "wall_s": 9.0}
+        rec |= {"simulated": False}
+        (folder / "record.json").write_text(json.dumps(rec))
+    return tmp_path, s
+
+
+def edit(path, **change):
+    doc = json.loads(path.read_text())
+    doc.update(change)
+    path.write_text(json.dumps(doc))
+
+
+def test_a_clean_quiet_run_gives_a_result_that_is_not_provisional(quiet_dir):
+    root, s = quiet_dir
+    doc = e7.build_result(root, s, "main")
+    assert doc["problems"] == [] and doc["valid"] is True
+    assert doc["provisional"] is False and doc["simulated"] is False
+    assert doc["load"]["max_before_timed"] == 1.2 and doc["load"]["max_after_timed"] == 1.9
+    for engine in ("mlx", "slipstream"):
+        e = doc["engines"][engine]
+        assert e["token_check"]["mismatches"] == 0
+        assert set(e["negative_controls"]) == set(e7.CONTROLS)
+        assert e["timing"]["fits"]["cache_on"]["prefill"]["r2_heldout"] == pytest.approx(1.0)
+    assert [x["limit"] for x in doc["rs2"]] == ["none", "0.5W", "0.25W"]
+    assert all(x["share_inside"] == 1.0 for x in doc["rs2"])
+    assert len(doc["runs"]) == 17
+    # The same run on the dev split is a rehearsal and stays provisional.
+    assert e7.build_result(root, s, "dev")["provisional"] is True
+
+
+@pytest.mark.parametrize(
+    "run_id, change, reason",
+    [
+        ("mlx-timing-on-2", {"gate_ok": False}, "load gate"),
+        ("mlx-timing-on-2", {"load_before": [2.4, 1, 1]}, "load gate"),
+        ("slipstream-rs1", {"simulated": True}, "simulated"),
+        ("mlx-timing-off-1", {"nice": 5}, "nice 5"),
+    ],
+)
+def test_a_bad_record_keeps_the_result_provisional(quiet_dir, run_id, change, reason):
+    root, s = quiet_dir
+    edit(root / "runs" / run_id / "record.json", **change)
+    doc = e7.build_result(root, s, "main")
+    assert doc["provisional"] is True and doc["valid"] is False
+    assert any(reason in p and run_id in p for p in doc["problems"])
+
+
+def test_a_missing_failed_or_mixed_run_is_refused_or_named(quiet_dir):
+    root, s = quiet_dir
+    edit(root / "runs" / "slipstream-rs1" / "run.summary.json", git_sha="other")
+    assert any("slipstream commits" in p for p in e7.build_result(root, s, "main")["problems"])
+    rep = root / "runs" / "mlx-timing-off-1" / "run.report.jsonl"
+    rows = [json.loads(x) for x in rep.read_text().splitlines()]
+    rows[3]["output_tokens"] = 1
+    rep.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(ValueError, match="mlx-timing-off-1: 1 failed or incomplete"):
+        e7.build_result(root, s, "main")
+    (root / "runs" / "mlx-timing-off-1" / "record.json").unlink()
+    with pytest.raises(ValueError, match="mlx-timing-off-1 has no record"):
+        e7.build_result(root, s, "main")
