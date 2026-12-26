@@ -7,8 +7,9 @@ in number. When a run stops on a cost limit, a context limit or an API error, SW
 transcript with an assistant turn that no model call produced ("Exit due to ..."), and the
 reconstruction gives that turn a call. This script recomputes the two ratios of each
 ``cache_control`` cell over the paired calls only, and counts the unpaired calls, their prompt
-tokens and how many of them are such closing notes. It was written after the main result was known, it changes no
-verdict and no claim reads it. Output: ``results/main/diag_h1b_control.json``.
+tokens and how many of them are such closing notes. It was written after the main result was
+known, it changes no verdict and no claim reads it. Output:
+``results/main/diag_h1b_control.json``.
 """
 
 from __future__ import annotations
