@@ -21,12 +21,12 @@ LOG = f"""\
 {DAY} 01:06:00 -0500 Notification        \tDisplay is turned off
 {DAY} 02:00:00 -0500 Assertions          \tSummary- [System: PrevIdle] Using Batt(Charge: 99)
 {DAY} 03:00:00 -0500 Assertions          \tSummary- [System: PrevIdle] Using AC(Charge: 97)
-{DAY} 04:00:00 -0500 Sleep               \tEntering Sleep state due to 'Clamshell Sleep' Using AC(Charge: 98)
+{DAY} 04:00:00 -0500 Sleep               \tSleep due to 'Clamshell Sleep' Using AC(Charge: 98)
 {DAY} 04:10:00 -0500 Wake Requests       \t[*process=dasd request=SleepService deltaSecs=1075]
 {DAY} 04:20:00 -0500 DarkWake            \tDarkWake from Deep Idle Using AC (Charge:98%)
 {DAY} 04:30:00 -0500 Wake                \tDarkWake to FullWake Using AC (Charge:98%)
-{DAY} 04:30:00 -0500 Assertions          \tPID 1(powerd) Created UserIsActive "powermanagement.lidopen"
-{DAY} 04:40:00 -0500 Assertions          \tPID 1(powerd) TimedOut UserIsActive "powermanagement.lidopen"
+{DAY} 04:30:00 -0500 Assertions          \tPID 1 Created UserIsActive "powermanagement.lidopen"
+{DAY} 04:40:00 -0500 Assertions          \tPID 1 TimedOut UserIsActive "powermanagement.lidopen"
 """
 GOOD = {"source": "ac", "charge": 100, "lid_closed": False, "low_power_mode": False, "idle_s": 9e3}
 
