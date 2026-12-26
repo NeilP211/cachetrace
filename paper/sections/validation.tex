@@ -1,0 +1,11 @@
+\section{Check against real engines}
+% NOTE: H5.mlx.calls and H5.slipstream.calls, mismatches 0; negative controls; two are thin
+%       (H5.slipstream.control.min_prefill_0, H5.slipstream.control.scope_session). Two simulator rules
+%       were found on dev. This validates the instrument; it is not a finding.
+\prose{token counts}
+% NOTE: the timing part failed: H5.mlx.r2_prefill and H5.slipstream.r2_prefill against 0.95 and the kill
+%       line 0.8; baselines H5.mlx.r2_prompt, H5.slipstream.r2_prompt. No cross-engine comparison:
+%       battery against AC (threats V16).
+\prose{time to first token}
+\tab{t5_engine}{T5 simulator against engines}
+\fig{f8_engine}{F8 predicted and measured tokens, TTFT}

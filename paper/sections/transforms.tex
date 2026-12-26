@@ -1,0 +1,12 @@
+\section{Context transforms at fixed behavior}
+% NOTE: validation first: H3.transform_check_share of H3.transform_check_calls.
+\prose{validated transform}
+% NOTE: eliding at every step: fewer total tokens, more uncached tokens, per harness, for example
+%       H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_total and
+%       H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_U; batching b5 and b20.
+%       D4 rows are a sensitivity bound on reconstructed inputs.
+\prose{elision and batching}
+% NOTE: break-even cached-price ratio, H3.open_swe_traces.opencode.elide_k5_b1.r_star to
+%       H3.mini_v2.mini-swe-agent.elide_k5_b1.r_star. Replication: cite the earlier results.
+\prose{break-even price}
+\fig[0.7\textwidth]{f4_counterfactual}{F4 total against uncached tokens per transform}
