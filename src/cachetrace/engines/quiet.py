@@ -23,6 +23,9 @@ only count tokens are not gated: their results do not depend on time.
 Watchdog: an engine that finishes no call for ``call_timeout_s`` seconds is killed and the job
 stops with exit code 4, as it does when an engine exits with an error or reports a failed or short
 call. Starting the job again continues with the first run that has no record.
+
+``run_all`` also takes its own list of runs and conditions on the machine beyond load: the timing
+follow-up (``engines/followup.py``) uses both, the registered run neither.
 """
 
 from __future__ import annotations
@@ -222,12 +225,18 @@ def run_all(
     s: Settings,
     *,
     command: Callable[[dict, Path, Path], list[str]],
+    runs: list[dict] | None = None,
+    machine=None,
     load: Callable[[], tuple[float, float, float]] = os.getloadavg,
     sleep: Callable[[float], None] = time.sleep,
     poll_s: float = 1.0,
     echo: Callable[[str], None] = print,
 ) -> int:
-    """Do every run of the plan that has no record yet. Returns the job's exit code."""
+    """Do every run of the plan that has no record yet. Returns the job's exit code.
+
+    ``machine`` adds conditions to the timed runs: ``blocked()`` names what keeps a run from
+    starting (or None) and ``check(started, ended)`` returns a dict with ``ok`` and ``problems``
+    for the time of a run. They act like the load gate: wait before, repeat after."""
     check_settings(root, s)
     (root / "stop.json").unlink(missing_ok=True)
     lines: dict[str, list[dict]] = {}
@@ -237,7 +246,12 @@ def run_all(
         echo(f"stopped: {reason}")
         return code
 
-    for run in plan_of(root, s):
+    def blocked(before: tuple[float, float, float]) -> str | None:
+        if before[0] > s.max_load:
+            return f"load {before[0]:.2f} above {s.max_load}"
+        return machine.blocked() if machine else None
+
+    for run in plan_of(root, s) if runs is None else runs:
         folder = root / "runs" / run["id"]
         if (folder / "record.json").exists():
             continue
@@ -249,12 +263,9 @@ def run_all(
         while True:
             before = load()
             run_wait = 0.0
-            while run["timed"] and before[0] > s.max_load:
+            while run["timed"] and (why := blocked(before)):
                 if run_wait >= s.max_wait_s:
-                    return stop(
-                        EXIT_LOAD,
-                        f"{run['id']}: load {before[0]:.2f} above {s.max_load} for {run_wait:g} s",
-                    )
+                    return stop(EXIT_LOAD, f"{run['id']}: {why} for {run_wait:g} s")
                 sleep(s.poll_s)
                 run_wait += s.poll_s
                 before = load()
@@ -278,9 +289,14 @@ def run_all(
             after = load()
             history.append({"load_before": before, "load_after": after, "started": started, **cost})
             after_ok = after[0] <= s.max_load or not s.after_gates
+            why = f"load {after[0]:.2f} after the run"
+            if run["timed"] and machine:
+                history[-1]["machine"] = seen = machine.check(started, started + cost["wall_s"])
+                after_ok = after_ok and seen["ok"]
+                why = "; ".join([why, *seen["problems"]])
             if not run["timed"] or after_ok or len(history) > s.max_repeats:
                 break
-            echo(f"{run['id']}: load {after[0]:.2f} after the run, repeating it")
+            echo(f"{run['id']}: {why}, repeating it")
         write_json(
             folder / "record.json",
             {
@@ -315,8 +331,22 @@ def _alive(pid: int | None) -> bool:
     return True
 
 
-def status(root: Path, s: Settings) -> dict:
-    runs = plan_of(root, s) if rf.meta_path(trace_path(root, "rs2")).exists() else []
+def job_alive(job: dict) -> bool:
+    """Whether the recorded job still runs. A pid can be given to another program after a restart
+    of the machine, so its command line must be the job's."""
+    if not _alive(job.get("pid")):
+        return False
+    if "argv" not in job:
+        return True
+    ps = subprocess.run(
+        ["ps", "-ww", "-o", "command=", "-p", str(job["pid"])], capture_output=True, text=True
+    )
+    return " ".join(job["argv"][1:]) in ps.stdout
+
+
+def status(root: Path, s: Settings, runs: list[dict] | None = None) -> dict:
+    if runs is None:
+        runs = plan_of(root, s) if rf.meta_path(trace_path(root, "rs2")).exists() else []
     records = {r["id"]: read_json(root / "runs" / r["id"] / "record.json") for r in runs}
     done = sum(v is not None for v in records.values())
     job = read_json(root / "job.json") or {}
@@ -324,7 +354,7 @@ def status(root: Path, s: Settings) -> dict:
         "state": "complete" if runs and done == len(runs) else "not complete",
         "runs": len(runs),
         "done": done,
-        "running": _alive(job.get("pid")),
+        "running": job_alive(job),
         "pid": job.get("pid"),
         "current": read_json(root / "current.json"),
         "last_stop": (read_json(root / "stop.json") or {}).get("reason"),
@@ -345,9 +375,10 @@ def launch(root: Path, argv: list[str]) -> int:
 
 def stop(root: Path, wait_s: float = 20) -> bool:
     """Ask the job to end; its engine process is killed with it. True if it is gone."""
-    pid = (read_json(root / "job.json") or {}).get("pid")
-    if not _alive(pid):
+    job = read_json(root / "job.json") or {}
+    if not job_alive(job):
         return True
+    pid = job["pid"]
     os.kill(pid, signal.SIGTERM)
     end = time.time() + wait_s
     while _alive(pid) and time.time() < end:

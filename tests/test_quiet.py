@@ -64,7 +64,7 @@ open({str(prefix)!r} + ".summary.json", "w").write(json.dumps(dict(config=dict()
 """
         return [sys.executable, "-c", code]
 
-    def run(self, settings=FAST):
+    def run(self, settings=FAST, **kw):
         return quiet.run_all(
             self.root,
             settings,
@@ -73,6 +73,7 @@ open({str(prefix)!r} + ".summary.json", "w").write(json.dumps(dict(config=dict()
             sleep=self.sleep,
             poll_s=0.01,
             echo=lambda s: None,
+            **kw,
         )
 
     def record(self, run_id):
@@ -220,6 +221,81 @@ def test_status_names_a_live_job_and_the_current_run(job):
     assert st["running"] is True and st["current"]["id"] == "mlx-rs1"
     quiet.write_json(job.root / "job.json", {"pid": 2**22 + 12345})
     assert quiet.status(job.root, FAST)["running"] is False
+
+
+class Machine:
+    """Scripted machine conditions; the last value of each list repeats."""
+
+    def __init__(self, blocked=(None,), broken=((),)):
+        self.why, self.after = list(blocked), [list(x) for x in broken]
+
+    def blocked(self):
+        return self.why.pop(0) if len(self.why) > 1 else self.why[0]
+
+    def check(self, started, ended):
+        assert started <= ended
+        problems = self.after.pop(0) if len(self.after) > 1 else self.after[0]
+        return {"ok": not problems, "problems": problems}
+
+
+def timed_runs():
+    limits = {"none": None, "0.5W": 4, "0.25W": 2}
+    return [r for r in quiet.plan(FAST, limits) if r["timed"]]
+
+
+def test_a_given_list_of_runs_replaces_the_plan(job):
+    rf.meta_path(quiet.trace_path(job.root, "rs2")).unlink()  # only the full plan needs it
+    runs = timed_runs()
+    assert job.run(runs=runs) == 0
+    assert job.calls == [r["id"] for r in runs]
+    st = quiet.status(job.root, FAST, runs)
+    assert st["state"] == "complete" and st["runs"] == st["done"] == 8
+
+
+def test_machine_conditions_block_a_run_like_the_load_gate(job):
+    machine = Machine(blocked=["on battery", "on battery", None])
+    assert job.run(runs=timed_runs(), machine=machine) == 0
+    rec = job.record("mlx-timing-off-1")
+    assert rec["waited_s"] == 60 and rec["attempts"] == 1
+    assert rec["history"][0]["machine"] == {"ok": True, "problems": []}
+
+
+def test_machine_conditions_that_stay_broken_stop_the_job(job):
+    assert job.run(runs=timed_runs(), machine=Machine(blocked=["on battery"])) == quiet.EXIT_LOAD
+    assert "on battery" in quiet.status(job.root, FAST, timed_runs())["last_stop"]
+    assert job.calls == []
+
+
+def test_a_broken_condition_after_a_run_repeats_it_and_then_marks_it(job):
+    machine = Machine(broken=[["sleep"], []])
+    assert job.run(runs=timed_runs(), machine=machine) == 0
+    rec = job.record("mlx-timing-off-1")
+    assert rec["attempts"] == 2 and rec["gate_ok"] is True
+    assert [h["machine"]["ok"] for h in rec["history"]] == [False, True]
+    for p in (job.root / "runs").glob("*/record.json"):
+        p.unlink()
+    job.calls.clear()
+    assert job.run(runs=timed_runs(), machine=Machine(broken=[["sleep"]])) == 0
+    rec = job.record("mlx-timing-off-1")
+    assert job.calls.count("mlx-timing-off-1") == rec["attempts"] == 3
+    assert rec["gate_ok"] is False
+
+
+def test_a_recycled_pid_is_not_taken_for_the_job(job):
+    import subprocess
+
+    argv = [sys.executable, "-c", "import time; time.sleep(30)  # job"]
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    mine = subprocess.Popen(argv)
+    try:
+        assert quiet.job_alive({"pid": mine.pid, "argv": argv})
+        assert not quiet.job_alive({"pid": other.pid, "argv": argv})
+        quiet.write_json(job.root / "job.json", {"pid": other.pid, "argv": argv})
+        assert quiet.stop(job.root) is True and other.poll() is None
+    finally:
+        for p in (mine, other):
+            p.kill()
+            p.wait()
 
 
 def exported(tmp_path, split="main", **change):
