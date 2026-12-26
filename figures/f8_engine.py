@@ -128,11 +128,15 @@ def plot_quiet(doc: dict):
             f"TTFT, {engine} (s), median of {t['repetitions']}",
         )
     m = doc["sets"]["rs1"]
+    power = ", ".join(
+        f"{engine} {e['timing'].get('power') or 'not recorded'}"
+        for engine, e in doc["engines"].items()
+    )
     return finish(
         fig,
         axes.flat,
         f"{doc['split']} split   |   rs1 cut {m['cut']}   |   closed loop, concurrency 1   |   "
-        f"{' '.join(result_flags(doc))}",
+        f"power: {power}   |   {' '.join(result_flags(doc))}",
     )
 
 

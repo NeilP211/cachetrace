@@ -250,8 +250,9 @@ def t4(split: str) -> str:
 
 def t5(split: str) -> str:
     """Simulator against engine from ``e7_replay.json``: token check and negative controls on RS1,
-    the TTFT fit of the timing subset, and the RS2 publish bracket per cache limit. The status
-    column carries the result's flags; a result without flags reads ``measured``."""
+    the TTFT fit of the timing subset with the power source of its runs, and the RS2 publish
+    bracket per cache limit. The status column carries the result's flags; a result without flags
+    reads ``measured``."""
     src = cli.RESULTS_DIR / split / "e7_replay.json"
     doc = json.loads(src.read_text())
     if doc.get("split") != split:
@@ -259,10 +260,11 @@ def t5(split: str) -> str:
     status = " ".join(result_flags(doc)).lower() or "measured"
     lines = [
         HEADER.format(src=f"results/{split}/e7_replay.json"),
-        "\\begin{tabular}{lrrr" + "r" * len(CONTROLS) + "rrrrl}\n\\toprule\n",
+        "\\begin{tabular}{lrrr" + "r" * len(CONTROLS) + "rrrrll}\n\\toprule\n",
         "Engine & Calls & Exact & Mismatches"
         + "".join(f" & \\texttt{{{tex(c)}}}" for c in CONTROLS)
-        + " & $R^2$ prefill & MAPE & $R^2$ prompt & Saving ratio & Timing \\\\\n\\midrule\n",
+        + " & $R^2$ prefill & MAPE & $R^2$ prompt & Saving ratio & Power & Timing"
+        " \\\\\n\\midrule\n",
     ]
     for engine, e in doc["engines"].items():
         tc, t = e["token_check"], e["timing"]
@@ -273,7 +275,8 @@ def t5(split: str) -> str:
             + "".join(f" & {num(e['negative_controls'][c]['mismatches'])}" for c in CONTROLS)
             + f" & {_ratio(fit['r2_heldout'])} & {_ratio(fit['mape_heldout'])} & "
             f"{_ratio(base['r2_heldout'])} & "
-            f"{_ratio(t['saving']['ratio_predicted_to_measured'])} & {status} \\\\\n"
+            f"{_ratio(t['saving']['ratio_predicted_to_measured'])} & "
+            f"{t.get('power') or 'not recorded'} & {status} \\\\\n"
         )
     lines.append("\\bottomrule\n\\end{tabular}\n\n")
     lines += [
