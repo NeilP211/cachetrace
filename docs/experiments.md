@@ -58,7 +58,7 @@ uv run cachetrace fetch sweagent lmcache
 uv run cachetrace normalize sweagent lmcache --split all
 make verify-tokens SPLIT=dev DATASETS=sweagent,lmcache
 uv run cachetrace census --split dev --datasets sweagent,lmcache --tokenizers qwen3
-uv run python tools/make_tables.py T1 T2   # paper/tables/t1_datasets.tex, t2_ledger.tex
+make tables                                # counts to results/ledger.json, then T1 and T2
 ```
 
 F1 plots the best earlier input with no minimum length and writes PDF and PNG files under

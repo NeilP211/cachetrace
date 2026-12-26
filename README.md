@@ -96,7 +96,7 @@ uv run pytest -q
 Three levels, from quick to complete:
 
 ```
-make smoke      # every step on ten dev tasks in a temporary folder: about 20 MB, under a minute
+make smoke      # every step on ten dev tasks in a temporary folder: about 27 MB, under a minute
 make pack       # tables, claims, threats and the README tables again from the committed results
 make paper      # the paper skeleton with figures and tables (needs tectonic)
 ```

@@ -7,7 +7,7 @@ The run cannot touch the committed results or the data cache. It copies ``src/``
 into a workspace, cuts the D1 configuration there to two model entries and the ten dev tasks
 below, and runs the copied package with ``CACHETRACE_HOME`` inside the workspace. The workspace
 has no ``results/FREEZE``, so only the dev split can run. Everything is downloaded again (about
-18 MB); the workspace is a temporary directory and is removed unless ``--keep`` or ``--home`` is
+27 MB); the workspace is a temporary directory and is removed unless ``--keep`` or ``--home`` is
 given. The numbers it prints are not results.
 """
 

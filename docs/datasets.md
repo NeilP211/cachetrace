@@ -63,6 +63,9 @@ message, if present, is last. Failing trajectories are dropped with reason `not_
   for D1. Used only for the exploratory test-retest of delivery in E5, and only for trajectories
   whose `info.config` (excluding the per-instance environment) equals the 20260217 gemini-3-pro-high
   run of the same id (`normalize` prints the count). Cap 0.3 GB.
+- It is not a second run. On all 169 main-split tasks both uploads have the same usage sequence
+  (`results/main/e5_provider.json`, `retest`), so the comparison says nothing about how much delivery
+  moves between runs and no claim uses it.
 
 ## D2 `exgentic_v2`: Exgentic agent LLM traces v2
 
