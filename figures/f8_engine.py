@@ -67,7 +67,7 @@ def draw_ttft(ax, prefill, ttft, heldout, warmup, fit: dict | None, ylabel: str)
             f"held-out R^2 {f['r2_heldout']:.3f}, MAPE {f['mape_heldout']:.3f}; prompt-length "
             f"baseline R^2 {fit['baseline_prompt']['r2_heldout']:.3f}",
             transform=ax.transAxes,
-            fontsize=7.5,
+            fontsize=7,
             va="top",
         )
     ax.set_xlabel("prefill tokens run", fontsize=9)
@@ -135,8 +135,15 @@ def plot_quiet(doc: dict):
     return finish(
         fig,
         axes.flat,
-        f"{doc['split']} split   |   rs1 cut {m['cut']}   |   closed loop, concurrency 1   |   "
-        f"power: {power}   |   {' '.join(result_flags(doc))}",
+        "   |   ".join(
+            [
+                f"{doc['split']} split",
+                f"rs1 cut {m['cut']}",
+                "closed loop, concurrency 1",
+                f"power during the timed runs: {power}",
+                *result_flags(doc),
+            ]
+        ),
     )
 
 

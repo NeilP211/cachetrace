@@ -615,7 +615,7 @@ def test_t5_and_f8_carry_the_flags_of_the_result(built, monkeypatch, change, sta
     doc = json.loads(built.read_text())
     f8 = runpy.run_path(str(Path(__file__).parents[1] / "figures" / "f8_engine.py"))
     note = f8["plot_quiet"](doc).texts[0].get_text()
-    assert note.endswith("" if status == "measured" else status.upper())
+    assert note.endswith("not recorded" if status == "measured" else status.upper().split()[-1])
     assert ("PROVISIONAL" in note) == ("provisional" in status)
 
 
@@ -631,7 +631,7 @@ def test_t5_and_f8_name_the_power_source_of_the_timed_runs(built):
     rows = [x for x in t5("dev").splitlines() if x.startswith(("mlx &", "slipstream &"))]
     assert "& battery &" in rows[0] and "& ac &" in rows[1]
     note = plot_quiet(doc).texts[0].get_text()
-    assert "power: mlx battery, slipstream ac" in note
+    assert "power during the timed runs: mlx battery, slipstream ac" in note
 
 
 def test_f8_of_the_quiet_run_is_written(built, monkeypatch):
