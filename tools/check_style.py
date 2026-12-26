@@ -36,6 +36,8 @@ TEXT_SUFFIXES = {
     ".csv",
     ".jsonl",
     ".ini",
+    ".html",
+    ".svg",
     "",
 }
 SKIP = {"uv.lock"}
