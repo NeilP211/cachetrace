@@ -52,7 +52,8 @@ each timed run:
   and after the run and must be AC, open and off both times.
 - A run that breaks a condition is repeated at most twice, the registered number of repeats, whether it
   was load, power, sleep or lid. If the last attempt still breaks one it is kept and marked, and the
-  whole follow-up result is marked `provisional`.
+  whole follow-up result is marked `provisional`: its numbers are shown with the mark, and no outcome
+  (met or not met) is stated from it.
 - Keyboard, mouse or trackpad input during a run is recorded (time since the last input event) and
   reported per run. It does not repeat a run; the load gate is the registered test for an idle machine.
 
