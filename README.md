@@ -369,7 +369,36 @@ The reported numbers of E7 come from one detached run on a quiet machine (`cache
 on both engines, a timing subset with the cache off and on 3 times each, and RS2, a fleet of 64
 sessions on slipstream at three cache limits. Each timed run waits for a 1-minute load average of at most
 2.0. Its settings, fixed on dev before any engine ran on the main split, are in `docs/engines.md`
-("Quiet run"). That run has not been done yet: there is no main-split engine result, and H5 is open.
+("Quiet run").
+
+Main result (`results/main/e7_replay.json`, `results/main/fig/f8_engine.pdf`, `paper/tables/t5_engine.tex`),
+RS1 with 155 sessions, 1,960 calls and 13,153,644 prompt tokens:
+
+| | mlx-lm | slipstream |
+|---|---|---|
+| calls where engine and simulator agree exactly | 1,960 of 1,960 | 1,960 of 1,960 |
+| control: block size 32, calls that disagree | 1,909 | 913 |
+| control: output not cached | 1,527 | 639 |
+| control: a call may reuse its whole prompt | 31 | 4 |
+| control: no reuse across sessions | 155 | 3 |
+| TTFT on prefill tokens, held-out R^2 (MAPE) | 0.798 (0.256) | 0.760 (0.315) |
+| TTFT on prompt tokens, held-out R^2 | 0.022 | 0.036 |
+| predicted over measured TTFT saving, held out | 0.971 | 1.023 |
+| spread of 3 repetitions, median over calls, cache off / on | 4.3% / 1.1% | 2.9% / 2.5% |
+| power source of the timed runs | battery | AC |
+
+H5 is met for token counts and fails for time. Both simulators match their engine on every call and each
+wrong rule is caught, two of them on only 3 and 4 slipstream calls. The registered criterion for TTFT was a
+held-out R^2 of at least 0.95; both engines are below it and below the kill line of 0.8, so TTFT is reported
+as not predictable from prefill tokens alone on this machine, although prefill tokens do far better than
+prompt length. The summed saving is predicted within 3%, but that is a total over 46 (mlx-lm) and 43
+(slipstream) held-out calls from 3 sessions, not a per-call result. The two engines' times are not
+comparable with each other: they ran on different power sources, one after the other, and define TTFT
+differently (`docs/engines.md`, "The main run of 2026-12-25").
+
+RS2 on slipstream (250 calls): the engine's cached tokens lie between the predictions for publishing at
+the end and at the start of a call on 233 calls (0.932) without a cache limit, 239 (0.956) at half the
+working set and 244 (0.976) at a quarter. No call was preempted.
 
 ## Rendering and tokenization
 
@@ -444,7 +473,7 @@ W and 2W relative to the unbounded row, and the cross-trajectory share of saved 
 concurrency 16 and B = 64, per cell and per scaffold). `e6_fleet.load_result` and `read_tables`
 rebuild the rows with their seed ranges.
 
-`paper/claims.yaml` holds one entry per number for H1 to H4: a text template, the main-split
+`paper/claims.yaml` holds one entry per number for H1 to H5: a text template, the main-split
 evidence file and a JSON pointer (a `[key=value]` segment selects a list element).
 `make_claims.py --check` fails unless every pointer names a number. Changes made to frozen files
 after the freeze are listed in `docs/deviations.md`.
