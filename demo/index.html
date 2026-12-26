@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cachetrace: what an agent's prompt cache really serves</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0yIDAgOTIgOTIiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iY2FjaGV0cmFjZSI+CjxnIGZpbGw9IiM3ZThlOWYiPjxyZWN0IHg9IjAiIHk9IjMxIiB3aWR0aD0iMjIiIGhlaWdodD0iMTQiLz48cmVjdCB4PSIwIiB5PSI1MCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjE0Ii8+PHJlY3QgeD0iMCIgeT0iNjkiIHdpZHRoPSI2MSIgaGVpZ2h0PSIxNCIvPjwvZz4KPGcgZmlsbD0iI2Q4MWI3MiI+PHJlY3QgeD0iMCIgeT0iMTIiIHdpZHRoPSIyMiIgaGVpZ2h0PSIxNCIvPjxyZWN0IHg9IjI1IiB5PSIzMSIgd2lkdGg9IjE5IiBoZWlnaHQ9IjE0Ii8+PHJlY3QgeD0iNDciIHk9IjUwIiB3aWR0aD0iMTQiIGhlaWdodD0iMTQiLz48cmVjdCB4PSI2NCIgeT0iNjkiIHdpZHRoPSIyNCIgaGVpZ2h0PSIxNCIvPjwvZz4KCjwvc3ZnPg==">
+<style>
+:root {
+  --bg: #f4f6f8; --ink: #17212b; --soft: #55626f; --line: #d3dae1; --panel: #e9edf1;
+  --hit: #7e8e9f; --new: #c80864; --on-new: #fff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11171e; --ink: #e6ebf0; --soft: #9dabb8; --line: #2b3641; --panel: #1a222b;
+    --hit: #8fa0b1; --new: #db1f73;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main, header, footer { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+header { padding-top: 26px; }
+header svg { display: block; width: 236px; height: auto; }
+h1 { font-size: 25px; line-height: 1.28; font-weight: 600; margin: 16px 0 20px; text-wrap: pretty; }
+h2 { font-size: 21px; line-height: 1.3; font-weight: 600; margin: 0 0 4px; }
+p { margin: 0; max-width: 84ch; }
+p + p { margin-top: 10px; }
+.soft, small { color: var(--soft); }
+small { font-size: 13.5px; }
+section { border-top: 1px solid var(--line); padding: 18px 0 40px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 14px; margin: 10px 0 12px; }
+.legend select { width: auto; max-width: 100%; margin-left: auto; padding: 3px 10px; }
+.legend span::before {
+  content: ""; display: inline-block; width: 22px; height: 11px; margin-right: 8px; background: var(--hit);
+}
+.legend span + span::before { background: var(--new); }
+
+.run { display: grid; grid-template-columns: minmax(0, 1fr) 262px; gap: 36px; }
+ol { list-style: none; margin: 0; padding: 0; }
+#rows li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; height: var(--row); }
+#rows b { font-size: 12px; font-weight: 400; color: var(--soft); }
+.bar { display: flex; gap: 2px; height: 100%; align-items: center; }
+.bar i { display: block; height: calc(100% - 3px); background: var(--hit); transition: background-color .3s; }
+.bar i + i { background: var(--new); min-width: 2px; }
+.bar i:last-child { border-radius: 0 3px 3px 0; }
+.off .bar { gap: 0; }
+.off .bar i { background: var(--new); }
+#rows li.later .bar { visibility: hidden; }
+#rows li.at { background: var(--panel); }
+#rows li.at b { color: var(--ink); font-weight: 600; }
+.axis { position: relative; height: 24px; margin-left: 30px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
+
+.axis span { white-space: nowrap; position: absolute; top: 3px; transform: translateX(-50%); }
+.axis span:first-child { transform: none; }
+.axis span:last-child { transform: translateX(-100%); }
+
+.big { font-size: 38px; line-height: 1.1; font-weight: 600; letter-spacing: -.01em; }
+.side > div { margin-bottom: 18px; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; margin: 4px 0 0; font-size: 14px; }
+dt { color: var(--soft); }
+dd { margin: 0; text-align: right; }
+.pick { display: grid; gap: 10px; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; }
+fieldset label { cursor: pointer; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span, button, select {
+  display: block; width: 100%; font: inherit; font-size: 14.5px; line-height: 20px; padding: 6px 10px; text-align: center;
+  color: var(--ink); background: var(--bg); border: 1px solid var(--hit); border-radius: 0; cursor: pointer;
+}
+select { text-align: left; }
+fieldset label + label span { border-left: 0; }
+fieldset input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+button:hover, fieldset input:not(:checked) + span:hover { background: var(--panel); }
+:focus-visible, fieldset input:focus-visible + span { outline: 2px solid var(--new); outline-offset: 2px; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--new); }
+
+.pairs { display: grid; gap: 16px; margin: 6px 0 16px; }
+.pairs .bar { height: 30px; }
+.name { display: flex; justify-content: space-between; gap: 16px; font-size: 14.5px; margin-bottom: 3px; }
+.note { border-left: 3px solid var(--new); padding-left: 12px; }
+h3 { font-size: 15.5px; font-weight: 600; margin: 18px 0 4px; }
+.entries + p { margin-top: 12px; }
+.run + p { margin-top: 18px; }
+.entries li { display: grid; grid-template-columns: 178px minmax(0, 1fr) 196px; gap: 14px; align-items: center; height: 25px; font-size: 14.5px; }
+.entries .bar { height: 17px; }
+.entries em { font-style: normal; text-align: right; color: var(--soft); font-size: 13.5px; white-space: nowrap; }
+.entries em strong { color: var(--ink); font-size: 14.5px; margin-right: 6px; }
+.verdicts li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 300px; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.verdicts strong { font-weight: 600; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+th, td { text-align: right; padding: 2px 18px 2px 0; font-weight: 400; }
+th { color: var(--soft); }
+summary { cursor: pointer; font-size: 14px; color: var(--soft); margin-top: 14px; }
+footer { padding-bottom: 40px; }
+footer small { display: block; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (max-width: 800px) {
+  h1 { font-size: 22px; }
+  .run { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .entries li, .verdicts li { grid-template-columns: minmax(0, 1fr) auto; height: auto; gap: 2px 12px; padding: 5px 0; }
+  .entries .bar { grid-row: 2; grid-column: 1 / -1; }
+  .verdicts li strong { grid-column: 1 / -1; }
+  .verdicts li { grid-template-columns: 34px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 616 92" role="img" aria-label="cachetrace">
+<g fill="#7e8e9f"><rect x="0" y="31" width="22" height="14"/><rect x="0" y="50" width="44" height="14"/><rect x="0" y="69" width="61" height="14"/></g>
+<g fill="#d81b72"><rect x="0" y="12" width="22" height="14"/><rect x="25" y="31" width="19" height="14"/><rect x="47" y="50" width="14" height="14"/><rect x="64" y="69" width="24" height="14"/></g>
+<g fill="none" stroke-width="10">
+<path stroke="#7e8e9f" d="M151.1 43.9A20 20 0 1 0 151.1 72.1M167 58A20 20 0 1 0 207 58A20 20 0 1 0 167 58M207 33V83M259.1 43.9A20 20 0 1 0 259.1 72.1M275 8V83M275 57A18 19 0 0 1 311 57V83M329 58H369A20 20 0 1 0 363.1 72.1"/>
+<path stroke="#d81b72" d="M396 16V66A12 12 0 0 0 408 78H413M382 38H413M426 33V83M426 58A20 20 0 0 1 446 38H449M462 58A20 20 0 1 0 502 58A20 20 0 1 0 462 58M502 33V83M554.1 43.9A20 20 0 1 0 554.1 72.1M570 58H610A20 20 0 1 0 604.1 72.1"/>
+</g>
+</svg>
+<h1>AI agents resend their whole history at every call. Hosted caches served 99.2% of the repeated tokens for models where the agent marks what to cache, and 85.7% for the rest.</h1>
+</header>
+<main>
+<section>
+<h2>One real agent run, call by call</h2>
+<p class="soft">Each row is one model call, as long as the prompt the agent sent. Pink is what the model had to compute.</p>
+<div class="legend"><span>served from cache</span><span>computed</span><select id="pick" aria-label="Agent run"></select></div>
+<div class="run" id="run">
+<div>
+<ol id="rows" aria-hidden="true"></ol>
+<div class="axis" id="axis" aria-hidden="true"></div>
+</div>
+<div class="side">
+<div><div class="big" id="work"></div><div class="soft" id="work-of"></div></div>
+<div><div class="big" id="wait"></div><div class="soft" id="wait-of"></div></div>
+<div class="pick">
+<fieldset id="mode" aria-label="Prompt cache">
+<label><input type="radio" name="mode" value="on" checked><span>Cache on</span></label>
+<label><input type="radio" name="mode" value="off"><span>Cache off</span></label>
+</fieldset>
+<button id="play" type="button">Play the run</button>
+<input id="at" type="range" min="1" aria-label="Show calls up to">
+</div>
+<div aria-live="polite"><strong id="call"></strong>
+<dl><dt>Sent</dt><dd id="sent"></dd><dt>From cache</dt><dd id="hit"></dd><dt>Computed</dt><dd id="new"></dd><dt>First token, cache on</dt><dd id="on"></dd><dt>First token, cache off</dt><dd id="off"></dd></dl>
+</div>
+</div>
+</div>
+<p><small>Real prompts from the public run named above, replayed on mlx-lm 0.32.2 with qwen3_0_6b_4bit on an Apple M2 (battery power). Token counts and times are from that replay, each time the median of 3 repetitions. It stops at prompts of 12,000 tokens, so long runs are cut there. The page opens on the run with the most calls.</small></p>
+<details><summary>This run as a table</summary><div class="wide"><table id="table"></table></div></details>
+</section>
+
+<section>
+<h2>The saved transcript is not what the agent sent</h2>
+<p class="soft">Some agents drop old tool output to keep prompts short. That edits the middle of the history, and everything after the edit is computed again. In this SWE-agent setup it happened in 6,438 of 7,488 calls.</p>
+<div class="legend"><span>served from cache</span><span>computed</span></div>
+<div class="pairs">
+<div><div class="name"><span>Rebuilt from the final transcript, append only</span><span>7.0 million of 256.1 million tokens computed</span></div><div class="bar"><i style="width:97.249%"></i><i style="width:2.751%"></i></div></div>
+<div><div class="name"><span>What was really sent</span><span>26.0 million of 72.8 million tokens computed</span></div><div class="bar"><i style="width:18.274%"></i><i style="width:10.162%"></i></div></div>
+</div>
+<p class="note">Measured, but <strong>not claimed: control failed</strong>. In two setups that drop nothing, the rebuilt transcript had to give the same cost within 1%. One gave a ratio of 0.9897, so by the plan this is not a finding.</p>
+<p><small>Totals over 175 runs of one configuration, with an unlimited cache.</small></p>
+</section>
+
+<section>
+<h2>Hosted caches do not all give back the same share</h2>
+<p class="soft">Same coding tasks, same agent. Each row is all the text a provider could have reused, and how much of it the provider reported as a cache read.</p>
+<div class="legend"><span>served from cache</span><span>missed, so computed again</span></div>
+<h3>Agent marks what to cache: 99.2% pooled</h3>
+<ol class="entries">
+<li><span>claude-4-5-sonnet-high</span><div class="bar"><i style="width:99.986%"></i><i style="width:0.014%"></i></div><em><strong>99.99%</strong>[99.98, 99.99]</em></li>
+<li><span>claude-4-5-haiku-high</span><div class="bar"><i style="width:99.362%"></i><i style="width:0.638%"></i></div><em><strong>99.36%</strong>[99.26, 99.44]</em></li>
+<li><span>claude-4-5-opus-high</span><div class="bar"><i style="width:98.996%"></i><i style="width:1.004%"></i></div><em><strong>99.00%</strong>[98.80, 99.15]</em></li>
+<li><span>claude-4-6-opus</span><div class="bar"><i style="width:96.731%"></i><i style="width:3.269%"></i></div><em><strong>96.73%</strong>[95.69, 97.47]</em></li>
+</ol>
+<h3>Left to the provider: 85.7% pooled</h3>
+<ol class="entries">
+<li><span>minimax-2-5-high</span><div class="bar"><i style="width:96.874%"></i><i style="width:3.126%"></i></div><em><strong>96.87%</strong>[95.95, 97.58]</em></li>
+<li><span>kimi-k2-5-high</span><div class="bar"><i style="width:94.625%"></i><i style="width:5.375%"></i></div><em><strong>94.63%</strong>[93.32, 95.79]</em></li>
+<li><span>glm-5-high</span><div class="bar"><i style="width:90.153%"></i><i style="width:9.847%"></i></div><em><strong>90.15%</strong>[88.54, 91.61]</em></li>
+<li><span>gemini-3-pro-high</span><div class="bar"><i style="width:86.520%"></i><i style="width:13.480%"></i></div><em><strong>86.52%</strong>[85.31, 87.58]</em></li>
+<li><span>gpt-5-2-high</span><div class="bar"><i style="width:85.738%"></i><i style="width:14.262%"></i></div><em><strong>85.74%</strong>[84.16, 87.10]</em></li>
+<li><span>deepseek-3-2-high *</span><div class="bar"><i style="width:76.836%"></i><i style="width:23.164%"></i></div><em><strong>76.84%</strong>[75.35, 78.25]</em></li>
+<li><span>gemini-3-flash-high</span><div class="bar"><i style="width:74.210%"></i><i style="width:25.790%"></i></div><em><strong>74.21%</strong>[72.06, 76.31]</em></li>
+<li><span>gpt-5-mini</span><div class="bar"><i style="width:48.570%"></i><i style="width:51.430%"></i></div><em><strong>48.57%</strong>[45.49, 51.67]</em></li>
+</ol>
+<p><small>Brackets are 95% intervals. Group shares pool the tokens of the 172 tasks that every entry has. The entry marked with a star has unreliable usage records and is left out of its group. The groups also differ in provider, so the gap is not proof that marking causes it.</small></p>
+</section>
+
+<section>
+<h2>What held up</h2>
+<p class="soft">The analysis plan was tagged before the main results existed. Each question is scored by the rule written there.</p>
+<ol class="verdicts">
+<li><span>H1</span><span>Does a final transcript understate uncached tokens when a scaffold elides old observations?</span><strong>not claimed: control failed</strong></li>
+<li><span>H2</span><span>Do hosted caches deliver the reusable prefix?</span><strong>holds</strong></li>
+<li><span>H3</span><span>What does eliding old observations cost with behavior held fixed?</span><strong>holds, as support and replication</strong></li>
+<li><span>H4</span><span>Is LRU at the working set W enough for a fleet?</span><strong>not met as stated: first clause fails</strong></li>
+<li><span>H5</span><span>Does the simulator match real engines?</span><strong>split: token counts agree, timing fails</strong></li>
+</ol>
+</section>
+</main>
+<footer><small>Every number here is read from the committed result files by a script, and a check fails if one differs. The runs are public agent trajectories. No text from them is on this page, only counts.</small></footer>
+<script>
+const DATA = {"cut":12000,"ticks":[0,3000,6000,9000,12000],"runs":[{"calls":[[1574,1569,0.986855,0.946145],[1901,319,0.27982,1.179643],[3626,1717,1.458307,2.645723],[3730,96,0.169612,2.731792],[5384,1646,1.755371,4.448067],[6317,925,1.157603,5.56381],[6565,240,0.406676,5.897058],[6925,352,0.520989,6.336213],[7256,323,0.536814,6.830271],[7589,325,0.548333,7.274705],[8074,477,0.725446,8.135999],[8184,102,0.271211,8.441049],[8399,207,0.405214,8.791388],[8999,592,1.018542,9.562107],[9133,126,0.289984,10.02298],[9235,94,0.271039,10.260105],[9483,240,0.50852,10.72082],[9580,89,0.277196,10.70407],[9721,133,0.328466,10.780101],[9952,223,0.452056,11.179305],[10226,266,0.561288,11.583068],[10845,611,1.192548,12.968828],[11023,170,0.441717,13.158477],[11311,280,0.60041,13.797044],[11600,281,0.609526,14.347285]],"harness":"mini-swe-agent","model":"minimax-2-5-high"},{"calls":[[1259,1256,0.78137,0.797583],[2621,1354,1.041866,1.861973],[3208,579,0.577317,2.408199],[3447,231,0.296563,2.57951],[3779,324,0.383076,2.889997],[3925,138,0.224105,3.005852],[4543,610,0.701634,3.61926],[5539,988,1.110718,4.75144],[6167,620,0.826541,5.581547],[6728,553,0.791487,6.457786],[7211,475,0.672599,7.120737],[7433,214,0.378248,7.366381],[7909,468,0.714902,8.078977],[8442,525,0.880793,8.941909],[8560,110,0.281813,8.997222],[8998,430,0.73639,9.892364],[9563,557,0.978899,10.683215],[9704,133,0.323977,10.75591],[9858,146,0.331839,10.943285],[10259,393,0.77529,11.610305],[11378,1111,2.0834,13.57586]],"harness":"mini-swe-agent","model":"claude-4-5-sonnet-high"},{"calls":[[3019,3016,2.081492,2.053904],[3511,492,0.493634,2.500142],[3777,266,0.324519,2.726851],[6356,2571,2.849068,5.621316],[6737,373,0.534115,6.194844],[6844,99,0.244426,6.253764],[7326,474,0.679043,6.912677],[7643,309,0.530886,7.339454],[7847,204,0.388403,7.693471],[8401,554,0.901388,8.563017],[8482,81,0.252635,8.72753],[9324,842,1.39775,10.044544],[9464,140,0.318098,10.278225],[9810,346,0.647351,10.830064],[10222,412,0.772369,11.522548],[10674,452,0.858782,12.290974],[10858,184,0.437213,12.73895],[11621,755,1.490146,14.163919],[11886,257,0.634435,14.599927],[11983,89,0.316504,14.751788]],"harness":"openai_solo","model":"Kimi-K2.5"},{"calls":[[568,554,0.363372,0.319593],[2701,2125,1.532177,1.847598],[3362,653,0.641405,2.439588],[3579,209,0.26973,2.599168],[3753,166,0.252407,2.82364],[4367,606,0.675378,3.511934],[4498,123,0.204671,3.607794],[7307,2801,3.384692,7.086092],[7457,142,0.281469,7.274918],[7589,124,0.263894,7.526914],[7721,124,0.26396,7.876087],[7864,135,0.291234,7.88305],[8009,137,0.293851,8.054104],[8277,260,0.48945,8.479397]],"harness":"swe-agent","model":"codesweep_sweagent_kimi_k2_instruct"},{"calls":[[1120,1106,0.692147,0.646461],[1262,134,0.161195,0.746239],[1337,67,0.122548,0.784387],[1620,275,0.245367,0.998528],[2257,629,0.526478,1.433667],[2819,554,0.519981,1.902778],[3363,536,0.542018,2.358557],[3630,259,0.320373,2.61315],[3940,302,0.365198,2.929574],[4530,582,0.680484,3.503123],[4700,162,0.276129,3.724527],[4867,159,0.240872,4.011057],[4959,84,0.190797,4.142322]],"harness":"openai_solo","model":"gpt-5.2-2025-12-11"},{"calls":[[1336,1333,0.81752,0.806857],[2188,844,0.656489,1.441738],[2644,448,0.396905,1.794543],[3324,672,0.641074,2.399859],[3892,560,0.597184,2.929012],[4640,740,0.836338,3.724724],[6507,1859,2.1977,5.917148],[7813,1298,1.802174,7.749666],[8615,794,1.217732,8.993921],[10050,1427,2.331547,11.44139],[10555,497,0.92554,12.36573],[11987,1424,2.66568,15.135564]],"harness":"sweagent","model":"qwen38_flash_next"},{"calls":[[1454,1451,0.895483,0.883309],[2893,1431,1.128611,2.028859],[5260,2359,2.327146,4.434083],[6846,1578,1.966635,6.541847],[8818,1964,2.814762,9.506029],[9215,389,0.718148,9.897763],[9396,173,0.400249,10.253329],[9917,513,0.876517,11.136028],[10040,115,0.307999,11.504946],[10384,336,0.674204,12.210784],[11749,1357,2.520231,14.741885]],"harness":"mini-swe-agent","model":"claude-4-5-opus-high"},{"calls":[[2700,2697,1.830241,1.88442],[3254,546,0.5497,2.510262],[3756,494,0.518215,2.894272],[5697,1933,2.083087,4.809365],[6151,446,0.58563,5.328389],[8313,2154,2.956381,8.380666],[9396,1075,1.724966,10.188521],[9675,271,0.53495,10.718091],[11641,1958,3.488715,14.103862],[11808,159,0.368183,14.838951]],"harness":"smolagents_code","model":"DeepSeek-V3.2"},{"calls":[[1301,1298,0.803708,0.789875],[1664,355,0.306073,1.064096],[2624,952,0.763563,1.837172],[4233,1601,1.483966,3.332029],[6454,2213,2.558535,5.946683],[8451,1989,2.780782,8.81034],[8948,489,0.826313,9.751862]],"harness":"claudecode","model":"qwen38_flash_next"},{"calls":[[1527,1507,0.94661,0.931045],[4199,2664,2.248106,3.311094],[6543,2336,2.642377,6.029758]],"harness":"minisweagent","model":"qwen38_flash_next"}]};
+const $ = id => document.getElementById(id);
+const int = x => x.toLocaleString("en-US");
+const sec = x => x.toFixed(x < 10 ? 2 : 1) + " s";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let run = DATA.runs[0], at = run.calls.length, off = false, timer = null;
+
+function el(tag, text) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function load(next) {
+  stop();
+  run = next;
+  at = run.calls.length;
+  $("at").max = at;
+  $("rows").style.setProperty("--row", Math.max(18, Math.min(30, 450 / at)) + "px");
+  $("rows").replaceChildren(...run.calls.map(([sent, fresh], k) => {
+    const li = el("li"), bar = el("div"), hit = el("i"), miss = el("i");
+    bar.className = "bar";
+    hit.style.width = 100 * (sent - fresh) / DATA.cut + "%";
+    miss.style.width = 100 * fresh / DATA.cut + "%";
+    bar.append(hit, miss);
+    li.append(el("b", k + 1), bar);
+    li.onpointerenter = () => { if (k < at) inspect(k); };
+    return li;
+  }));
+  const head = el("tr");
+  head.append(...["Call", "Sent", "Computed", "First token, cache on", "First token, cache off"].map(t => el("th", t)));
+  $("table").replaceChildren(head, ...run.calls.map(([sent, fresh, on, cold], k) => {
+    const tr = el("tr");
+    tr.append(...[k + 1, int(sent), int(fresh), sec(on), sec(cold)].map(t => el("td", t)));
+    return tr;
+  }));
+  draw();
+}
+
+function inspect(k) {
+  const [sent, fresh, on, cold] = run.calls[k];
+  [...$("rows").children].forEach((li, j) => li.classList.toggle("at", j === k));
+  $("call").textContent = "Call " + (k + 1) + " of " + run.calls.length;
+  $("sent").textContent = int(sent);
+  $("hit").textContent = int(off ? 0 : sent - fresh);
+  $("new").textContent = int(off ? sent : fresh);
+  $("on").textContent = sec(on);
+  $("off").textContent = sec(cold);
+}
+
+function draw() {
+  const sum = i => run.calls.slice(0, at).reduce((a, c) => a + c[i], 0);
+  $("at").value = at;
+  $("run").classList.toggle("off", off);
+  [...$("rows").children].forEach((li, k) => li.classList.toggle("later", k >= at));
+  $("work").textContent = int(sum(off ? 0 : 1));
+  $("work-of").textContent = "tokens computed, of " + int(sum(0)) + " sent";
+  $("wait").textContent = sec(sum(off ? 3 : 2));
+  $("wait-of").textContent = "waiting for first tokens, " + sec(sum(off ? 2 : 3)) + (off ? " with the cache" : " without the cache");
+  inspect(at - 1);
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $("play").textContent = "Play the run";
+}
+
+function play() {
+  if (timer) return stop();
+  if (calm) return;
+  if (at === run.calls.length) at = 1;
+  draw();
+  $("play").textContent = "Pause";
+  timer = setInterval(() => {
+    at += 1;
+    draw();
+    if (at >= run.calls.length) stop();
+  }, 220);
+}
+
+function setMode(value) {
+  off = value;
+  document.querySelector("#mode input[value=" + (off ? "off" : "on") + "]").checked = true;
+  draw();
+}
+
+function fromHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has("run")) load(DATA.runs[Math.min(DATA.runs.length, Math.max(1, +h.get("run") || 1)) - 1]);
+  if (h.has("call")) at = Math.min(run.calls.length, Math.max(1, +h.get("call") || 1));
+  if (h.has("cache")) off = h.get("cache") === "off";
+  $("pick").value = DATA.runs.indexOf(run);
+  setMode(off);
+}
+
+DATA.runs.forEach((r, k) => {
+  const o = el("option", r.harness + ", " + r.model + " (" + r.calls.length + " calls)");
+  o.value = k;
+  $("pick").append(o);
+});
+$("axis").append(...DATA.ticks.map((t, k) => {
+  const last = k === DATA.ticks.length - 1, tick = el("span", int(t) + (last ? " tokens" : ""));
+  tick.style.left = 100 * t / DATA.cut + "%";
+  return tick;
+}));
+if (calm) $("play").hidden = true;
+$("play").onclick = play;
+$("at").oninput = e => { stop(); at = +e.target.value; draw(); };
+$("pick").onchange = e => load(DATA.runs[e.target.value]);
+$("mode").onchange = e => setMode(e.target.value === "off");
+$("rows").onpointerleave = () => inspect(at - 1);
+addEventListener("hashchange", fromHash);
+load(run);
+fromHash();
+</script>
+</body>
+</html>

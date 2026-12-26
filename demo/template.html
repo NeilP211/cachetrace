@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cachetrace: what an agent's prompt cache really serves</title>
+<link rel="icon" href="{{icon}}">
+<style>
+:root {
+  --bg: #f4f6f8; --ink: #17212b; --soft: #55626f; --line: #d3dae1; --panel: #e9edf1;
+  --hit: #7e8e9f; --new: #c80864; --on-new: #fff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11171e; --ink: #e6ebf0; --soft: #9dabb8; --line: #2b3641; --panel: #1a222b;
+    --hit: #8fa0b1; --new: #db1f73;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main, header, footer { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+header { padding-top: 26px; }
+header svg { display: block; width: 236px; height: auto; }
+h1 { font-size: 25px; line-height: 1.28; font-weight: 600; margin: 16px 0 20px; text-wrap: pretty; }
+h2 { font-size: 21px; line-height: 1.3; font-weight: 600; margin: 0 0 4px; }
+p { margin: 0; max-width: 84ch; }
+p + p { margin-top: 10px; }
+.soft, small { color: var(--soft); }
+small { font-size: 13.5px; }
+section { border-top: 1px solid var(--line); padding: 18px 0 40px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 14px; margin: 10px 0 12px; }
+.legend select { width: auto; max-width: 100%; margin-left: auto; padding: 3px 10px; }
+.legend span::before {
+  content: ""; display: inline-block; width: 22px; height: 11px; margin-right: 8px; background: var(--hit);
+}
+.legend span + span::before { background: var(--new); }
+
+.run { display: grid; grid-template-columns: minmax(0, 1fr) 262px; gap: 36px; }
+ol { list-style: none; margin: 0; padding: 0; }
+#rows li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; height: var(--row); }
+#rows b { font-size: 12px; font-weight: 400; color: var(--soft); }
+.bar { display: flex; gap: 2px; height: 100%; align-items: center; }
+.bar i { display: block; height: calc(100% - 3px); background: var(--hit); transition: background-color .3s; }
+.bar i + i { background: var(--new); min-width: 2px; }
+.bar i:last-child { border-radius: 0 3px 3px 0; }
+.off .bar { gap: 0; }
+.off .bar i { background: var(--new); }
+#rows li.later .bar { visibility: hidden; }
+#rows li.at { background: var(--panel); }
+#rows li.at b { color: var(--ink); font-weight: 600; }
+.axis { position: relative; height: 24px; margin-left: 30px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
+
+.axis span { white-space: nowrap; position: absolute; top: 3px; transform: translateX(-50%); }
+.axis span:first-child { transform: none; }
+.axis span:last-child { transform: translateX(-100%); }
+
+.big { font-size: 38px; line-height: 1.1; font-weight: 600; letter-spacing: -.01em; }
+.side > div { margin-bottom: 18px; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; margin: 4px 0 0; font-size: 14px; }
+dt { color: var(--soft); }
+dd { margin: 0; text-align: right; }
+.pick { display: grid; gap: 10px; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; }
+fieldset label { cursor: pointer; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span, button, select {
+  display: block; width: 100%; font: inherit; font-size: 14.5px; line-height: 20px; padding: 6px 10px; text-align: center;
+  color: var(--ink); background: var(--bg); border: 1px solid var(--hit); border-radius: 0; cursor: pointer;
+}
+select { text-align: left; }
+fieldset label + label span { border-left: 0; }
+fieldset input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+button:hover, fieldset input:not(:checked) + span:hover { background: var(--panel); }
+:focus-visible, fieldset input:focus-visible + span { outline: 2px solid var(--new); outline-offset: 2px; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--new); }
+
+.pairs { display: grid; gap: 16px; margin: 6px 0 16px; }
+.pairs .bar { height: 30px; }
+.name { display: flex; justify-content: space-between; gap: 16px; font-size: 14.5px; margin-bottom: 3px; }
+.note { border-left: 3px solid var(--new); padding-left: 12px; }
+h3 { font-size: 15.5px; font-weight: 600; margin: 18px 0 4px; }
+.entries + p { margin-top: 12px; }
+.run + p { margin-top: 18px; }
+.entries li { display: grid; grid-template-columns: 178px minmax(0, 1fr) 196px; gap: 14px; align-items: center; height: 25px; font-size: 14.5px; }
+.entries .bar { height: 17px; }
+.entries em { font-style: normal; text-align: right; color: var(--soft); font-size: 13.5px; white-space: nowrap; }
+.entries em strong { color: var(--ink); font-size: 14.5px; margin-right: 6px; }
+.verdicts li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 300px; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.verdicts strong { font-weight: 600; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+th, td { text-align: right; padding: 2px 18px 2px 0; font-weight: 400; }
+th { color: var(--soft); }
+summary { cursor: pointer; font-size: 14px; color: var(--soft); margin-top: 14px; }
+footer { padding-bottom: 40px; }
+footer small { display: block; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (max-width: 800px) {
+  h1 { font-size: 22px; }
+  .run { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .entries li, .verdicts li { grid-template-columns: minmax(0, 1fr) auto; height: auto; gap: 2px 12px; padding: 5px 0; }
+  .entries .bar { grid-row: 2; grid-column: 1 / -1; }
+  .verdicts li strong { grid-column: 1 / -1; }
+  .verdicts li { grid-template-columns: 34px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+{{logo}}
+<h1>{{hook}}</h1>
+</header>
+<main>
+<section>
+<h2>One real agent run, call by call</h2>
+<p class="soft">Each row is one model call, as long as the prompt the agent sent. Pink is what the model had to compute.</p>
+<div class="legend"><span>served from cache</span><span>computed</span><select id="pick" aria-label="Agent run"></select></div>
+<div class="run" id="run">
+<div>
+<ol id="rows" aria-hidden="true"></ol>
+<div class="axis" id="axis" aria-hidden="true"></div>
+</div>
+<div class="side">
+<div><div class="big" id="work"></div><div class="soft" id="work-of"></div></div>
+<div><div class="big" id="wait"></div><div class="soft" id="wait-of"></div></div>
+<div class="pick">
+<fieldset id="mode" aria-label="Prompt cache">
+<label><input type="radio" name="mode" value="on" checked><span>Cache on</span></label>
+<label><input type="radio" name="mode" value="off"><span>Cache off</span></label>
+</fieldset>
+<button id="play" type="button">Play the run</button>
+<input id="at" type="range" min="1" aria-label="Show calls up to">
+</div>
+<div aria-live="polite"><strong id="call"></strong>
+<dl><dt>Sent</dt><dd id="sent"></dd><dt>From cache</dt><dd id="hit"></dd><dt>Computed</dt><dd id="new"></dd><dt>First token, cache on</dt><dd id="on"></dd><dt>First token, cache off</dt><dd id="off"></dd></dl>
+</div>
+</div>
+</div>
+<p><small>Real prompts from the public run named above, replayed on {{engine}} with {{model}} on an {{chip}} ({{power}} power). Token counts and times are from that replay, each time the median of {{reps}} repetitions. It stops at prompts of {{cut}} tokens, so long runs are cut there. The page opens on the run with the most calls.</small></p>
+<details><summary>This run as a table</summary><div class="wide"><table id="table"></table></div></details>
+</section>
+
+<section>
+<h2>The saved transcript is not what the agent sent</h2>
+<p class="soft">Some agents drop old tool output to keep prompts short. That edits the middle of the history, and everything after the edit is computed again. In this SWE-agent setup it happened in {{break_calls}} of {{elision_calls}} calls.</p>
+<div class="legend"><span>served from cache</span><span>computed</span></div>
+<div class="pairs">
+<div><div class="name"><span>Rebuilt from the final transcript, append only</span><span>{{recon_new}} million of {{recon_sent}} million tokens computed</span></div>{{recon_bar}}</div>
+<div><div class="name"><span>What was really sent</span><span>{{exact_new}} million of {{exact_sent}} million tokens computed</span></div>{{exact_bar}}</div>
+</div>
+<p class="note">Measured, but <strong>{{gap_status}}</strong>. In two setups that drop nothing, the rebuilt transcript had to give the same cost within {{tolerance}}. One gave a ratio of {{control}}, so by the plan this is not a finding.</p>
+<p><small>Totals over {{elision_runs}} runs of one configuration, with an unlimited cache.</small></p>
+</section>
+
+<section>
+<h2>Hosted caches do not all give back the same share</h2>
+<p class="soft">Same coding tasks, same agent. Each row is all the text a provider could have reused, and how much of it the provider reported as a cache read.</p>
+<div class="legend"><span>served from cache</span><span>missed, so computed again</span></div>
+<h3>Agent marks what to cache: {{explicit_share}} pooled</h3>
+<ol class="entries">
+{{explicit_rows}}
+</ol>
+<h3>Left to the provider: {{other_share}} pooled</h3>
+<ol class="entries">
+{{other_rows}}
+</ol>
+<p><small>Brackets are {{ci}} intervals. Group shares pool the tokens of the {{tasks}} tasks that every entry has. The entry marked with a star has unreliable usage records and is left out of its group. The groups also differ in provider, so the gap is not proof that marking causes it.</small></p>
+</section>
+
+<section>
+<h2>What held up</h2>
+<p class="soft">The analysis plan was tagged before the main results existed. Each question is scored by the rule written there.</p>
+<ol class="verdicts">
+{{verdict_rows}}
+</ol>
+</section>
+</main>
+<footer><small>Every number here is read from the committed result files by a script, and a check fails if one differs. The runs are public agent trajectories. No text from them is on this page, only counts.</small></footer>
+<script>
+const DATA = {{data}};
+const $ = id => document.getElementById(id);
+const int = x => x.toLocaleString("en-US");
+const sec = x => x.toFixed(x < 10 ? 2 : 1) + " s";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let run = DATA.runs[0], at = run.calls.length, off = false, timer = null;
+
+function el(tag, text) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function load(next) {
+  stop();
+  run = next;
+  at = run.calls.length;
+  $("at").max = at;
+  $("rows").style.setProperty("--row", Math.max(18, Math.min(30, 450 / at)) + "px");
+  $("rows").replaceChildren(...run.calls.map(([sent, fresh], k) => {
+    const li = el("li"), bar = el("div"), hit = el("i"), miss = el("i");
+    bar.className = "bar";
+    hit.style.width = 100 * (sent - fresh) / DATA.cut + "%";
+    miss.style.width = 100 * fresh / DATA.cut + "%";
+    bar.append(hit, miss);
+    li.append(el("b", k + 1), bar);
+    li.onpointerenter = () => { if (k < at) inspect(k); };
+    return li;
+  }));
+  const head = el("tr");
+  head.append(...["Call", "Sent", "Computed", "First token, cache on", "First token, cache off"].map(t => el("th", t)));
+  $("table").replaceChildren(head, ...run.calls.map(([sent, fresh, on, cold], k) => {
+    const tr = el("tr");
+    tr.append(...[k + 1, int(sent), int(fresh), sec(on), sec(cold)].map(t => el("td", t)));
+    return tr;
+  }));
+  draw();
+}
+
+function inspect(k) {
+  const [sent, fresh, on, cold] = run.calls[k];
+  [...$("rows").children].forEach((li, j) => li.classList.toggle("at", j === k));
+  $("call").textContent = "Call " + (k + 1) + " of " + run.calls.length;
+  $("sent").textContent = int(sent);
+  $("hit").textContent = int(off ? 0 : sent - fresh);
+  $("new").textContent = int(off ? sent : fresh);
+  $("on").textContent = sec(on);
+  $("off").textContent = sec(cold);
+}
+
+function draw() {
+  const sum = i => run.calls.slice(0, at).reduce((a, c) => a + c[i], 0);
+  $("at").value = at;
+  $("run").classList.toggle("off", off);
+  [...$("rows").children].forEach((li, k) => li.classList.toggle("later", k >= at));
+  $("work").textContent = int(sum(off ? 0 : 1));
+  $("work-of").textContent = "tokens computed, of " + int(sum(0)) + " sent";
+  $("wait").textContent = sec(sum(off ? 3 : 2));
+  $("wait-of").textContent = "waiting for first tokens, " + sec(sum(off ? 2 : 3)) + (off ? " with the cache" : " without the cache");
+  inspect(at - 1);
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $("play").textContent = "Play the run";
+}
+
+function play() {
+  if (timer) return stop();
+  if (calm) return;
+  if (at === run.calls.length) at = 1;
+  draw();
+  $("play").textContent = "Pause";
+  timer = setInterval(() => {
+    at += 1;
+    draw();
+    if (at >= run.calls.length) stop();
+  }, 220);
+}
+
+function setMode(value) {
+  off = value;
+  document.querySelector("#mode input[value=" + (off ? "off" : "on") + "]").checked = true;
+  draw();
+}
+
+function fromHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has("run")) load(DATA.runs[Math.min(DATA.runs.length, Math.max(1, +h.get("run") || 1)) - 1]);
+  if (h.has("call")) at = Math.min(run.calls.length, Math.max(1, +h.get("call") || 1));
+  if (h.has("cache")) off = h.get("cache") === "off";
+  $("pick").value = DATA.runs.indexOf(run);
+  setMode(off);
+}
+
+DATA.runs.forEach((r, k) => {
+  const o = el("option", r.harness + ", " + r.model + " (" + r.calls.length + " calls)");
+  o.value = k;
+  $("pick").append(o);
+});
+$("axis").append(...DATA.ticks.map((t, k) => {
+  const last = k === DATA.ticks.length - 1, tick = el("span", int(t) + (last ? " tokens" : ""));
+  tick.style.left = 100 * t / DATA.cut + "%";
+  return tick;
+}));
+if (calm) $("play").hidden = true;
+$("play").onclick = play;
+$("at").oninput = e => { stop(); at = +e.target.value; draw(); };
+$("pick").onchange = e => load(DATA.runs[e.target.value]);
+$("mode").onchange = e => setMode(e.target.value === "off");
+$("rows").onpointerleave = () => inspect(at - 1);
+addEventListener("hashchange", fromHash);
+load(run);
+fromHash();
+</script>
+</body>
+</html>
