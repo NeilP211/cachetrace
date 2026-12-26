@@ -3,7 +3,7 @@
 ``--check`` exits 0 only if every entry of ``paper/claims.yaml`` resolves: its evidence file is
 a JSON file under ``results/main/``, its pointer names a number in it, its optional ``ci``
 pointer names a pair of numbers, and its text template formats with them (``{value}``, ``{lo}``,
-``{hi}``). Evidence flagged provisional, simulated or invalid is refused. Hypotheses H1 to H4 each
+``{hi}``). Evidence flagged provisional, simulated or invalid is refused. Hypotheses H1 to H5 each
 need at least one claim. Pointers are JSON pointers (RFC 6901) with one extension: a segment
 ``[key=value,...]`` selects the single list element whose fields have those values.
 
@@ -34,7 +34,7 @@ FROZEN = ("src/cachetrace", "config")
 EXEMPT = ("src/cachetrace/engines/", "src/cachetrace/experiments/e7_replay.py")
 FIELDS = ("files", "reason", "before", "after")
 CLAIM_FIELDS = ("id", "hypothesis", "text", "evidence", "pointer")
-REQUIRED_HYPOTHESES = ("H1", "H2", "H3", "H4")
+REQUIRED_HYPOTHESES = ("H1", "H2", "H3", "H4", "H5")
 
 
 def _git(repo: Path, *args: str) -> str:

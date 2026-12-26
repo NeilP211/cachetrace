@@ -1,4 +1,4 @@
-# Claims of the results pack, one number per entry (H1 to H4; H5 follows the engine run).
+# Claims of the results pack, one number per entry (H1 to H5).
 # Every number is read from a main-split result file by tools/make_claims.py --check;
 # text is a template, not prose. 'preregistered' quotes the criterion from
 # docs/preregistration.md; 'note' records a fact the reader needs with the number,
@@ -1151,3 +1151,142 @@ claims:
   preregistered: 'H4: the cross-trajectory share differs by more than 3x between scaffolds'
   note: registered criterion met on main; max_over_min is undefined (null in e6_fleet.json) because the
     smallest scaffold share is 0
+- id: H5.mlx.calls
+  hypothesis: H5
+  text: 'mlx: {value} RS1 calls checked'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/token_check/calls
+- id: H5.mlx.mismatches
+  hypothesis: H5
+  text: 'mlx: {value} RS1 calls where engine and simulator cached tokens differ'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/token_check/mismatches
+  preregistered: 'H5: simulator equals mlx-lm and slipstream call for call; held-out R^2 of TTFT on prefill tokens
+    at least 0.95 and above the prompt-length baseline; kill: unexplained mismatch, a control with 0 mismatches,
+    R^2 below 0.8'
+  note: 'token part: registered criterion met on main (criterion: 0 mismatches); every negative control
+    disagrees on at least one call'
+- id: H5.mlx.control.block_size_32
+  hypothesis: H5
+  text: 'mlx: negative control block_size_32 disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/negative_controls/block_size_32/mismatches
+- id: H5.mlx.control.cache_output_false
+  hypothesis: H5
+  text: 'mlx: negative control cache_output_false disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/negative_controls/cache_output_false/mismatches
+- id: H5.mlx.control.min_prefill_0
+  hypothesis: H5
+  text: 'mlx: negative control min_prefill_0 disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/negative_controls/min_prefill_0/mismatches
+- id: H5.mlx.control.scope_session
+  hypothesis: H5
+  text: 'mlx: negative control scope_session disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/negative_controls/scope_session/mismatches
+- id: H5.mlx.r2_prefill
+  hypothesis: H5
+  text: 'mlx: held-out R^2 of TTFT on prefill tokens {value:.4f} (cache-on runs, median of 3)'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/timing/fits/cache_on/prefill/r2_heldout
+  preregistered: 'H5: simulator equals mlx-lm and slipstream call for call; held-out R^2 of TTFT on prefill tokens
+    at least 0.95 and above the prompt-length baseline; kill: unexplained mismatch, a control with 0 mismatches,
+    R^2 below 0.8'
+  note: 'timing part: registered criterion NOT met on main (criterion: at least 0.95); kill line (below 0.8)
+    triggered: TTFT is reported as not predictable from prefill tokens alone on this hardware; above the
+    prompt-length baseline; one model, one machine; the timed runs were on battery (slipstream''s were on AC)'
+- id: H5.mlx.mape_prefill
+  hypothesis: H5
+  text: 'mlx: held-out MAPE of that fit {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/timing/fits/cache_on/prefill/mape_heldout
+- id: H5.mlx.r2_prompt
+  hypothesis: H5
+  text: 'mlx: held-out R^2 of the prompt-length baseline {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/timing/fits/cache_on/baseline_prompt/r2_heldout
+- id: H5.mlx.saving_ratio
+  hypothesis: H5
+  text: 'mlx: predicted over measured TTFT saving on held-out calls {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/mlx/timing/saving/ratio_predicted_to_measured
+  note: 'the timed runs were on battery (slipstream''s were on AC), so the two engines'' timing is not like for like'
+- id: H5.slipstream.calls
+  hypothesis: H5
+  text: 'slipstream: {value} RS1 calls checked'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/token_check/calls
+- id: H5.slipstream.mismatches
+  hypothesis: H5
+  text: 'slipstream: {value} RS1 calls where engine and simulator cached tokens differ'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/token_check/mismatches
+  preregistered: 'H5: simulator equals mlx-lm and slipstream call for call; held-out R^2 of TTFT on prefill tokens
+    at least 0.95 and above the prompt-length baseline; kill: unexplained mismatch, a control with 0 mismatches,
+    R^2 below 0.8'
+  note: 'token part: registered criterion met on main (criterion: 0 mismatches); every negative control
+    disagrees on at least one call'
+- id: H5.slipstream.control.block_size_32
+  hypothesis: H5
+  text: 'slipstream: negative control block_size_32 disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/negative_controls/block_size_32/mismatches
+- id: H5.slipstream.control.cache_output_false
+  hypothesis: H5
+  text: 'slipstream: negative control cache_output_false disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/negative_controls/cache_output_false/mismatches
+- id: H5.slipstream.control.min_prefill_0
+  hypothesis: H5
+  text: 'slipstream: negative control min_prefill_0 disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/negative_controls/min_prefill_0/mismatches
+- id: H5.slipstream.control.scope_session
+  hypothesis: H5
+  text: 'slipstream: negative control scope_session disagrees on {value} calls'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/negative_controls/scope_session/mismatches
+- id: H5.slipstream.r2_prefill
+  hypothesis: H5
+  text: 'slipstream: held-out R^2 of TTFT on prefill tokens {value:.4f} (cache-on runs, median of 3)'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/timing/fits/cache_on/prefill/r2_heldout
+  preregistered: 'H5: simulator equals mlx-lm and slipstream call for call; held-out R^2 of TTFT on prefill tokens
+    at least 0.95 and above the prompt-length baseline; kill: unexplained mismatch, a control with 0 mismatches,
+    R^2 below 0.8'
+  note: 'timing part: registered criterion NOT met on main (criterion: at least 0.95); kill line (below 0.8)
+    triggered: TTFT is reported as not predictable from prefill tokens alone on this hardware; above the
+    prompt-length baseline; one model, one machine; the timed runs were on AC (mlx-lm''s were on battery)'
+- id: H5.slipstream.mape_prefill
+  hypothesis: H5
+  text: 'slipstream: held-out MAPE of that fit {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/timing/fits/cache_on/prefill/mape_heldout
+- id: H5.slipstream.r2_prompt
+  hypothesis: H5
+  text: 'slipstream: held-out R^2 of the prompt-length baseline {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/timing/fits/cache_on/baseline_prompt/r2_heldout
+- id: H5.slipstream.saving_ratio
+  hypothesis: H5
+  text: 'slipstream: predicted over measured TTFT saving on held-out calls {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /engines/slipstream/timing/saving/ratio_predicted_to_measured
+  note: 'the timed runs were on AC (mlx-lm''s were on battery), so the two engines'' timing is not like for like'
+- id: H5.rs2.none.share_inside
+  hypothesis: H5
+  text: 'slipstream RS2, cache limit none: share of calls inside the publish bracket {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /rs2/[limit=none]/share_inside
+- id: H5.rs2.0.5W.share_inside
+  hypothesis: H5
+  text: 'slipstream RS2, cache limit 0.5W: share of calls inside the publish bracket {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /rs2/[limit=0.5W]/share_inside
+- id: H5.rs2.0.25W.share_inside
+  hypothesis: H5
+  text: 'slipstream RS2, cache limit 0.25W: share of calls inside the publish bracket {value:.4f}'
+  evidence: results/main/e7_replay.json
+  pointer: /rs2/[limit=0.25W]/share_inside

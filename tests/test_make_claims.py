@@ -167,12 +167,13 @@ def test_check_resolves_every_claim(tmp_path, capsys):
         _claim("b", "H2", "/cells/[entry=c]/summary/U_ratio"),
         _claim("c", "H3", "/cells/1/summary/U_ratio"),
         _claim("d", "H4", "/p4/by_scaffold/d:s/arrive.lru_W/median"),
+        _claim("e", "H5", "/cells/1/summary/U_ratio"),
     ]
     _claims(tmp_path, good)
     assert mc.main(["--check", "--repo", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "claim: a [H1] U 3.5 (3..4) (results/main/x.json)" in out
-    assert "claims check: ok (4 claims resolved, 0 problems)" in out
+    assert "claims check: ok (5 claims resolved, 0 problems)" in out
 
 
 @pytest.mark.parametrize(
@@ -187,7 +188,7 @@ def test_check_resolves_every_claim(tmp_path, capsys):
     ],
 )
 def test_check_reports_unresolved_claims(tmp_path, capsys, bad, message):
-    others = [_claim(h, h, "/cells/0/summary/U_ratio") for h in ("H1", "H2", "H3", "H4")]
+    others = [_claim(h, h, "/cells/0/summary/U_ratio") for h in ("H1", "H2", "H3", "H4", "H5")]
     _claims(tmp_path, [*others, bad])
     assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
     assert message in capsys.readouterr().out
@@ -197,7 +198,7 @@ def test_check_needs_every_hypothesis(tmp_path, capsys):
     _claims(tmp_path, [_claim("a", "H1", "/cells/0/summary/U_ratio")])
     assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
     out = capsys.readouterr().out
-    assert "no claim for H2" in out and "no claim for H4" in out
+    assert "no claim for H2" in out and "no claim for H5" in out
 
 
 @pytest.mark.parametrize(
