@@ -150,3 +150,17 @@ def test_t3_main_needs_the_freeze_and_dev_writes_under_results(census_doc, capsy
     assert "FREEZE" in capsys.readouterr().err
     assert make_tables.main(["T3", "--split", "dev"]) == 0
     assert (census_doc / "dev" / "tables" / "t3_sensitivity.tex").exists()
+
+
+def test_prior_work_rows_are_complete_and_ids_unique(tmp_path):
+    rows = make_tables.prior_work()  # the committed file
+    assert {r["group"] for r in rows} == {"measurement", "context", "systems", "workloads"}
+    head = ",".join(make_tables.PRIOR_WORK_FIELDS)
+    row = "2610.15093,2026-10-10,A,T & U,measurement,w,o,d"
+    p = tmp_path / "p.csv"
+    p.write_text(f"{head}\n{row}\n")
+    assert r"2610.15093 & T \& U & w & d \\" in make_tables.t6(p)
+    for bad in (f"{row}\n{row}", "2610.15093,2026-10-10,A,T,measurement,w,o,", "x,y,A,T,s,w,o,d"):
+        p.write_text(f"{head}\n{bad}\n")
+        with pytest.raises(ValueError):
+            make_tables.prior_work(p)
