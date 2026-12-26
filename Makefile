@@ -52,7 +52,9 @@ fetch-d4:
 normalize-d4:
 	uv run cachetrace normalize open_swe_traces --split all
 
+# T1 and T2 from the ledger in the data cache; the snapshot is committed.
 tables:
+	uv run python tools/make_tables.py snapshot
 	uv run python tools/make_tables.py T1 T2
 
 fetch-tok:
