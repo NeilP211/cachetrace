@@ -4,6 +4,184 @@
 # docs/preregistration.md; 'note' records a fact the reader needs with the number,
 # including whether the main-split number meets the registered criterion it quotes.
 # Context for all H4 entries: concurrency 16, B = 64, core tier, seeds 20261214 to 20261216.
+# Outcome of each hypothesis. Every check must hold for the resolved numbers; reasons take their
+# numbers from the claims below.
+verdicts:
+- hypothesis: H1
+  role: primary
+  status: 'not claimed: control failed'
+  reason: >-
+    The kimi control has a cost ratio of {H1b.kimi.cost_ratio_r0.1:.4f}, more than 1% from 1, and
+    that is the registered kill criterion of H1(b). No H1 number is a claim. As measured: in the
+    elision cell the U ratio is {H1a.U_ratio:.4f} and the cost ratio {H1a.cost_ratio_r0.1:.4f},
+    so the cost part of H1(a) fails as well; the sonnet control has {H1b.sonnet.U_ratio:.4f} and
+    {H1b.sonnet.cost_ratio_r0.1:.4f}, the kimi control {H1b.kimi.U_ratio:.4f} and
+    {H1b.kimi.cost_ratio_r0.1:.4f}. `threats.md` (V15) has a diagnostic of the miss that was not
+    pre-registered and changes no verdict.
+  checks:
+  - H1b.kimi.cost_ratio_r0.1 < 0.99
+  - H1a.U_ratio >= 2
+  - H1a.cost_ratio_r0.1 <= 1
+- hypothesis: H2
+  role: primary
+  status: holds
+  reason: >-
+    Entries with explicit cache breakpoints received {H2.delivery_explicit:.4f} of the reusable
+    tokens, the others {H2.delivery_other:.4f}: difference {H2.group_difference:.4f} over
+    {H2.group_tasks} common tasks, interval above 0. In the three entries whose rules are all
+    documented, {H2.claude-4-5-haiku-high.documented_rule_share:.4f},
+    {H2.claude-4-5-opus-high.documented_rule_share:.4f} and
+    {H2.claude-4-6-opus.documented_rule_share:.4f} of the lost tokens are consistent with a
+    documented rule. A change of upstream provider coincides with
+    {H2.glm-5-high.route_change_share:.4f}, {H2.kimi-k2-5-high.route_change_share:.4f} and
+    {H2.minimax-2-5-high.route_change_share:.4f} of the lost tokens of three routed entries.
+    DeepSeek is flagged unreliable and is outside the contrast.
+  checks:
+  - H2.group_difference.lo > 0
+  - H2.claude-4-5-haiku-high.documented_rule_share >= 0.8
+  - H2.claude-4-5-opus-high.documented_rule_share >= 0.8
+  - H2.claude-4-6-opus.documented_rule_share >= 0.8
+  - H2.glm-5-high.route_change_share > 0.05
+  - H2.kimi-k2-5-high.route_change_share > 0.05
+  - H2.minimax-2-5-high.route_change_share > 0.05
+- hypothesis: H3
+  role: supporting
+  status: holds, as support and replication
+  reason: >-
+    The transform reproduces {H3.transform_check_share:.4f} of {H3.transform_check_calls:,}
+    real calls. In all six harness cells, eliding at every step lowers total prompt tokens and
+    raises uncached tokens (mini-swe-agent: {H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_total:+.4f}
+    and {H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_U:+.4f}); eliding every 5 or 20 steps
+    leaves {H3.mini_v2.mini-swe-agent.elide_k5_b5.rel_change_U:+.4f} and
+    {H3.mini_v2.mini-swe-agent.elide_k5_b20.rel_change_U:+.4f}. The break-even cached-price ratio
+    is {H3.open_swe_traces.opencode.elide_k5_b1.r_star:.4f} to
+    {H3.mini_v2.mini-swe-agent.elide_k5_b1.r_star:.4f}. The sign was published before
+    (arXiv 2611.22238) and the timing of batched removal on public traces in December 2026
+    (arXiv 2612.28038), so this does not carry a paper.
+  checks:
+  - H3.transform_check_share >= 0.99
+  - H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_U.lo > 0
+  - H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_total.hi < 0
+  - H3.mini_v2.mini-swe-agent.elide_k5_b1.r_star.lo > 0.1
+  - H3.open_swe_traces.claudecode.elide_k5_b1.rel_change_U.lo > 0
+  - H3.open_swe_traces.claudecode.elide_k5_b1.rel_change_total.hi < 0
+  - H3.open_swe_traces.claudecode.elide_k5_b1.r_star.lo > 0.1
+  - H3.open_swe_traces.minisweagent.elide_k5_b1.rel_change_U.lo > 0
+  - H3.open_swe_traces.minisweagent.elide_k5_b1.rel_change_total.hi < 0
+  - H3.open_swe_traces.minisweagent.elide_k5_b1.r_star.lo > 0.1
+  - H3.open_swe_traces.opencode.elide_k5_b1.rel_change_U.lo > 0
+  - H3.open_swe_traces.opencode.elide_k5_b1.rel_change_total.hi < 0
+  - H3.open_swe_traces.opencode.elide_k5_b1.r_star.lo > 0.1
+  - H3.open_swe_traces.openhands.elide_k5_b1.rel_change_U.lo > 0
+  - H3.open_swe_traces.openhands.elide_k5_b1.rel_change_total.hi < 0
+  - H3.open_swe_traces.openhands.elide_k5_b1.r_star.lo > 0.1
+  - H3.open_swe_traces.sweagent.elide_k5_b1.rel_change_U.lo > 0
+  - H3.open_swe_traces.sweagent.elide_k5_b1.rel_change_total.hi < 0
+  - H3.open_swe_traces.sweagent.elide_k5_b1.r_star.lo > 0.1
+- hypothesis: H4
+  role: supporting
+  status: 'not met as stated: first clause fails'
+  reason: >-
+    LRU at the working set W reaches 95% of the unbounded hit ratio for the median cell in
+    4 of 12 scaffold groups when blocks are visible at arrival and 5 when they are visible
+    at completion (mini-swe-agent: {H4.mini_v2.mini-swe-agent.arrive.lru_W.median:.4f} and
+    {H4.mini_v2.mini-swe-agent.done.lru_W.median:.4f}). At 2W it reaches 99% in 11 of
+    12; the exception is tool_calling_with_shortlisting at
+    {H4.exgentic_v2.tool_calling_with_shortlisting.arrive.lru_2W.median:.4f}. The "more than 3x"
+    clause on the cross-trajectory share holds only because the smallest share is 0; the largest is
+    {H4.share_ratio.arrive.max:.4f}. The curves differ by scaffold, so the kill criterion is not
+    triggered.
+  checks:
+  - H4.mini_v2.mini-swe-agent.arrive.lru_W.median < 0.95
+  - H4.mini_v2.mini-swe-agent.done.lru_W.median < 0.95
+  - H4.mini_v2.mini-swe-agent.arrive.lru_2W.median >= 0.99
+  - H4.exgentic_v2.claude_code.arrive.lru_W.median >= 0.95
+  - H4.exgentic_v2.claude_code.done.lru_W.median >= 0.95
+  - H4.exgentic_v2.claude_code.arrive.lru_2W.median >= 0.99
+  - H4.exgentic_v2.openai_solo.arrive.lru_W.median < 0.95
+  - H4.exgentic_v2.openai_solo.done.lru_W.median >= 0.95
+  - H4.exgentic_v2.openai_solo.arrive.lru_2W.median >= 0.99
+  - H4.exgentic_v2.smolagents_code.arrive.lru_W.median >= 0.95
+  - H4.exgentic_v2.smolagents_code.done.lru_W.median >= 0.95
+  - H4.exgentic_v2.smolagents_code.arrive.lru_2W.median >= 0.99
+  - H4.exgentic_v2.tool_calling.arrive.lru_W.median >= 0.95
+  - H4.exgentic_v2.tool_calling.done.lru_W.median >= 0.95
+  - H4.exgentic_v2.tool_calling.arrive.lru_2W.median >= 0.99
+  - H4.exgentic_v2.tool_calling_with_shortlisting.arrive.lru_W.median < 0.95
+  - H4.exgentic_v2.tool_calling_with_shortlisting.done.lru_W.median < 0.95
+  - H4.exgentic_v2.tool_calling_with_shortlisting.arrive.lru_2W.median < 0.99
+  - H4.lmcache.openhands.arrive.lru_W.median >= 0.95
+  - H4.lmcache.openhands.done.lru_W.median >= 0.95
+  - H4.lmcache.openhands.arrive.lru_2W.median >= 0.99
+  - H4.open_swe_traces.claudecode.arrive.lru_W.median < 0.95
+  - H4.open_swe_traces.claudecode.done.lru_W.median < 0.95
+  - H4.open_swe_traces.claudecode.arrive.lru_2W.median >= 0.99
+  - H4.open_swe_traces.minisweagent.arrive.lru_W.median < 0.95
+  - H4.open_swe_traces.minisweagent.done.lru_W.median < 0.95
+  - H4.open_swe_traces.minisweagent.arrive.lru_2W.median >= 0.99
+  - H4.open_swe_traces.opencode.arrive.lru_W.median < 0.95
+  - H4.open_swe_traces.opencode.done.lru_W.median < 0.95
+  - H4.open_swe_traces.opencode.arrive.lru_2W.median >= 0.99
+  - H4.open_swe_traces.openhands.arrive.lru_W.median < 0.95
+  - H4.open_swe_traces.openhands.done.lru_W.median < 0.95
+  - H4.open_swe_traces.openhands.arrive.lru_2W.median >= 0.99
+  - H4.open_swe_traces.sweagent.arrive.lru_W.median < 0.95
+  - H4.open_swe_traces.sweagent.done.lru_W.median < 0.95
+  - H4.open_swe_traces.sweagent.arrive.lru_2W.median >= 0.99
+  - H4.share_ratio.arrive.min == 0
+  - H4.share_ratio.done.min == 0
+- hypothesis: H5
+  role: validation
+  status: 'split: token counts agree, timing fails'
+  reason: >-
+    All {H5.mlx.calls:,} replayed calls match on mlx-lm and all {H5.slipstream.calls:,} on
+    slipstream, and every deliberately wrong rule is caught, two of them on only
+    {H5.slipstream.control.min_prefill_0} and {H5.slipstream.control.scope_session} slipstream
+    calls. The held-out R^2 of TTFT on prefill tokens is {H5.mlx.r2_prefill:.4f} and
+    {H5.slipstream.r2_prefill:.4f}: below the registered 0.95 and below the kill line of 0.8, so
+    TTFT is reported as not predictable from prefill tokens alone on this machine.
+  checks:
+  - H5.mlx.mismatches == 0
+  - H5.mlx.control.block_size_32 > 0
+  - H5.mlx.control.cache_output_false > 0
+  - H5.mlx.control.min_prefill_0 > 0
+  - H5.mlx.control.scope_session > 0
+  - H5.mlx.r2_prefill < 0.8
+  - H5.slipstream.mismatches == 0
+  - H5.slipstream.control.block_size_32 > 0
+  - H5.slipstream.control.cache_output_false > 0
+  - H5.slipstream.control.min_prefill_0 > 0
+  - H5.slipstream.control.scope_session > 0
+  - H5.slipstream.r2_prefill < 0.8
+# The registered headline paragraph, slot by slot, and whether the outcome allows each slot.
+headline:
+- slot: Factor by which append-only reconstruction understates uncached tokens under elision (X)
+  number: '{H1a.U_ratio:.4f}'
+  use: 'no: H1 is not claimed'
+- slot: The same for cache-priced cost at r = 0.1 (Y)
+  number: '{H1a.cost_ratio_r0.1:.4f}'
+  use: 'no: H1 is not claimed, and the interval includes 1'
+- slot: The same scaffold without elision, within 1% of 1
+  number: 'cost ratio {H1b.sonnet.cost_ratio_r0.1:.4f} and {H1b.kimi.cost_ratio_r0.1:.4f}'
+  use: 'no: this is the control that failed'
+- slot: The validated transform on five harnesses (Z), relative change in uncached tokens
+  number: >-
+    {H3.open_swe_traces.opencode.elide_k5_b1.rel_change_U:+.4f} to
+    {H3.open_swe_traces.sweagent.elide_k5_b1.rel_change_U:+.4f}
+  use: 'yes, as a sensitivity bound on reconstructed inputs, not as what those harnesses sent'
+- slot: Share of reusable tokens hosted caches delivered (A to B), 12 models on the same tasks
+  number: '{H2.gpt-5-mini.delivery_all:.4f} to {H2.claude-4-5-sonnet-high.delivery_all:.4f}'
+  use: 'yes'
+- slot: Share of the shortfall consistent with a documented rule (C)
+  number: >-
+    {H2.claude-4-5-opus-high.documented_rule_share:.4f} to
+    {H2.claude-4-6-opus.documented_rule_share:.4f}
+  use: yes, for the three entries whose rules are all documented
+- slot: Mismatches (M) in replayed calls (K)
+  number: >-
+    {H5.mlx.mismatches} in {H5.mlx.calls:,} (mlx-lm), {H5.slipstream.mismatches} in
+    {H5.slipstream.calls:,} (slipstream)
+  use: yes, as validation of the instrument, not as a finding
 claims:
 - id: H1a.U_ratio
   hypothesis: H1
@@ -83,8 +261,8 @@ claims:
   ci: /cells/[dataset=sweagent,entry=20250804_codesweep_sweagent_kimi_k2_instruct]/summary/ci95/cost_ratio/0.1
   preregistered: 'H1(b) control: both ratios within 1% of 1; kill: off by more than 1% means the instrument
     is wrong and is fixed before any claim'
-  note: 'registered criterion NOT met on main (criterion: within 1% of 1); kill (b) triggered; no cause
-    was found or fixed, so the number is reported as measured'
+  note: 'registered criterion NOT met on main (criterion: within 1% of 1); kill (b) triggered; the instrument
+    was not changed and the number is reported as measured'
 - id: H1c.exgentic_v2.claude_code.U_ratio
   hypothesis: H1
   text: 'exgentic_v2 claude_code (derived transcript): U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
@@ -316,13 +494,6 @@ claims:
   text: 'minimax-2-5-high (routed): share of lost tokens at a change of upstream provider {value:.4f}'
   evidence: results/main/e5_provider.json
   pointer: /entries/20260217_mini-v2.0.0_minimax-2-5-high/lost_share/route_change
-- id: H2.retest_difference
-  hypothesis: H2
-  text: 'Test-retest delivery difference (exploratory): {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
-  evidence: results/main/e5_provider.json
-  pointer: /retest/difference
-  ci: /retest/difference_ci95
-  note: exploratory
 - id: H3.transform_check_share
   hypothesis: H3
   text: elide_observations(keep_last=5) reproduces {value:.4f} of lm_32b main calls message for message

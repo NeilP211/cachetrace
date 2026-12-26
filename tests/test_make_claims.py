@@ -219,3 +219,32 @@ def test_check_refuses_flagged_evidence(tmp_path, capsys, flags, word):
     path.write_text(json.dumps({"r2": 0.97, **flags}))
     assert mc.main(["--check", "--repo", str(tmp_path)]) == 1
     assert f"results/main/e7.json is {word}" in capsys.readouterr().out
+
+
+VALUES = {"A.b": 2.5, "A.b.lo": 1.0, "A.n": 1960}
+
+
+def test_verdict_checks_hold_or_are_reported():
+    ok = {"hypothesis": "H1", "checks": ["A.b > 2", "A.b.lo >= 1", "A.n == 1960"]}
+    assert mc.check_verdicts([ok], VALUES) == []
+    bad = {"hypothesis": "H1", "checks": ["A.b < 2", "A.c > 0"]}
+    assert mc.check_verdicts([bad], VALUES) == [
+        "verdict H1: A.b < 2 does not hold (2.5)",
+        "verdict H1: no claim A.c",
+    ]
+
+
+def test_fill_takes_names_with_dots_and_refuses_unknown_ones():
+    assert mc.fill("x {A.b:.2f} of {A.n:,}, {A.b.lo}", VALUES) == "x 2.50 of 1,960, 1.0"
+    with pytest.raises(KeyError):
+        mc.fill("{A.c}", VALUES)
+
+
+def test_committed_outline_is_current_and_covers_every_hypothesis():
+    repo = Path(__file__).parents[1]
+    text = (repo / "paper" / "claims.md").read_text()
+    assert text == mc.render_claims(repo)
+    doc = mc.load_claims(repo)
+    assert [v["hypothesis"] for v in doc["verdicts"]] == list(mc.REQUIRED_HYPOTHESES)
+    assert all(v["checks"] for v in doc["verdicts"])
+    assert text.count("\n- **") == len(doc["claims"])

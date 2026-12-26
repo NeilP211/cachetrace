@@ -4,8 +4,11 @@
 a JSON file under ``results/main/``, its pointer names a number in it, its optional ``ci``
 pointer names a pair of numbers, and its text template formats with them (``{value}``, ``{lo}``,
 ``{hi}``). Evidence flagged provisional, simulated or invalid is refused. Hypotheses H1 to H5 each
-need at least one claim. Pointers are JSON pointers (RFC 6901) with one extension: a segment
-``[key=value,...]`` selects the single list element whose fields have those values.
+need at least one claim. The optional ``verdicts`` list states the outcome of each hypothesis; its
+``checks`` (``<claim id> <op> <number>``, with ``.lo`` or ``.hi`` for an interval end) must hold
+for the resolved numbers, so a verdict cannot drift from its evidence. Pointers are JSON pointers
+(RFC 6901) with one extension: a segment ``[key=value,...]`` selects the single list element whose
+fields have those values.
 
 ``--check-freeze`` exits 0 only if
 - ``results/FREEZE`` names the commit of the tag ``prereg-freeze``,
@@ -16,13 +19,16 @@ need at least one claim. Pointers are JSON pointers (RFC 6901) with one extensio
   because the engine check may adapt to an engine (section 7.1 of the plan),
 - every ``results/main/*.json`` has ``"split": "main"`` and the freeze hash.
 
-Usage: uv run python tools/make_claims.py [--check] [--check-freeze] [--repo PATH]
+``--write`` runs ``--check`` and then writes ``paper/claims.md``.
+
+Usage: uv run python tools/make_claims.py [--check] [--check-freeze] [--write] [--repo PATH]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import operator
 import re
 import subprocess
 import sys
@@ -132,15 +138,16 @@ def _number(x) -> bool:
     return isinstance(x, int | float) and not isinstance(x, bool)
 
 
-def check_claims(repo: Path) -> tuple[list[str], list[str]]:
-    """(problems, rendered lines) for every claim of paper/claims.yaml."""
+def load_claims(repo: Path) -> dict | None:
     import yaml
 
     path = repo / "paper" / "claims.yaml"
-    if not path.exists():
-        return ["paper/claims.yaml does not exist"], []
-    claims = (yaml.safe_load(path.read_text()) or {}).get("claims") or []
-    problems, lines, seen, docs = [], [], set(), {}
+    return (yaml.safe_load(path.read_text()) or {}) if path.exists() else None
+
+
+def resolve_claims(repo: Path, claims: list[dict]) -> tuple[list[str], list[dict]]:
+    """(problems, resolved claims); a resolved claim has its ``value``, ``ci`` and final text."""
+    problems, rows, seen, docs = [], [], set(), {}
     for i, c in enumerate(claims):
         name = c.get("id", f"#{i}")
         missing = [f for f in CLAIM_FIELDS if not c.get(f)]
@@ -185,32 +192,125 @@ def check_claims(repo: Path) -> tuple[list[str], list[str]]:
         except (KeyError, ValueError, IndexError) as e:
             problems.append(f"claim {name}: text does not format: {e}")
             continue
-        lines.append(f"{name} [{c['hypothesis']}] {text} ({ev})")
+        rows.append({**c, "text": text, "value": value, "ci_pointer": c.get("ci"), "ci": ci})
     have = {c.get("hypothesis") for c in claims}
     for h in REQUIRED_HYPOTHESES:
         if h not in have:
             problems.append(f"no claim for {h}")
-    return problems, lines
+    return problems, rows
+
+
+def values_of(rows: list[dict]) -> dict[str, float]:
+    out = {}
+    for r in rows:
+        out[r["id"]] = r["value"]
+        if r["ci"]:
+            out[f"{r['id']}.lo"], out[f"{r['id']}.hi"] = r["ci"]
+    return out
+
+
+def fill(text: str, values: dict) -> str:
+    """Replace ``{name}`` and ``{name:format}`` by numbers; names may hold dots."""
+
+    def one(m: re.Match) -> str:
+        if m.group(1) not in values:
+            raise KeyError(f"no number named {m.group(1)}")
+        return format(values[m.group(1)], m.group(2) or "")
+
+    return re.sub(r"\{([^{}:]+)(?::([^{}]*))?\}", one, text)
+
+
+OPS = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge, "==": operator.eq}
+
+
+def check_verdicts(verdicts: list[dict], values: dict[str, float]) -> list[str]:
+    problems = []
+    for v in verdicts:
+        for check in v["checks"]:
+            name, op, bound = check.rsplit(" ", 2)
+            if name not in values:
+                problems.append(f"verdict {v['hypothesis']}: no claim {name}")
+            elif not OPS[op](values[name], float(bound)):
+                problems.append(
+                    f"verdict {v['hypothesis']}: {check} does not hold ({values[name]})"
+                )
+    return problems
+
+
+def check_claims(repo: Path) -> tuple[list[str], list[str]]:
+    """(problems, rendered lines) for every claim and verdict of paper/claims.yaml."""
+    doc = load_claims(repo)
+    if doc is None:
+        return ["paper/claims.yaml does not exist"], []
+    problems, rows = resolve_claims(repo, doc.get("claims") or [])
+    problems += check_verdicts(doc.get("verdicts") or [], values_of(rows))
+    return problems, [f"{r['id']} [{r['hypothesis']}] {r['text']} ({r['evidence']})" for r in rows]
+
+
+def render_claims(repo: Path) -> str:
+    """``paper/claims.md``: headline slots, verdicts, then one bullet per claim."""
+    doc = load_claims(repo)
+    _, rows = resolve_claims(repo, doc["claims"])
+    values = values_of(rows)
+    out = [
+        "# Claim outline",
+        "",
+        "Generated by `tools/make_claims.py --write` from `paper/claims.yaml` and the files under "
+        "`results/main/`. Do not edit by hand.",
+        "",
+        "Notes for writing, not prose. Every number is from the main split. A bullet gives the "
+        "claim id, the number, the evidence file with the JSON pointer inside it, the registered "
+        "criterion it is scored against and what the main split says about it. Definitions are "
+        "in `docs/preregistration.md`.",
+        "",
+        "## Verdicts",
+        "",
+        "| Hypothesis | Role | Verdict | Why |",
+        "|---|---|---|---|",
+    ]
+    for v in doc["verdicts"]:
+        cells = (v["hypothesis"], v["role"], f"**{v['status']}**", fill(v["reason"], values))
+        out.append("| " + " | ".join(" ".join(c.split()) for c in cells) + " |")
+    out += ["", "## Headline slots", "", "| Slot | Number | Use |", "|---|---|---|"]
+    for h in doc["headline"]:
+        cells = (h["slot"], fill(h["number"], values), h["use"])
+        out.append("| " + " | ".join(" ".join(c.split()) for c in cells) + " |")
+    for v in doc["verdicts"]:
+        out += ["", f"## {v['hypothesis']}: {v['status']}", ""]
+        for r in rows:
+            if r["hypothesis"] != v["hypothesis"]:
+                continue
+            line = f"- **{r['id']}** {r['text']}. Evidence: `{r['evidence']}#{r['pointer']}`."
+            if r.get("preregistered"):
+                line += f" Registered: {r['preregistered'].rstrip('.')}."
+            if r.get("note"):
+                line += f" Note: {r['note'].rstrip('.')}."
+            out.append(line)
+    return "\n".join(out) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="resolve every claim")
     ap.add_argument("--check-freeze", action="store_true")
+    ap.add_argument("--write", action="store_true", help="check, then write paper/claims.md")
     ap.add_argument("--repo", type=Path, default=REPO)
     args = ap.parse_args(argv)
-    if not (args.check or args.check_freeze):
-        ap.error("nothing to do: pass --check and/or --check-freeze")
+    if not (args.check or args.check_freeze or args.write):
+        ap.error("nothing to do: pass --check, --check-freeze or --write")
     failed = False
-    if args.check:
+    if args.check or args.write:
         problems, lines = check_claims(args.repo)
-        for line in lines:
+        for line in lines if args.check else []:
             print(f"claim: {line}")
         for p in problems:
             print(f"claims check: {p}")
         verdict = "ok" if not problems else "FAILED"
         print(f"claims check: {verdict} ({len(lines)} claims resolved, {len(problems)} problems)")
         failed |= bool(problems)
+        if args.write and not problems:
+            (args.repo / "paper" / "claims.md").write_text(render_claims(args.repo))
+            print("written: paper/claims.md")
     if args.check_freeze:
         problems = check_freeze(args.repo)
         for p in problems:
