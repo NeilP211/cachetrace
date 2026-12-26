@@ -233,6 +233,21 @@ needs to know:
 - RS2. With a cache limit or a full pool the two predictions are not strict bounds: what an earlier
   publish time keeps, an eviction can take away. Calls outside the bracket are counted, not explained.
 
+### Timing follow-up
+
+A repeat of the 12 timed runs on AC with the machine idle, designed after the registered result was
+known: `docs/followup_timing.md`. It has its own run folder and result
+(`results/main/e7_followup_timing.json`, `"follow_up": true`) and changes no registered number or verdict.
+slipstream runs from a checkout of the commit of the registered timed runs, in
+`~/.cache/cachetrace/replay/followup-slipstream/`.
+
+```
+uv run --extra engine python -m cachetrace.engines.followup launch --slipstream-dir DIR   # also resumes
+uv run --extra engine python -m cachetrace.engines.followup status    # last line when done: complete
+uv run --extra engine python -m cachetrace.engines.followup stop
+uv run --extra engine python -m cachetrace.engines.followup build
+```
+
 ## Commands
 
 ```
