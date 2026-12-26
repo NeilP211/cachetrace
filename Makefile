@@ -1,4 +1,4 @@
-.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
+.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims smoke test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -21,6 +21,10 @@ style:
 	uv run python tools/check_style.py
 
 check: lint style test
+
+# Every step of the pipeline on ten dev tasks, in a temporary workspace (tools/smoke.py).
+smoke:
+	uv run python tools/smoke.py
 
 fetch-d1:
 	uv run cachetrace fetch mini_v2
