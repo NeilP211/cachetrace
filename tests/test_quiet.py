@@ -267,3 +267,28 @@ def test_prepare_refuses_an_rs2_of_another_rs1(tmp_path):
     rf.write_trace(rs1, lines[:-3])
     with pytest.raises(ValueError, match="was not drawn from"):
         quiet.prepare(tmp_path / "run", quiet.Settings(), "main", rs1, rs2)
+
+
+PMSET = """\
+2026-12-25 15:43:20 -0500 Assertions   \tSummary- [System: PrevIdle kDisp] Using Batt(Charge: 97)
+2026-12-25 15:50:00 -0500 Notification        \tDisplay is turned off
+2026-12-25 17:11:48 -0500 Assertions          \tSummary- [System: PrevIdle] Using AC(Charge: 40)
+2026-12-25 18:57:35 -0500 Sleep               \tEntering Sleep state Using Batt (Charge:80%) 2 secs
+"""
+
+
+def test_power_readings_of_a_pmset_log_and_the_sources_of_a_run():
+    readings = quiet.power_readings(PMSET)
+    assert [(r["source"], r["charge"]) for r in readings] == [
+        ("battery", 97),
+        ("ac", 40),
+        ("battery", 80),
+    ]
+    assert readings[1]["at"] == "2026-12-25 17:11:48 -0500"
+    t = [r["t"] for r in readings]
+    assert t[1] - t[0] == 5308
+    # The last reading at or before the start counts, and every reading inside the run.
+    assert quiet.power_during(readings, t[0] + 5, t[1] - 5) == ["battery"]
+    assert quiet.power_during(readings, t[0] + 5, t[1] + 5) == ["ac", "battery"]
+    assert quiet.power_during(readings, t[1], t[1] + 5) == ["ac"]
+    assert quiet.power_during(readings, t[0] - 5, t[0] - 1) == []

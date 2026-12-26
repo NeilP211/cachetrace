@@ -179,8 +179,10 @@ a run that ends above 2.0 is repeated at most twice. Runs that only count tokens
 engine that finishes no call for 600 s is killed and the job stops.
 
 `provisional: false` is written only by `replay-quiet build` for the main split, and only if every timed
-run passed its gate, no time is simulated, every run had nice 0 and slipstream's commit did not change.
-F8, T5 and the claims check read these flags.
+run passed its gate, no time is simulated, every run had nice 0 and slipstream's commit did not change
+(amended on 2026-12-26, before the result was built: slipstream's timed runs must share one commit; the
+runs that only count tokens may have another one if the engine's source is identical, see
+`docs/deviations.md`, 9). F8, T5 and the claims check read these flags.
 
 ```
 uv run cachetrace replay-export --set rs1 --split main --cut 12000 --token-budget 2000000
@@ -188,7 +190,8 @@ uv run cachetrace replay-export --set rs2 --split main
 uv run --extra engine cachetrace replay-quiet launch --split main --slipstream-dir DIR
 uv run cachetrace replay-quiet status --split main      # last line: complete
 uv run cachetrace replay-quiet stop --split main        # launch again to resume
-uv run cachetrace replay-quiet build --split main       # results/main/e7_replay.json
+pmset -g log | grep Using > ~/.cache/cachetrace/replay/quiet-main/power.log   # power source over time
+uv run cachetrace replay-quiet build --split main --slipstream-dir DIR   # results/main/e7_replay.json
 ```
 
 `--split dev` is a rehearsal of the same path on small sets (250,000 prompt tokens of RS1, a timing subset

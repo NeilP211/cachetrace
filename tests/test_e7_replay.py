@@ -524,6 +524,65 @@ def test_a_missing_failed_or_mixed_run_is_refused_or_named(quiet_dir):
         e7.build_result(root, s, "main")
 
 
+def test_token_runs_on_another_slipstream_commit_need_identical_engine_source(quiet_dir):
+    root, s = quiet_dir
+    edit(root / "runs" / "slipstream-rs1" / "run.summary.json", git_sha="other")
+    source = {"abc": {"src": "1"}, "other": {"src": "1"}}
+    doc = e7.build_result(root, s, "main", engine_source=source.get)
+    assert doc["problems"] == [] and doc["provisional"] is False
+    assert doc["slipstream_commit"] == ["abc", "other"] and doc["slipstream_source"] == source
+    assert {r["id"]: r["slipstream_commit"] for r in doc["runs"]}["slipstream-rs1"] == "other"
+    source["other"] = {"src": "2"}
+    doc = e7.build_result(root, s, "main", engine_source=source.get)
+    assert doc["provisional"] is True and any("slipstream commits" in p for p in doc["problems"])
+    # The timed runs share one commit whatever the source says.
+    source["other"] = source["abc"]
+    edit(root / "runs" / "slipstream-timing-on-2" / "run.summary.json", git_sha="other")
+    doc = e7.build_result(root, s, "main", engine_source=source.get)
+    assert doc["provisional"] is True and any("timed runs" in p for p in doc["problems"])
+
+
+def test_engine_source_reads_git_object_ids(tmp_path):
+    import subprocess
+
+    from cachetrace.engines import slipstream
+
+    def git(*args):
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        out = subprocess.run(cmd, cwd=tmp_path, check=True, capture_output=True, text=True)
+        return out.stdout.strip()
+
+    (tmp_path / "src").mkdir()
+    for name in ("src/engine.py", "pyproject.toml", "uv.lock", "models.toml", "README.md"):
+        (tmp_path / name).write_text(name)
+    git("init", "-q")
+    commits = []
+    for change in ("README.md", "README.md", "src/engine.py"):
+        (tmp_path / change).write_text(f"{change} {len(commits)}")
+        git("add", "-A")
+        git("commit", "-qm", "x")
+        commits.append(git("rev-parse", "HEAD"))
+    a, b, c = (slipstream.engine_source(tmp_path, x) for x in commits)
+    assert set(a) == {"src", "pyproject.toml", "uv.lock", "models.toml"}
+    assert a == b and a != c
+
+
+def test_the_power_source_of_the_timed_runs_goes_into_the_result(quiet_dir):
+    root, s = quiet_dir
+    assert e7.build_result(root, s, "main")["engines"]["mlx"]["timing"]["power"] is None
+    for i, rec in enumerate(sorted((root / "runs").glob("*/record.json"))):
+        engine = rec.parent.name.split("-")[0]
+        edit(rec, started=1_798_231_400.0 + 20 * i + (0 if engine == "mlx" else 7200))
+    (root / "power.log").write_text(
+        "2026-12-25 15:43:20 -0500 Assertions Summary Using Batt(Charge: 97)\n"
+        "2026-12-25 17:11:48 -0500 Assertions Summary Using AC(Charge: 40)\n"
+    )
+    doc = e7.build_result(root, s, "main")
+    assert doc["engines"]["mlx"]["timing"]["power"] == "battery"
+    assert doc["engines"]["slipstream"]["timing"]["power"] == "ac"
+    assert [r["charge"] for r in doc["power_readings"]] == [97, 40]
+
+
 @pytest.fixture
 def built(quiet_dir, tmp_path, monkeypatch):
     """The scripted quiet run as a dev result file; returns its path."""
@@ -558,6 +617,21 @@ def test_t5_and_f8_carry_the_flags_of_the_result(built, monkeypatch, change, sta
     note = f8["plot_quiet"](doc).texts[0].get_text()
     assert note.endswith("" if status == "measured" else status.upper())
     assert ("PROVISIONAL" in note) == ("provisional" in status)
+
+
+def test_t5_and_f8_name_the_power_source_of_the_timed_runs(built):
+    tools, figures = Path(__file__).parents[1] / "tools", Path(__file__).parents[1] / "figures"
+    t5 = runpy.run_path(str(tools / "make_tables.py"))["t5"]
+    plot_quiet = runpy.run_path(str(figures / "f8_engine.py"))["plot_quiet"]
+    assert t5("dev").count("& not recorded &") == 2
+    doc = json.loads(built.read_text())
+    doc["engines"]["mlx"]["timing"]["power"] = "battery"
+    doc["engines"]["slipstream"]["timing"]["power"] = "ac"
+    cli.write_compact_json(built, doc)
+    rows = [x for x in t5("dev").splitlines() if x.startswith(("mlx &", "slipstream &"))]
+    assert "& battery &" in rows[0] and "& ac &" in rows[1]
+    note = plot_quiet(doc).texts[0].get_text()
+    assert "power: mlx battery, slipstream ac" in note
 
 
 def test_f8_of_the_quiet_run_is_written(built, monkeypatch):

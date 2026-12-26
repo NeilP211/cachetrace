@@ -19,7 +19,8 @@ registered fit times its cached tokens, against median off minus median on.
 
 ``build_result`` reads a finished quiet run (``engines/quiet.py``) and is the only code that can
 write ``provisional: false``: only for the main split, with a passing gate record for every timed
-run, no simulated times, nice 0 and one slipstream commit.
+run, no simulated times, nice 0 and one slipstream commit for the timed runs. The runs that only
+count tokens may have another commit if the engine's source is the same, byte for byte.
 
 Timing fit (PROVISIONAL unless run on a quiet machine): the first session is warmup and left
 out; sessions are split in two halves by a hash of the session id; ``ttft = a + b * prefill`` is
@@ -31,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -467,11 +469,23 @@ def protocol_timing(lines: list[dict], off: list[list[dict]], on: list[list[dict
 
 
 RECORD_KEYS = ("id", "engine", "trace", "cache", "cache_blocks", "timed", "attempts", "waited_s")
-RECORD_KEYS += ("load_before", "load_after", "wall_s", "cpu_s", "nice", "gate_ok", "simulated")
+RECORD_KEYS += (
+    "started",
+    "load_before",
+    "load_after",
+    "wall_s",
+    "cpu_s",
+    "nice",
+    "gate_ok",
+    "simulated",
+)
 
 
-def build_result(root: Path, s, split: str) -> dict:
-    """The body of ``e7_replay.json`` from a finished run directory (``engines/quiet.py``)."""
+def build_result(
+    root: Path, s, split: str, engine_source: Callable[[str], dict] | None = None
+) -> dict:
+    """The body of ``e7_replay.json`` from a finished run directory (``engines/quiet.py``).
+    ``engine_source`` maps a slipstream commit to the ids of its engine source."""
     from ..engines import quiet
 
     runs, rows, summaries = {}, {}, {}
@@ -499,11 +513,19 @@ def build_result(root: Path, s, split: str) -> dict:
             problems.append(f"{k}: simulated times")
         if r["nice"] != 0:
             problems.append(f"{k}: ran at nice {r['nice']}")
-    commits = sorted(
-        {str(v.get("git_sha")) for k, v in summaries.items() if k.startswith("slipstream")}
-    )
+    commit_of = {
+        k: str(v.get("git_sha")) for k, v in summaries.items() if k.startswith("slipstream")
+    }
+    commits = sorted(set(commit_of.values()))
+    source = None
+    if len({commit_of[k] for k in commit_of if runs[k]["timed"]}) != 1:
+        problems.append("slipstream's timed runs have more than one commit")
     if len(commits) != 1:
-        problems.append(f"slipstream commits differ between runs: {commits}")
+        source = {c: engine_source(c) for c in commits} if engine_source else None
+        if source is None or any(source[c] != source[commits[0]] for c in commits):
+            problems.append(f"slipstream commits differ between runs: {commits}")
+    power_log = root / "power.log"
+    readings = quiet.power_readings(power_log.read_text()) if power_log.exists() else []
 
     engines = {}
     for e in quiet.ENGINES:
@@ -513,6 +535,13 @@ def build_result(root: Path, s, split: str) -> dict:
         timing = protocol_timing(lines["timing"], off, on)
         if timing["cached_tokens_differ_between_reps"]:
             problems.append(f"{e}: cached tokens differ between repetitions")
+        sources = {
+            x
+            for r in runs.values()
+            if readings and r["timed"] and r["engine"] == e
+            for x in quiet.power_during(readings, r["started"], r["started"] + r["wall_s"])
+        }
+        timing["power"] = " and ".join(sorted(sources)) or None
         records = records_from_report(rows[f"{e}-rs1"])
         engines[e] = {
             **body,
@@ -549,6 +578,7 @@ def build_result(root: Path, s, split: str) -> dict:
         "problems": problems,
         "settings": s.__dict__,
         "slipstream_commit": commits[0] if len(commits) == 1 else commits,
+        "slipstream_source": source,
         "load": {
             "limit": s.max_load,
             "after_reading_gates": s.after_gates,
@@ -561,7 +591,11 @@ def build_result(root: Path, s, split: str) -> dict:
         },
         "engines": engines,
         "rs2": rs2,
-        "runs": [{k: r.get(k) for k in RECORD_KEYS} for r in runs.values()],
+        "power_readings": readings,
+        "runs": [
+            {**{k: r.get(k) for k in RECORD_KEYS}, "slipstream_commit": commit_of.get(run_id)}
+            for run_id, r in runs.items()
+        ],
     }
 
 

@@ -60,3 +60,9 @@ Each entry is a `## ` section with four lines, all required:
 - Reason: the engine confirmation needs a fleet set (`replay-export --set rs2`), cache-off runs, cache and pool limits, a heartbeat, report names that keep fake and real engines, cache off and on and cache limits apart, and the detached quiet run (`replay-quiet`). Only the `replay-*` commands changed.
 - Before: no main-split number comes from these commands.
 - After: no main-split number of E1 to E6 changes.
+
+## 9. The commit rule of the quiet run (2026-12-26)
+- Files: `src/cachetrace/cli.py`
+- Reason: `docs/engines.md` kept the engine result provisional if slipstream's commit changed during the quiet run. The six timed slipstream runs have commit 3f4c638; the four later runs, which only count tokens, have f10f546, because benchmark scripts, documents and tests were committed there in between. The rule stands for "every run used the same engine", so it now asks that directly: the timed runs must share one commit, and a run that only counts tokens may have another commit if the git object ids of slipstream's `src`, `pyproject.toml`, `uv.lock` and `models.toml` are equal in both. The change was made after the runs and before the result was built or any fit was computed. It also adds the power source of each engine's timed runs to the result, to T5 and to F8. Only the `replay-quiet build` command changed in the frozen files.
+- Before: any second slipstream commit gives `provisional: true` and the problem line `slipstream commits differ between runs`.
+- After: that problem stays unless the ids are equal. Here they are: `src` 709b22e0, `pyproject.toml` 79746a22, `uv.lock` ec49c2cd, `models.toml` 1da34e47 in both commits, and no file under slipstream's `src` was modified after the first run started. The ids are recorded in `slipstream_source` of `results/main/e7_replay.json`.

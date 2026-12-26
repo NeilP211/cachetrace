@@ -8,6 +8,7 @@ Run directory (``<cache>/replay/quiet-<split>/``)::
     runs/<run id>/         run.report.jsonl, run.summary.json, progress.jsonl, log.txt and
                            record.json, which is written last and marks the run as done
     job.json, current.json, stop.json, job.log
+    power.log              optional, saved by hand from ``pmset -g log``: the power source over time
 
 Order: the timed runs first, per engine cache off, on, off, on (3 repetitions each), then the
 full RS1 token check on both engines, then RS2 on slipstream at its three cache limits. Each run
@@ -29,12 +30,14 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 
 from . import replay_format as rf
@@ -350,6 +353,31 @@ def stop(root: Path, wait_s: float = 20) -> bool:
     while _alive(pid) and time.time() < end:
         time.sleep(0.2)
     return not _alive(pid)
+
+
+# ---------------------------------------------------------------- power source
+
+_POWER = re.compile(r"^(\S+ \S+ [+-]\d{4}) .*Using (AC|Batt)\s*\(Charge:\s*(\d+)", re.I | re.M)
+
+
+def power_readings(pmset_log: str) -> list[dict]:
+    """The power source and battery charge of every ``pmset -g log`` line that names them."""
+    return [
+        {
+            "at": at,
+            "t": datetime.strptime(at, "%Y-%m-%d %H:%M:%S %z").timestamp(),
+            "source": "ac" if source.lower() == "ac" else "battery",
+            "charge": int(charge),
+        }
+        for at, source, charge in _POWER.findall(pmset_log)
+    ]
+
+
+def power_during(readings: list[dict], start: float, end: float) -> list[str]:
+    """The sources of a run: the last reading at or before its start and every reading inside."""
+    before = [r for r in readings if r["t"] <= start][-1:]
+    inside = [r for r in readings if start < r["t"] <= end]
+    return sorted({r["source"] for r in before + inside})
 
 
 # ---------------------------------------------------------------- traces of a run directory

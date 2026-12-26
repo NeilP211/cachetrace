@@ -6,6 +6,7 @@ import json
 import subprocess
 import time
 from collections import Counter, defaultdict
+from functools import partial
 from pathlib import Path
 
 import typer
@@ -1454,12 +1455,22 @@ def quiet_stop(split: str = SPLIT_OPTION) -> None:
 
 
 @quiet_app.command("build")
-def quiet_build(split: str = SPLIT_OPTION) -> None:
+def quiet_build(
+    split: str = SPLIT_OPTION,
+    slipstream_dir: str | None = typer.Option(
+        None,
+        "--slipstream-dir",
+        envvar="CACHETRACE_SLIPSTREAM_DIR",
+        help="compares the engine source if runs had different slipstream commits",
+    ),
+) -> None:
     """Write results/<split>/e7_replay.json from a complete run and print its checks."""
+    from .engines import slipstream
     from .experiments import e7_replay as e7
 
     root, s = _quiet_setup(split)
-    doc = e7.build_result(root, s, split)
+    source = partial(slipstream.engine_source, slipstream_dir) if slipstream_dir else None
+    doc = e7.build_result(root, s, split, source)
     doc = {"freeze": freeze_hash(), "commit": _git_commit(), "seed": s.seed, **doc}
     for engine, e in doc["engines"].items():
         typer.echo(f"{engine} RS1")
@@ -1476,6 +1487,7 @@ def quiet_build(split: str = SPLIT_OPTION) -> None:
             f"  saving predicted over measured {sv['ratio_predicted_to_measured']:.4f} on "
             f"{sv['calls']} calls; spread of 3 repetitions, median: off "
             f"{t['spread']['cache_off']['median']:.4f}, on {t['spread']['cache_on']['median']:.4f}"
+            f"; power: {t['power'] or 'not recorded'}"
         )
     for r in doc["rs2"]:
         typer.echo(e7.bracket_line(r["limit"], r["cache_blocks"], r))

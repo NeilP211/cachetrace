@@ -26,6 +26,7 @@ ENV_DIR = "CACHETRACE_SLIPSTREAM_DIR"
 DEFAULT_EXE = ("uv", "run", "--no-sync", "slipstream")
 DRIVER = Path(__file__).with_name("slipstream_driver.py")
 MODEL = "qwen3-0.6b"
+ENGINE_SOURCE = ("src", "pyproject.toml", "uv.lock", "models.toml")
 
 
 def command(
@@ -77,6 +78,16 @@ def tokenizer_sha256(slipstream_dir: str | Path | None, model: str = MODEL) -> s
         if a["name"] == model:
             return next(f["sha256"] for f in a["files"] if f["path"] == "tokenizer.json")
     raise ValueError(f"slipstream's models.toml has no {model}")
+
+
+def engine_source(slipstream_dir: str | Path | None, commit: str) -> dict[str, str]:
+    """Git object ids of what decides the engine's behaviour at a commit: its package, its locked
+    dependencies and its model pins. Equal ids mean equal bytes."""
+    cmd = ["git", "rev-parse", *(f"{commit}:{p}" for p in ENGINE_SOURCE)]
+    out = subprocess.run(
+        cmd, cwd=resolve_dir(slipstream_dir), capture_output=True, text=True, check=True
+    )
+    return dict(zip(ENGINE_SOURCE, out.stdout.split(), strict=True))
 
 
 def echo_problems(config: dict, options: dict) -> list[str]:
