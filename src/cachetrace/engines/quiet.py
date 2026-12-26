@@ -373,6 +373,13 @@ def power_readings(pmset_log: str) -> list[dict]:
     ]
 
 
+def power_window(readings: list[dict], start: float, end: float) -> list[dict]:
+    """The readings from the last one at or before ``start`` to the first one after ``end``."""
+    first = max((i for i, r in enumerate(readings) if r["t"] <= start), default=0)
+    last = min((i for i, r in enumerate(readings) if r["t"] > end), default=len(readings))
+    return readings[first : last + 1]
+
+
 def power_during(readings: list[dict], start: float, end: float) -> list[str]:
     """The sources of a run: the last reading at or before its start and every reading inside."""
     before = [r for r in readings if r["t"] <= start][-1:]

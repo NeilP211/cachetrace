@@ -525,7 +525,14 @@ def build_result(
         if source is None or any(source[c] != source[commits[0]] for c in commits):
             problems.append(f"slipstream commits differ between runs: {commits}")
     power_log = root / "power.log"
-    readings = quiet.power_readings(power_log.read_text()) if power_log.exists() else []
+    readings = []
+    if power_log.exists():
+        spans = [(r["started"], r["started"] + r["wall_s"]) for r in runs.values() if r["timed"]]
+        readings = quiet.power_window(
+            quiet.power_readings(power_log.read_text()),
+            min(a for a, _ in spans),
+            max(b for _, b in spans),
+        )
 
     engines = {}
     for e in quiet.ENGINES:

@@ -287,6 +287,8 @@ def test_power_readings_of_a_pmset_log_and_the_sources_of_a_run():
     assert readings[1]["at"] == "2026-12-25 17:11:48 -0500"
     t = [r["t"] for r in readings]
     assert t[1] - t[0] == 5308
+    assert quiet.power_window(readings, t[0] + 5, t[1] - 5) == readings[:2]
+    assert quiet.power_window(readings, t[1], t[2] + 5) == readings[1:]
     # The last reading at or before the start counts, and every reading inside the run.
     assert quiet.power_during(readings, t[0] + 5, t[1] - 5) == ["battery"]
     assert quiet.power_during(readings, t[0] + 5, t[1] + 5) == ["ac", "battery"]
