@@ -203,6 +203,36 @@ to disagree, which is why its build exits with an error. The engine processes us
 seconds per second (`cpu_s` over `wall_s` of each run), so an engine does not by itself push the load
 after a run above 2.0, and the reading after a run stays part of the gate.
 
+### The main run of 2026-12-25
+
+All 17 runs are in `results/main/e7_replay.json` (`"provisional": false`). What a reader of the timing
+needs to know:
+
+- Power source. The six mlx-lm timed runs ran on battery, the six slipstream timed runs on AC. The two
+  engines also ran one after the other, not interleaved, and mlx-lm's TTFT leaves out the cache lookup.
+  So a difference between the engines in TTFT or in the slope `b` is not a like-for-like comparison and none
+  is claimed. The token counts cannot depend on power. Cache off against on, the fits and the saving
+  ratio each use the runs of one engine only, which all had the same source.
+- How the source is known. `power_readings` holds the lines of `pmset -g log` around the timed runs: battery
+  at 15:40, 15:43 (97%) and 16:39 (60%), AC at 17:11 (40%). There is no reading between the last two, and
+  mlx-lm's last two kept runs (16:45 to 17:03 and 17:06 to 17:08) fall in that gap. The charge fell by
+  0.65 points per minute from 15:43 to 16:39; at that rate it would have been 41% when the last mlx-lm
+  run ended, and the AC reading three minutes later says 40%. That fits a charger attached after the run;
+  whole percentages cannot place it to the minute. The kept slipstream runs start at 17:27. Low Power Mode was off for both sources when checked the day after, and the log shows no sleep
+  during the timed runs.
+- Load. The 1-minute load average was at most 1.94 before and 1.98 after every kept timed run. Four runs
+  were repeated once because an earlier attempt ended above 2.0 (mlx-lm on 1, off 3 and on 3, slipstream
+  off 1); the gate then waited 30 to 150 s. The Mac was in light use.
+- Runs that only count tokens are not gated. mlx-lm's RS1 run was stopped and started again from its
+  first call three hours later (load 3.02 before it), and other programs ran beside the last five runs.
+- slipstream's commit changed between its timed runs and its token runs; the engine source is the same in both
+  (`slipstream_source`).
+- Coverage. Of 48 RS1 cells, 6 have no call because every drawn first prompt is over the cut of 12,000
+  tokens: 4 of 5 Exgentic Claude Code cells, one `openai_solo` and one shortlisting cell. The SWE-agent
+  elision cell has 227 calls and 175 prefix breaks. No cut above 12,000 was run.
+- RS2. With a cache limit or a full pool the two predictions are not strict bounds: what an earlier
+  publish time keeps, an eviction can take away. Calls outside the bracket are counted, not explained.
+
 ## Commands
 
 ```
