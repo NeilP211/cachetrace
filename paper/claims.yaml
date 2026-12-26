@@ -10,6 +10,9 @@ verdicts:
 - hypothesis: H1
   role: primary
   status: 'not claimed: control failed'
+  question: 'Does a final transcript understate uncached tokens when a scaffold elides old observations?'
+  result: >-
+    U ratio {H1a.U_ratio:.2f} and cost ratio {H1a.cost_ratio_r0.1:.3f} at r = 0.1 in the one elision cell, but a control that must be within 1% of 1 reads {H1b.kimi.cost_ratio_r0.1:.4f}
   reason: >-
     The kimi control has a cost ratio of {H1b.kimi.cost_ratio_r0.1:.4f}, more than 1% from 1, and
     that is the registered kill criterion of H1(b). No H1 number is a claim. As measured: in the
@@ -25,6 +28,9 @@ verdicts:
 - hypothesis: H2
   role: primary
   status: holds
+  question: 'Do hosted caches deliver the reusable prefix?'
+  result: >-
+    {H2.delivery_explicit:.1%} with explicit cache breakpoints, {H2.delivery_other:.1%} without; difference {H2.group_difference:.3f} (95% CI {H2.group_difference.lo:.3f} to {H2.group_difference.hi:.3f}, {H2.group_tasks} tasks)
   reason: >-
     Entries with explicit cache breakpoints received {H2.delivery_explicit:.4f} of the reusable
     tokens, the others {H2.delivery_other:.4f}: difference {H2.group_difference:.4f} over
@@ -47,6 +53,9 @@ verdicts:
 - hypothesis: H3
   role: supporting
   status: holds, as support and replication
+  question: 'What does eliding old observations cost with behavior held fixed?'
+  result: >-
+    Every step, mini-swe-agent: total prompt tokens {H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_total:+.0%}, uncached {H3.mini_v2.mini-swe-agent.elide_k5_b1.rel_change_U:+.0%}; every 20 steps: uncached {H3.mini_v2.mini-swe-agent.elide_k5_b20.rel_change_U:+.0%}; break-even cached price {H3.open_swe_traces.opencode.elide_k5_b1.r_star:.2f} to {H3.mini_v2.mini-swe-agent.elide_k5_b1.r_star:.2f} over six harness cells
   reason: >-
     The transform reproduces {H3.transform_check_share:.4f} of {H3.transform_check_calls:,}
     real calls. In all six harness cells, eliding at every step lowers total prompt tokens and
@@ -81,6 +90,9 @@ verdicts:
 - hypothesis: H4
   role: supporting
   status: 'not met as stated: first clause fails'
+  question: 'Is LRU at the working set W enough for a fleet?'
+  result: >-
+    Median cell at W, mini-swe-agent: {H4.mini_v2.mini-swe-agent.arrive.lru_W.median:.3f} of the unbounded hit ratio (0.95 was registered); at 2W: {H4.mini_v2.mini-swe-agent.arrive.lru_2W.median:.3f}
   reason: >-
     LRU at the working set W reaches 95% of the unbounded hit ratio for the median cell in
     4 of 12 scaffold groups when blocks are visible at arrival and 5 when they are visible
@@ -133,6 +145,9 @@ verdicts:
 - hypothesis: H5
   role: validation
   status: 'split: token counts agree, timing fails'
+  question: 'Does the simulator match real engines?'
+  result: >-
+    {H5.mlx.mismatches} mismatches in {H5.mlx.calls:,} calls on mlx-lm and {H5.slipstream.mismatches} in {H5.slipstream.calls:,} on slipstream; TTFT from prefill tokens, held-out R^2 {H5.mlx.r2_prefill:.3f} and {H5.slipstream.r2_prefill:.3f} (0.95 was registered)
   reason: >-
     All {H5.mlx.calls:,} replayed calls match on mlx-lm and all {H5.slipstream.calls:,} on
     slipstream, and every deliberately wrong rule is caught, two of them on only

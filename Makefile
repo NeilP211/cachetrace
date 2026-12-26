@@ -1,4 +1,4 @@
-.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims smoke test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
+.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims pack paper smoke test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -173,3 +173,16 @@ figures-part2:
 
 claims:
 	uv run python tools/make_claims.py --check --check-freeze
+
+# ---------------------------------------------------------------- results pack
+
+# Every table, the claim outline, the threats list and the README results table, from committed
+# files only (no data cache needed). `git status` is clean after it when nothing changed.
+pack:
+	uv run python tools/make_tables.py T1 T2 T3 T4 T5 T6 README
+	uv run python tools/make_claims.py --write
+	uv run python tools/make_threats.py
+
+# The skeleton with figures, tables and empty prose slots (needs tectonic).
+paper:
+	cd paper && tectonic main.tex

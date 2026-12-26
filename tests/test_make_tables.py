@@ -164,3 +164,16 @@ def test_prior_work_rows_are_complete_and_ids_unique(tmp_path):
         p.write_text(f"{head}\n{bad}\n")
         with pytest.raises(ValueError):
             make_tables.prior_work(p)
+
+
+def test_committed_tables_and_readme_blocks_are_current():
+    """``make pack`` has nothing to change: the pack is a function of the committed results."""
+    root = Path(__file__).parents[1]
+    for fn, name in make_tables.TABLES.values():
+        assert (make_tables.OUT / name).read_text() == fn(), name
+    for fn, name in make_tables.SPLIT_TABLES.values():
+        assert (make_tables.OUT / name).read_text() == fn("main"), name
+    readme = (root / "README.md").read_text()
+    assert make_tables.fill_readme(readme, make_tables.readme_blocks()) == readme
+    with pytest.raises(ValueError, match="0 blocks named data"):
+        make_tables.fill_readme("no blocks", {"data": "x"})

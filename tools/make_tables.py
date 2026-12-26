@@ -15,6 +15,7 @@ split. T4 (classifier injection validation: precision and recall per cause) from
 ``e3_breaks.json``. T5 (simulator against engines) from ``e7_replay.json``. T6 (prior work) from
 ``paper/prior_work.csv``. Only tabular bodies are written, no captions. Tables that read a results
 split go to ``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for dev.
+``README`` rewrites the generated blocks of ``README.md`` (results, provider delivery, data).
 """
 
 from __future__ import annotations
@@ -25,6 +26,9 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import make_claims  # noqa: E402
 
 from cachetrace import cli, ledger
 from cachetrace.config import cache_root, datasets_config
@@ -355,6 +359,65 @@ def t5(split: str) -> str:
     return "".join(lines)
 
 
+def md_table(head: list[str], rows: list[list[str]]) -> str:
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in rows])
+
+
+def readme_blocks(repo: Path = ROOT) -> dict[str, str]:
+    """Markdown per generated block of the README, from the claims and the main results."""
+    doc = make_claims.load_claims(repo)
+    values = make_claims.values_of(make_claims.resolve_claims(repo, doc["claims"])[1])
+    results = [
+        [v["hypothesis"], v["question"], make_claims.fill(v["result"], values), v["status"]]
+        for v in doc["verdicts"]
+    ]
+    e5 = json.loads((repo / "results" / "main" / "e5_provider.json").read_text())
+    delivery = []
+    for name, e in sorted(e5["entries"].items(), key=lambda kv: -kv[1]["delivery_all"]["value"]):
+        cause, share = max(e["lost_share"].items(), key=lambda kv: kv[1])
+        d = e["delivery_all"]
+        flag = " (unreliable)" if name in e5["flags"]["usage_unreliable"] else ""
+        delivery.append(
+            [
+                name.split("_", 2)[-1] + flag,
+                "explicit" if e["explicit_breakpoints"] else "implicit or routed",
+                f"{d['value']:.4f} ({d['ci95'][0]:.4f} to {d['ci95'][1]:.4f})",
+                f"`{cause}` ({share:.0%})",
+            ]
+        )
+    data = [
+        [
+            c["table_id"],
+            c["source"],
+            c["exactness"].replace("_", " "),
+            f"{sum(e['kept'] for e in d['entries'].values()):,}",
+            f"{sum(e['calls'] for e in d['entries'].values()):,}",
+            c["license"],
+        ]
+        for _, c, d in _snapshot_rows(None)
+    ]
+    return {
+        "results": md_table(["", "Question", "Main-split result", "Verdict"], results),
+        "delivery": md_table(
+            ["Model entry", "Breakpoints", "Delivered share (95% CI)", "Largest cause of loss"],
+            delivery,
+        ),
+        "data": md_table(
+            ["Id", "Source", "Per-call inputs", "Trajectories", "Calls", "License"], data
+        ),
+    }
+
+
+def fill_readme(text: str, blocks: dict[str, str]) -> str:
+    for name, body in blocks.items():
+        pattern = rf"(<!-- generated: {name} -->\n).*?(<!-- end -->)"
+        text, n = re.subn(pattern, lambda m, b=body: m[1] + b + "\n" + m[2], text, flags=re.S)
+        if n != 1:
+            raise ValueError(f"README.md has {n} blocks named {name}")
+    return text
+
+
 TABLES = {
     "T1": (t1, "t1_datasets.tex"),
     "T2": (t2, "t2_ledger.tex"),
@@ -380,6 +443,13 @@ def main(argv: list[str]) -> int:
             return 2
         split = argv[k + 1]
         argv = argv[:k] + argv[k + 2 :]
+    if "README" in argv:
+        path = ROOT / "README.md"
+        path.write_text(fill_readme(path.read_text(), readme_blocks()))
+        print("written: README.md")
+        argv = [a for a in argv if a != "README"]
+        if not argv:
+            return 0
     names = argv or list(TABLES)
     unknown = [n for n in names if n not in TABLES and n not in SPLIT_TABLES]
     if unknown:
