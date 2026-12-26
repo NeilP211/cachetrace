@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 616 92" role="img" aria-label="cachetrace">
+<g fill="#7e8e9f"><rect x="0" y="31" width="22" height="14"/><rect x="0" y="50" width="44" height="14"/><rect x="0" y="69" width="61" height="14"/></g>
+<g fill="#d81b72"><rect x="0" y="12" width="22" height="14"/><rect x="25" y="31" width="19" height="14"/><rect x="47" y="50" width="14" height="14"/><rect x="64" y="69" width="24" height="14"/></g>
+<g fill="none" stroke-width="10">
+<path stroke="#7e8e9f" d="M151.1 43.9A20 20 0 1 0 151.1 72.1M167 58A20 20 0 1 0 207 58A20 20 0 1 0 167 58M207 33V83M259.1 43.9A20 20 0 1 0 259.1 72.1M275 8V83M275 57A18 19 0 0 1 311 57V83M329 58H369A20 20 0 1 0 363.1 72.1"/>
+<path stroke="#d81b72" d="M396 16V66A12 12 0 0 0 408 78H413M382 38H413M426 33V83M426 58A20 20 0 0 1 446 38H449M462 58A20 20 0 1 0 502 58A20 20 0 1 0 462 58M502 33V83M554.1 43.9A20 20 0 1 0 554.1 72.1M570 58H610A20 20 0 1 0 604.1 72.1"/>
+</g>
+</svg>
