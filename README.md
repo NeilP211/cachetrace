@@ -1,4 +1,13 @@
-# cachetrace
+<h1><img src="demo/logo.svg" alt="cachetrace" width="330"></h1>
+
+<!-- generated: hook -->
+**AI agents resend their whole history at every call. Hosted caches served 99.2% of the repeated tokens for models where the agent marks what to cache, and 85.7% for the rest.**
+<!-- end -->
+
+![One agent run drawn call by call: each row is a prompt, grey was served from the cache, pink was computed](demo/hero.gif)
+
+One real agent run, call by call: grey was served from the cache, pink had to be computed. `make demo`
+opens this page with more runs and the results behind the line above, at <http://127.0.0.1:8765>.
 
 A measurement study of prompt-prefix (KV cache) reuse in LLM agent workloads, built only from public
 agent trajectories. No new agent runs, no paid APIs, no GPU.
@@ -80,8 +89,8 @@ in `paper/tables/`.
 "Exact" means the dataset publishes the input of every call; "reconstructed" means that only the final
 message list is public. D1b was meant as a second run of one D1 model, but it is the same run uploaded
 again, so nothing rests on it. About 10% of the tasks form the dev split, on which all code was written.
-Nothing from a dataset is committed here, only aggregate numbers. Sources, revisions, selection rules
-and layouts are in `docs/datasets.md`.
+No text from a dataset is committed here, only token counts and aggregate numbers. Sources, revisions,
+selection rules and layouts are in `docs/datasets.md`.
 
 ## Reproduce
 
@@ -100,6 +109,10 @@ make smoke      # every step on ten dev tasks in a temporary folder: about 27 MB
 make pack       # tables, claims, threats and the README tables again from the committed results
 make paper      # the paper skeleton with figures and tables (needs tectonic)
 ```
+
+`make demo` serves the demo page on this machine only. It is one file, `demo/index.html`, that loads nothing
+else and also opens straight from disk. `make demo-check` fails if a number on the page or in the first
+line of this README differs from the committed results.
 
 `make pack` leaves `git status` clean. `make claims` checks that every claim resolves to a number, that
 every verdict agrees with its numbers, and that every change after the freeze is listed in
@@ -144,6 +157,7 @@ The full list with magnitudes is `paper/threats.md`. Work that overlaps with thi
 | `docs/` | plan, deviations, datasets, experiments, engines |
 | `results/` | aggregate results per split; `FREEZE` names the tagged plan |
 | `figures/`, `tools/` | figures, tables, claims, threats, smoke run |
+| `demo/` | the demo page, its template, logo and image |
 | `paper/` | generated outline and tables, skeleton with empty prose slots |
 
 ## License

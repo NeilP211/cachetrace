@@ -1,4 +1,4 @@
-.PHONY: dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims pack paper smoke test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
+.PHONY: demo demo-check demo-hero dev-all freeze results-part1 figures-part1 tables-part1 results-part2 e6-main figures-part2 claims pack paper smoke test test-long lint style check fetch-d1 normalize-d1 fetch-d2 normalize-d2 fetch-d3d5 normalize-d3d5 fetch-d4 normalize-d4 fetch-tok verify-tokens provider tables counterfactual breaks fetch-model replay replay-main-export replay-main-build
 
 SPLIT ?= dev
 DATASETS ?= mini_v2
@@ -182,7 +182,21 @@ pack:
 	uv run python tools/make_tables.py T1 T2 T3 T4 T5 T6 README
 	uv run python tools/make_claims.py --write
 	uv run python tools/make_threats.py
+	uv run python tools/make_demo.py
 
 # The skeleton with figures, tables and empty prose slots (needs tectonic).
 paper:
 	cd paper && tectonic main.tex
+
+# ---------------------------------------------------------------- demo page
+
+# Checks the page against the results, then serves it on http://127.0.0.1:8765.
+demo:
+	uv run python tools/make_demo.py --serve
+
+demo-check:
+	uv run python tools/make_demo.py --check
+
+# The README image, captured from the served page (needs Google Chrome).
+demo-hero:
+	uv run python tools/capture_hero.py
