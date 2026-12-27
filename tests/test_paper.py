@@ -27,6 +27,14 @@ def test_every_figure_and_table_is_included_and_exists():
     assert tabs == {p.stem for p in (PAPER / "tables").glob("*.tex")}
 
 
+def test_follow_ups_have_their_own_section_and_no_other_uses_their_numbers():
+    for p in SECTIONS:
+        used = set(re.findall(r"\bH\d\.followup\.", p.read_text()))
+        assert used == ({"H1.followup.", "H5.followup."} if p.stem == "followups" else set()), p
+    text = (PAPER / "sections/followups.tex").read_text()
+    assert len(re.findall(r"^\\prose\{", text, flags=re.M)) == 4
+
+
 def test_sections_hold_only_commands_and_notes():
     for p in SECTIONS:
         for line in p.read_text().splitlines():
