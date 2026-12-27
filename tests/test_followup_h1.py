@@ -358,3 +358,17 @@ def test_the_registered_h1_verdict_is_unchanged():
     verdicts = text.split("\nheadline:")[0]
     assert "- hypothesis: H1\n  role: primary\n  status: 'not claimed: control failed'" in verdicts
     assert "follow" not in verdicts.split("- hypothesis: H2")[0].lower()
+
+
+def test_the_follow_up_claims_carry_the_outcome_of_the_result_file():
+    import yaml
+
+    doc = committed("followup_h1.json")
+    claims = yaml.safe_load((ROOT / "paper/claims.yaml").read_text(encoding="utf-8"))["claims"]
+    own = [c for c in claims if c["evidence"] == "results/main/followup_h1.json"]
+    assert own and all(c["id"].startswith("H1.followup.") for c in own)
+    assert all(c["text"].startswith("Follow-up, ") and c["hypothesis"] == "H1" for c in own)
+    assert not any("preregistered" in c for c in own)
+    notes = {c["id"]: " ".join(c["note"].split()) for c in own if c.get("note")}
+    for key in ("H1.followup.lm_32b.U_ratio", "H1.followup.lm_32b.cost_ratio_r0.1"):
+        assert f"follow-up outcome: {doc['outcome']}" in notes[key]
