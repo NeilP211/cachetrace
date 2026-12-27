@@ -111,6 +111,6 @@ registered is a follow-up number.
   1.11 and 1.07 times the registered
   time. The cause was not found; slipstream was on AC both times, so power does not explain its slowdown.
   There was input during 3 of 12 runs (load at most 1.99 before
-  and 1.59 after a run). So it shows that the low R^2 repeats, not that the conditions of
-  the registered run had no effect. The 152 calls are the registered ones, so it says nothing
+  and 1.59 after a run). So it shows that the low R^2 repeats, not whether the conditions
+  of the registered run played a part. The 152 calls are the registered ones, so it says nothing
   about other prompts.

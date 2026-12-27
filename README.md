@@ -70,6 +70,30 @@ changed between two calls. `rounding`: reads come in fixed steps. `full_miss` an
 unexplained from the trace. "Unreliable" means that over 5% of the entry's usage records contradict
 themselves; it is left out of the group comparison.
 
+## Follow-ups
+
+Two follow-ups were run after the registered results were known. Each design was committed before its first
+number, and no verdict above changes. Neither one meets its criterion:
+
+<!-- generated: followups -->
+| Follow-up to | Question | Follow-up result | Outcome |
+|---|---|---|---|
+| H1 | Counting only calls that exist on both sides, on runs the study had not used: do the controls pass, and does elision meet both parts of the criterion? | Both controls pass. Elision, 104 new runs: 3.73 times the uncached tokens (95% CI 3.58 to 3.87, at least 2 needed) and 1.002 times the cost at r = 0.1 (0.948 to 1.065, an interval above 1 needed) | H1(a) not met as stated: U clause met, cost clause not met |
+| H5 | With both engines on AC, do computed tokens predict the time to first token? | Held-out R^2 0.796 on mlx-lm and 0.753 on slipstream for the same calls (0.95 needed). With the cache on, the median first token took 1.11 and 1.07 times as long as in the registered run | the fit does not meet the criterion in the follow-up, below the kill line again |
+<!-- end -->
+
+- H1 is still not a claim. The follow-up sums only calls that exist on both sides, so its controls are close
+  to 1 by design. More uncached tokens under elision shows up again on new runs of the same model and setup;
+  a higher cost does not, because elision also makes the prompts shorter. Design: `docs/followup_h1.md`,
+  report: `docs/experiments.md`.
+- The timing follow-up was on one power source but was not a steadier measurement: repetitions of a call
+  differed more than before, and the cause was not found. It shows that the poor fit repeats, not whether
+  the conditions of the first run played a part. Design: `docs/followup_timing.md`, report:
+  `docs/engines.md`.
+
+Their limits are V19 and V20 in `paper/threats.md`, and the numbers next to the registered ones are in
+`paper/tables/t7_followups.tex`.
+
 Every number with its evidence file is in `paper/claims.md`. Figures are in `results/main/fig/`, tables
 in `paper/tables/`.
 
@@ -118,7 +142,7 @@ line of this README differs from the committed results.
 every verdict agrees with its numbers, and that every change after the freeze is listed in
 `docs/deviations.md`.
 
-The full study downloads 6 GB into `~/.cache/cachetrace/` (set `CACHETRACE_HOME` to move it). Every step
+The registered study downloads 6 GB into `~/.cache/cachetrace/` (set `CACHETRACE_HOME` to move it). Every step
 resumes where it stopped:
 
 ```
@@ -129,7 +153,8 @@ make results-part2 figures-part2                 # E4, E6: the largest cells tak
 ```
 
 The engine check needs a Mac with Apple silicon, and slipstream (a separate inference engine) for its
-second half: `docs/engines.md`. What each experiment does, with its commands and checks, is in
+second half: `docs/engines.md`. The follow-ups have their own commands, in the reports named above; the H1
+one downloads 1 GB more. What each experiment does, with its commands and checks, is in
 `docs/experiments.md`.
 
 ## Limits
@@ -154,7 +179,7 @@ The full list with magnitudes is `paper/threats.md`. Work that overlaps with thi
 |---|---|
 | `src/cachetrace/` | loaders, rendering and tokenization, reuse core, simulator, engines, experiments |
 | `config/` | dataset selection, provider cache rules, experiment grid |
-| `docs/` | plan, deviations, datasets, experiments, engines |
+| `docs/` | plan, deviations, follow-up designs, datasets, experiments, engines |
 | `results/` | aggregate results per split; `FREEZE` names the tagged plan |
 | `figures/`, `tools/` | figures, tables, claims, threats, smoke run |
 | `demo/` | the demo page, its template, logo and image |

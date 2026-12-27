@@ -111,6 +111,6 @@ registered is a follow-up number.
   {H5.followup.mlx.ttft_ratio_on:.2f} and {H5.followup.slipstream.ttft_ratio_on:.2f} times the registered
   time. The cause was not found; slipstream was on AC both times, so power does not explain its slowdown.
   There was input during {fu_runs_with_input} of {fu_runs} runs (load at most {fu_load_before:.2f} before
-  and {fu_load_after:.2f} after a run). So it shows that the low R^2 repeats, not that the conditions of
-  the registered run had no effect. The {fu_timed_calls} calls are the registered ones, so it says nothing
+  and {fu_load_after:.2f} after a run). So it shows that the low R^2 repeats, not whether the conditions
+  of the registered run played a part. The {fu_timed_calls} calls are the registered ones, so it says nothing
   about other prompts.
