@@ -364,6 +364,130 @@ claims:
   evidence: results/main/e2_gap.json
   pointer: /cells/[dataset=lmcache,entry=openhands~1minimax-m2.5]/summary/cost_ratio/0.1
   ci: /cells/[dataset=lmcache,entry=openhands~1minimax-m2.5]/summary/ci95/cost_ratio/0.1
+# Follow-up after the registered study (docs/followup_h1.md): paired sums on files outside the
+# registered selection. These entries are follow-up numbers and change no verdict above.
+- id: H1.followup.kimi.U_ratio
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent kimi control, paired calls: U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/paired/U_ratio
+  ci: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/paired/ci95/U_ratio
+  note: 'follow-up design (docs/followup_h1.md): control line within 1% of 1, met; close to 1 by design of the paired sums'
+- id: H1.followup.kimi.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent kimi control, paired calls: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/paired/cost_ratio/0.1
+  ci: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/paired/ci95/cost_ratio/0.1
+  note: 'follow-up design (docs/followup_h1.md): control line within 1% of 1, met'
+- id: H1.followup.kimi.all_calls.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent kimi control, all calls (the registered sums) on the follow-up files: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/all_calls/cost_ratio/0.1
+  ci: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/all_calls/ci95/cost_ratio/0.1
+  note: 'reported for comparison, not a line of the follow-up; within 1% of 1 on these files'
+- id: H1.followup.kimi.trajectories
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent kimi control: {value} main-split trajectories from files outside the registered selection'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/trajectories
+- id: H1.followup.sonnet.U_ratio
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent sonnet control, paired calls: U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/paired/U_ratio
+  ci: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/paired/ci95/U_ratio
+  note: 'follow-up design (docs/followup_h1.md): control line within 1% of 1, met; close to 1 by design of the paired sums'
+- id: H1.followup.sonnet.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent sonnet control, paired calls: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/paired/cost_ratio/0.1
+  ci: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/paired/ci95/cost_ratio/0.1
+  note: 'follow-up design (docs/followup_h1.md): control line within 1% of 1, met'
+- id: H1.followup.sonnet.all_calls.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent sonnet control, all calls (the registered sums) on the follow-up files: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/all_calls/cost_ratio/0.1
+  ci: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/all_calls/ci95/cost_ratio/0.1
+  note: 'reported for comparison, not a line of the follow-up; more than 1% from 1 on these files: the registered sums fail this control here'
+- id: H1.followup.sonnet.trajectories
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent sonnet control: {value} main-split trajectories from files outside the registered selection'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/trajectories
+- id: H1.followup.kimi.coverage_recon
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent kimi control: paired calls hold {value:.4f} of the prompt tokens of the reconstructed arm'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/coverage/recon
+  note: 'follow-up design (docs/followup_h1.md): coverage line at least 0.95 in each arm, met; the exact arm is higher'
+- id: H1.followup.kimi.closing_notes
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent kimi control: {value} reconstructed calls without an exact call are closing notes'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250804_codesweep_sweagent_kimi_k2_instruct]/unpaired/recon_closing_notes
+  note: 'every reconstructed call without an exact call in this cell'
+- id: H1.followup.sonnet.coverage_exact
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent sonnet control: paired calls hold {value:.4f} of the prompt tokens of the exact arm'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/coverage/exact
+  note: 'follow-up design (docs/followup_h1.md): coverage line at least 0.95 in each arm, met; the reconstructed arm is higher'
+- id: H1.followup.sonnet.unpaired_exact_calls
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent sonnet control: {value} exact calls have no reconstructed call and are left out of the paired sums'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250522_sweagent_claude-4-sonnet-20250514]/unpaired/exact_calls
+  note: 'model calls whose response the transcript does not hold'
+- id: H1.followup.lm_32b.U_ratio
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b (last_n_observations), paired calls: U_exact / U_appendonly {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/paired/U_ratio
+  ci: /cells/[entry=20250511_sweagent_lm_32b]/paired/ci95/U_ratio
+  note: 'follow-up design (docs/followup_h1.md): U clause of H1(a) unchanged (at least 2), met; kill (upper CI bound below 1.10) not triggered; follow-up outcome: H1(a) not met as stated: U clause met, cost clause not met; the registered verdict of H1 is unchanged'
+- id: H1.followup.lm_32b.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b, paired calls: C_exact / C_appendonly at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/paired/cost_ratio/0.1
+  ci: /cells/[entry=20250511_sweagent_lm_32b]/paired/ci95/cost_ratio/0.1
+  note: 'follow-up design (docs/followup_h1.md): cost clause of H1(a) unchanged (above 1 with a CI excluding 1), NOT met: the interval includes 1; follow-up outcome: H1(a) not met as stated: U clause met, cost clause not met; the registered verdict of H1 is unchanged'
+- id: H1.followup.lm_32b.all_calls.U_ratio
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b, all calls (the registered sums) on the follow-up files: U ratio {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/all_calls/U_ratio
+  ci: /cells/[entry=20250511_sweagent_lm_32b]/all_calls/ci95/U_ratio
+  note: 'reported for comparison, not a line of the follow-up'
+- id: H1.followup.lm_32b.all_calls.cost_ratio_r0.1
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b, all calls (the registered sums) on the follow-up files: cost ratio at r = 0.1 {value:.4f} (95% CI {lo:.4f} to {hi:.4f})'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/all_calls/cost_ratio/0.1
+  ci: /cells/[entry=20250511_sweagent_lm_32b]/all_calls/ci95/cost_ratio/0.1
+  note: 'reported for comparison, not a line of the follow-up'
+- id: H1.followup.lm_32b.trajectories
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b: {value} main-split trajectories from files outside the registered selection'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/trajectories
+  note: 'same model, scaffold and configuration as the registered cell, other tasks'
+- id: H1.followup.lm_32b.coverage_recon
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b: paired calls hold {value:.4f} of the prompt tokens of the reconstructed arm'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/coverage/recon
+  note: 'follow-up design (docs/followup_h1.md): coverage line at least 0.95 in each arm, met; the exact arm is higher'
+- id: H1.followup.lm_32b.closing_notes
+  hypothesis: H1
+  text: 'Follow-up, SWE-agent lm_32b: {value} reconstructed calls without an exact call are closing notes'
+  evidence: results/main/followup_h1.json
+  pointer: /cells/[entry=20250511_sweagent_lm_32b]/unpaired/recon_closing_notes
+  note: 'every reconstructed call without an exact call in this cell'
 - id: H2.delivery_explicit
   hypothesis: H2
   text: 'Delivery ratio, explicit-breakpoint entries: {value:.4f}'
