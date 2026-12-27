@@ -4,6 +4,7 @@
     uv run python tools/followup_h1.py rehearse   # the code path on the registered dev split
     uv run python tools/followup_h1.py fetch      # download, parse, keep the normalized form
     uv run python tools/followup_h1.py run        # controls first, then the H1(a) cell
+    uv run python tools/followup_h1.py report     # the table rows of docs/experiments.md
 
 The design, the pass lines and the wording of every outcome are in ``docs/followup_h1.md``, which
 was committed before ``fetch`` was first run. This is a follow-up after the registered study: it
@@ -509,6 +510,49 @@ def cmd_run(_args) -> int:
     return 0
 
 
+NAMES = dict(zip(ENTRIES, ("kimi control", "sonnet control", "lm_32b, elision"), strict=True))
+
+
+def report_rows(doc: dict, registered: dict) -> list[str]:
+    """The table rows of the follow-up section of docs/experiments.md, from the result files."""
+
+    def ci(x: dict, key: str) -> str:
+        v = x["cost_ratio"][R] if key == "cost" else x["U_ratio"]
+        c = x["ci95"] and (x["ci95"]["cost_ratio"][R] if key == "cost" else x["ci95"]["U_ratio"])
+        return f"{v:.4f}" + (f" ({c[0]:.4f} to {c[1]:.4f})" if c else "")
+
+    rows = []
+    for c in doc["cells"]:
+        old = next(x for x in registered["cells"] if x.get("entry") == c["entry"])["summary"]
+        rows.append(
+            f"| {NAMES[c['entry']]} | {c['trajectories']} | {ci(c['paired'], 'U')} | "
+            f"{ci(c['paired'], 'cost')} | {ci(c['all_calls'], 'U')} | "
+            f"{ci(c['all_calls'], 'cost')} | {old['U_ratio']:.4f} | {old['cost_ratio'][R]:.4f} |"
+        )
+    for c in doc["cells"]:
+        u = c["unpaired"]
+        rows.append(
+            f"| {NAMES[c['entry']]} | {c['pairs']:,} | {u['exact_calls']} ({u['exact_prompt']:,}) "
+            f"| {u['recon_calls']} ({u['recon_prompt']:,}) | {u['recon_closing_notes']} | "
+            f"{c['coverage']['exact']:.4f} | {c['coverage']['recon']:.4f} |"
+        )
+    for e, d in doc["data"]["entries"].items():
+        rows.append(
+            f"| {NAMES[e]} | {d['listed']} | {d['bytes']:,} | {d['kept']} | {d['main']} | "
+            f"{d['dev']} |"
+        )
+    return rows
+
+
+def cmd_report(_args) -> int:
+    doc = json.loads(RESULT.read_text())
+    registered = json.loads((cli.RESULTS_DIR / "main" / "e2_gap.json").read_text())
+    print("\n".join(report_rows(doc, registered)))
+    print(f"controls pass: {'yes' if doc['controls_pass'] else 'no'}")
+    print(f"follow-up outcome: {doc['outcome']}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -517,6 +561,7 @@ def main() -> int:
         ("rehearse", cmd_rehearse),
         ("fetch", cmd_fetch),
         ("run", cmd_run),
+        ("report", cmd_report),
     ):
         sub.add_parser(name).set_defaults(fn=fn)
     args = ap.parse_args()

@@ -100,6 +100,67 @@ reports exact prompt tokens over the run's own `model_stats.tokens_sent` (a diff
 so a consistency check), and for the two `cache_control` entries it prints
 `control cells within 1%: yes` or `no` (U ratio and cost ratio at r = 0.1 within 1% of 1).
 
+### H1 follow-up: paired sums on files outside the registered selection
+
+This is a follow-up after the registered study, not part of it. Its design, pass lines and the
+wording of every outcome are in `docs/followup_h1.md`, committed before any follow-up file was
+downloaded. The registered verdict of H1 stays "not claimed: control failed". Every number in
+this section is a follow-up number.
+
+```
+uv run python tools/followup_h1.py plan       # listing only
+uv run python tools/followup_h1.py fetch      # 260 files, kept in normalized form only
+uv run python tools/followup_h1.py run        # controls first; results/main/followup_h1.json
+uv run python tools/followup_h1.py report     # the rows of the tables below
+```
+
+The paired instrument sums only calls that have a partner in the other arm; everything else is as
+in E2. The files are the next ones after the registered selection in the same order, main-split
+tasks only.
+
+| Cell | Trajectories | Paired U ratio (95% CI) | Paired cost ratio, r = 0.1 (95% CI) | All calls, same files: U ratio | All calls, same files: cost ratio | Registered U ratio | Registered cost ratio |
+|---|---|---|---|---|---|---|---|
+| kimi control | 88 | 1.0000 (1.0000 to 1.0000) | 1.0000 (1.0000 to 1.0000) | 0.9984 (0.9973 to 0.9994) | 0.9928 (0.9900 to 0.9964) | 0.9932 | 0.9897 |
+| sonnet control | 36 | 1.0000 (1.0000 to 1.0000) | 1.0000 (1.0000 to 1.0000) | 1.0080 (1.0054 to 1.0109) | 1.0131 (1.0086 to 1.0183) | 0.9902 | 1.0033 |
+| lm_32b, elision | 104 | 3.7259 (3.5775 to 3.8658) | 1.0015 (0.9475 to 1.0650) | 3.6578 (3.4786 to 3.8196) | 0.9845 (0.9304 to 1.0475) | 3.6940 | 0.9610 |
+
+The registered columns are the registered instrument on the registered files (`e2_gap.json`).
+
+| Cell | Paired calls | Exact calls without a partner (prompt tokens) | Reconstructed calls without a partner (prompt tokens) | Of those, closing notes | Coverage, exact arm | Coverage, reconstructed arm |
+|---|---|---|---|---|---|---|
+| kimi control | 2,550 | 1 (9,914) | 12 (432,591) | 12 | 0.9998 | 0.9905 |
+| sonnet control | 1,842 | 18 (618,095) | 0 (0) | 0 | 0.9855 | 1.0000 |
+| lm_32b, elision | 4,301 | 0 (0) | 38 (2,283,195) | 38 | 1.0000 | 0.9833 |
+
+| Cell | Follow-up files | Bytes | Kept | Main split (measured) | Dev split (not measured) |
+|---|---|---|---|---|---|
+| kimi control | 100 | 307,125,831 | 100 | 88 | 12 |
+| sonnet control | 40 | 307,583,558 | 40 | 36 | 4 |
+| lm_32b, elision | 120 | 378,000,784 | 120 | 104 | 16 |
+
+Follow-up outcome, in the words fixed beforehand: **H1(a) not met as stated: U clause met, cost
+clause not met.**
+
+- Controls pass. Both paired control ratios are exactly 1 in both entries, and coverage is at
+  least 0.9833 against a line of 0.95. A paired control of exactly 1 says that pairing and loader
+  are right on these files and that the published transcript holds what was sent. It is close to
+  1 by design and says nothing beyond that.
+- U clause met: with the paired sums the exact inputs hold 3.7259 times the uncached tokens of the
+  reconstruction (criterion: at least 2).
+- Cost clause not met: the cost ratio at r = 0.1 is 1.0015 and its interval includes 1 (criterion:
+  above 1 with an interval excluding 1). The interval is not below 1 either, so the follow-up does
+  not show that the reconstruction overstates cost. Elision sends more uncached tokens and fewer
+  tokens in total, and at r = 0.1 the two cancel within the interval.
+- Every reconstructed call without a partner is a closing note (12 of 12, none, 38 of 38), as in
+  the diagnostic on the registered files.
+- The registered instrument fails a control on these files as well, and not the same one: summed
+  over all calls the sonnet control reads a cost ratio of 1.0131, the kimi control 0.9928. The
+  sonnet miss comes from the other side: 18 exact calls whose response the transcript does not
+  hold. These are real model calls that a transcript misses. The paired instrument leaves them
+  out and reports them here: 618,095 prompt tokens (coverage of the exact arm 0.9855).
+- Scope: same model, scaffold and configuration as the registered cell, other tasks. It is not a
+  second configuration.
+
 ## Prefix breaks by cause (E3)
 
 E3 finds the calls whose input does not extend the previous call of the same conversation and

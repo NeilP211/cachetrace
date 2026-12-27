@@ -309,3 +309,52 @@ def test_numbers_are_json_safe():
         is None
     )
     assert np.isfinite(fh.TOLERANCE)
+
+
+# ---------------------------------------------------------------- the committed result
+
+
+def committed(name: str) -> dict:
+    return json.loads((ROOT / "results/main" / name).read_text(encoding="utf-8"))
+
+
+def test_the_committed_follow_up_is_labelled_and_its_outcome_follows_from_its_cells():
+    doc = committed("followup_h1.json")
+    assert doc["followup"] is True and doc["split"] == "main"
+    assert doc["freeze"] == committed("e2_gap.json")["freeze"]
+    assert [c["entry"] for c in doc["cells"]] == list(fh.ENTRIES)  # controls first
+    v = fh.verdict({c["entry"]: c for c in doc["cells"]})
+    assert {k: doc[k] for k in v} == v
+    assert doc["outcome"] in fh.OUTCOMES.values()
+    for c in doc["cells"]:
+        want = fh.ENTRIES[c["entry"]]
+        data = doc["data"]["entries"][c["entry"]]
+        assert c["role"] == want["role"] and data["listed"] == want["followup"]
+        assert c["trajectories"] == data["main"] == data["kept"] - data["dev"]
+        for arm, n in (("exact", "calls_exact"), ("recon", "calls_recon")):
+            assert c["pairs"] + c["unpaired"][f"{arm}_calls"] == c[n]
+            lone = c["unpaired"][f"{arm}_prompt"]
+            assert c["paired"][f"prompt_{arm}"] + lone == c["all_calls"][f"prompt_{arm}"]
+    assert doc["data"]["registered_selection_checked"] is True
+    assert doc["lines"] == {
+        "control_tolerance": e2.CONTROL_TOLERANCE,
+        "coverage_min": 0.95,
+        "U_min": 2.0,
+        "U_null_upper": 1.10,
+        "r": e2.CONTROL_R,
+    }
+
+
+def test_the_report_states_the_numbers_of_the_committed_follow_up():
+    doc = committed("followup_h1.json")
+    report = (ROOT / "docs/experiments.md").read_text(encoding="utf-8")
+    lines = report.splitlines()
+    assert [r for r in fh.report_rows(doc, committed("e2_gap.json")) if r not in lines] == []
+    assert doc["outcome"].replace(" ", "") in report.replace("\n", "").replace(" ", "")
+
+
+def test_the_registered_h1_verdict_is_unchanged():
+    text = (ROOT / "paper/claims.yaml").read_text(encoding="utf-8")
+    verdicts = text.split("\nheadline:")[0]
+    assert "- hypothesis: H1\n  role: primary\n  status: 'not claimed: control failed'" in verdicts
+    assert "follow" not in verdicts.split("- hypothesis: H2")[0].lower()
