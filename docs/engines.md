@@ -248,6 +248,65 @@ uv run --extra engine python -m cachetrace.engines.followup stop
 uv run --extra engine python -m cachetrace.engines.followup build
 ```
 
+The pass ran on 2026-12-26 from 17:32 to 20:07 (times in UTC-5). The registered verdict stands: the timing part of
+H5 failed. Every number below that is not in a "registered" column is a follow-up number.
+
+**Result: the fit does not meet the criterion in the follow-up, on either engine.** Both held-out R^2 values are
+below 0.95 and below the kill line of 0.8 again, so TTFT is not predictable from prefill tokens alone on this
+hardware. Both beat the prompt-length baseline. The power split and the light use do not explain the
+registered failure (the design's wording for this outcome; its limits are listed below the table).
+
+| | mlx-lm registered | mlx-lm follow-up | slipstream registered | slipstream follow-up |
+|---|---|---|---|---|
+| Held-out R^2, prefill tokens | 0.7978 | 0.7959 | 0.7597 | 0.7533 |
+| Held-out MAPE | 0.2561 | 0.2584 | 0.3150 | 0.3203 |
+| Baseline R^2, prompt tokens | 0.0225 | 0.0216 | 0.0361 | 0.0395 |
+| Slope, ms per token | 0.9606 | 1.1206 | 0.9568 | 1.0196 |
+| Predicted over measured saving | 0.9709 | 0.9884 | 1.0234 | 0.9962 |
+| Median spread of 3 repetitions, cache off | 0.0434 | 0.0989 | 0.0288 | 0.0416 |
+| Median spread of 3 repetitions, cache on | 0.0113 | 0.0728 | 0.0253 | 0.1566 |
+| Median TTFT over registered, cache off | 1 | 1.1314 | 1 | 1.0885 |
+| Median TTFT over registered, cache on | 1 | 1.1137 | 1 | 1.0650 |
+
+Same calls, same split (90 calls to fit, 46 from 3 sessions held out), same code. Prefill tokens equal the
+registered ones on every call.
+
+What limits this result:
+
+- The follow-up was on one power source but it was not a steadier measurement. The repetitions of a call differ
+  more than in the registered run, most of all with the cache on, and the median call was slower on both engines.
+  The cause was not found. slipstream was on AC both times, so battery against AC does not explain its
+  slowdown. R^2 moved by less than 0.01 all the same.
+- The Mac was not untouched. There was input during three runs, and during mlx-lm off 2 the power log shows a
+  browser holding a video wake lock for 49 s in total between 18:12 and 18:16. Load stayed inside the gate, so by the
+  design these runs count and are not repeated.
+- It is the same 152 calls again. It says nothing about other prompts, and one more pass cannot tell power
+  source, use and chance apart.
+
+Conditions of the kept runs, from the direct readings before and after each run and the power log:
+
+| Run | Start | Power | Lid | Sleep, wake or lid events | Load before, after | Input | Attempts |
+|---|---|---|---|---|---|---|---|
+| mlx off-1 | 17:50 | AC | open | none | 1.99, 1.12 | no | 2 |
+| mlx on-1 | 18:08 | AC | open | none | 1.12, 1.46 | no | 1 |
+| mlx off-2 | 18:11 | AC | open | none | 1.46, 1.59 | yes | 1 |
+| mlx on-2 | 18:31 | AC | open | none | 1.59, 1.25 | no | 1 |
+| mlx off-3 | 18:34 | AC | open | none | 1.25, 0.98 | yes | 1 |
+| mlx on-3 | 18:55 | AC | open | none | 1.06, 1.12 | no | 1 |
+| slipstream off-1 | 18:57 | AC | open | none | 1.12, 1.58 | no | 1 |
+| slipstream on-1 | 19:16 | AC | open | none | 1.58, 1.53 | yes | 1 |
+| slipstream off-2 | 19:19 | AC | open | none | 1.65, 1.54 | no | 1 |
+| slipstream on-2 | 19:43 | AC | open | none | 1.96, 1.18 | no | 2 |
+| slipstream off-3 | 19:46 | AC | open | none | 1.17, 0.81 | no | 1 |
+| slipstream on-3 | 20:04 | AC | open | none | 0.81, 1.09 | no | 1 |
+
+Low Power Mode was off and the charge 100% before and after every run. The power log names the source only now and
+then: its last line before the runs is at 17:28 and the next one at 20:12, both AC, with none in between, so
+inside a run the source rests on the direct readings on both sides of it. The log has no sleep, wake or lid line
+from 17:28 to 20:12, and the kernel's last sleep before the check on 12-27 was on 12-25 (`sysctl kern.sleeptime`).
+Two attempts were repeated because the load after them was above 2.0: mlx-lm off 1 (2.37) and slipstream on 2
+(3.53). No run is marked.
+
 ## Commands
 
 ```
