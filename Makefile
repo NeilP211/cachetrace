@@ -179,7 +179,7 @@ claims:
 # Every table, the claim outline, the threats list and the README results table, from committed
 # files only (no data cache needed). `git status` is clean after it when nothing changed.
 pack:
-	uv run python tools/make_tables.py T1 T2 T3 T4 T5 T6 README
+	uv run python tools/make_tables.py T1 T2 T3 T4 T5 T6 T7 README
 	uv run python tools/make_claims.py --write
 	uv run python tools/make_threats.py
 	uv run python tools/make_demo.py

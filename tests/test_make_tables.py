@@ -166,6 +166,40 @@ def test_prior_work_rows_are_complete_and_ids_unique(tmp_path):
             make_tables.prior_work(p)
 
 
+def test_t7_puts_every_follow_up_number_next_to_the_registered_one():
+    h1, timing = make_tables.t7().split("\\end{tabular}\n\n")
+    main = make_tables.ROOT / "results" / "main"
+    rows = [line for line in h1.splitlines() if " & " in line]
+    assert [r.split(" & ")[0] for r in rows[1:]] == [
+        "kimi control",
+        "sonnet control",
+        "lm\\_32b, elision",
+    ]
+    assert "3.7259 (3.5775 to 3.8658)" in rows[3] and rows[3].endswith("3.6940 & 0.9610 \\\\")
+    doc = json.loads((main / "e7_followup_timing.json").read_text())["engines"]["mlx"]
+    rows = [line.split(" & ") for line in timing.splitlines() if " & " in line]
+    assert [(r[0], r[1], r[2]) for r in rows[1:]] == [
+        ("mlx", "registered", "battery"),
+        ("mlx", "follow-up", "ac"),
+        ("slipstream", "registered", "ac"),
+        ("slipstream", "follow-up", "ac"),
+    ]
+    assert rows[1][3] == f"{doc['registered']['r2_heldout']:.4f}"
+    assert rows[2][3] == f"{doc['timing']['fits']['cache_on']['prefill']['r2_heldout']:.4f}"
+
+
+def test_readme_keeps_the_follow_ups_out_of_the_registered_results_table():
+    blocks = make_tables.readme_blocks()
+    assert "ollow-up" not in blocks["results"]
+    rows = blocks["followups"].splitlines()
+    assert [r.split(" | ")[0] for r in rows[2:]] == ["| H1", "| H5"]
+    readme = (make_tables.ROOT / "README.md").read_text()
+    order = [
+        readme.index(s) for s in ("generated: results", "## Follow-ups", "generated: followups")
+    ]
+    assert order == sorted(order)
+
+
 def test_committed_tables_and_readme_blocks_are_current():
     """``make pack`` has nothing to change: the pack is a function of the committed results."""
     root = Path(__file__).parents[1]

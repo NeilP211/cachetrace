@@ -13,9 +13,12 @@ entry; the Exgentic (D2) cells are summed per harness. T3 (sensitivity of the re
 the tokenizer, the block size and the minimum cacheable length) from ``e1_census.json`` of one
 split. T4 (classifier injection validation: precision and recall per cause) from
 ``e3_breaks.json``. T5 (simulator against engines) from ``e7_replay.json``. T6 (prior work) from
-``paper/prior_work.csv``. Only tabular bodies are written, no captions. Tables that read a results
-split go to ``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for dev.
-``README`` rewrites the generated blocks of ``README.md`` (results, provider delivery, data).
+``paper/prior_work.csv``. T7 (follow-ups next to the registered numbers) from ``followup_h1.json``
+and ``e7_followup_timing.json``. Only tabular bodies are written, no captions. Tables that read a
+results split go to ``paper/tables`` for main (after the freeze) and to ``results/dev/tables`` for
+dev.
+``README`` rewrites the generated blocks of ``README.md`` (results, follow-ups, provider
+delivery, data).
 """
 
 from __future__ import annotations
@@ -28,10 +31,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import followup_h1  # noqa: E402
 import make_claims  # noqa: E402
 
 from cachetrace import cli, ledger
 from cachetrace.config import cache_root, datasets_config
+from cachetrace.engines import followup
 from cachetrace.experiments.e7_replay import CONTROLS, result_flags
 from cachetrace.fetch import load_manifest
 
@@ -359,6 +364,78 @@ def t5(split: str) -> str:
     return "".join(lines)
 
 
+def t7() -> str:
+    """The two follow-ups, each next to the registered numbers: the H1 cells with paired sums, and
+    the TTFT fit of the repeated timed runs."""
+    names = ("followup_h1", "e7_followup_timing", "e2_gap")
+    h1, timing, gap = (
+        json.loads((ROOT / "results" / "main" / f"{n}.json").read_text()) for n in names
+    )
+    registered = {c["entry"]: c["summary"] for c in gap["cells"]}
+
+    def ci(ratio: float, pair: list[float]) -> str:
+        return f"{ratio:.4f} ({pair[0]:.4f} to {pair[1]:.4f})"
+
+    lines = [
+        HEADER.format(src=", ".join(f"results/main/{n}.json" for n in names)),
+        "\\begin{tabular}{lrrrrrrrrr}\n\\toprule\n",
+        "H1 cell & Trajectories & Paired $U$ ratio (95\\% CI)"
+        " & Paired cost ratio, $r = 0.1$ (95\\% CI) & All calls $U$ & All calls cost"
+        " & Coverage exact & Coverage rebuilt & Registered $U$ & Registered cost \\\\\n\\midrule\n",
+    ]
+    for c in h1["cells"]:
+        paired, every, old = c["paired"], c["all_calls"], registered[c["entry"]]
+        cells = [
+            tex(followup_h1.NAMES[c["entry"]]),
+            num(c["trajectories"]),
+            ci(paired["U_ratio"], paired["ci95"]["U_ratio"]),
+            ci(paired["cost_ratio"]["0.1"], paired["ci95"]["cost_ratio"]["0.1"]),
+            f"{every['U_ratio']:.4f}",
+            f"{every['cost_ratio']['0.1']:.4f}",
+            f"{c['coverage']['exact']:.4f}",
+            f"{c['coverage']['recon']:.4f}",
+            f"{old['U_ratio']:.4f}",
+            f"{old['cost_ratio']['0.1']:.4f}",
+        ]
+        lines.append(" & ".join(cells) + " \\\\\n")
+    lines.append(f"\\bottomrule\n\\end{{tabular}}\n\n% H1 outcome: {h1['outcome']}.\n")
+    lines += [
+        "\\begin{tabular}{lllrrrrrrrr}\n\\toprule\n",
+        "Engine & Run & Power & $R^2$ prefill & MAPE & $R^2$ prompt & Saving ratio"
+        " & Spread, cache off & Spread, cache on"
+        " & TTFT over registered, off & TTFT over registered, on"
+        " \\\\\n\\midrule\n",
+    ]
+    same = {"cache_off": 1, "cache_on": 1}
+    for engine, e in timing["engines"].items():
+        old, new = e["registered"], followup._registered_numbers(e["timing"])
+        power = timing_power(timing["runs"], engine)
+        for run, source, x, ttft in (
+            ("registered", old["power"], old, same),
+            ("follow-up", power, new, e["ttft_over_registered"]),
+        ):
+            numbers = [
+                *(x[k] for k in ("r2_heldout", "mape_heldout", "r2_baseline_prompt")),
+                x["saving_ratio_predicted_to_measured"],
+                *(d[k] for d in (x["spread_median"], ttft) for k in same),
+            ]
+            cells = [tex(engine), run, source, *(f"{n:.4f}" for n in numbers)]
+            lines.append(" & ".join(cells) + " \\\\\n")
+    lines.append("\\bottomrule\n\\end{tabular}\n")
+    return "".join(lines)
+
+
+def timing_power(runs: list[dict], engine: str) -> str:
+    """The power source of an engine's kept runs, from the readings before and after each."""
+    seen = {
+        r["history"][-1]["machine"][k]["source"]
+        for r in runs
+        if r["engine"] == engine
+        for k in ("before", "after")
+    }
+    return " and ".join(sorted(seen))
+
+
 def md_table(head: list[str], rows: list[list[str]]) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in rows])
@@ -371,6 +448,10 @@ def readme_blocks(repo: Path = ROOT) -> dict[str, str]:
     results = [
         [v["hypothesis"], v["question"], make_claims.fill(v["result"], values), v["status"]]
         for v in doc["verdicts"]
+    ]
+    followups = [
+        [f["hypothesis"], f["question"], make_claims.fill(f["result"], values), f["outcome"]]
+        for f in doc["followups"]
     ]
     e5 = json.loads((repo / "results" / "main" / "e5_provider.json").read_text())
     delivery = []
@@ -399,6 +480,9 @@ def readme_blocks(repo: Path = ROOT) -> dict[str, str]:
     ]
     return {
         "results": md_table(["", "Question", "Main-split result", "Verdict"], results),
+        "followups": md_table(
+            ["Follow-up to", "Question", "Follow-up result", "Outcome"], followups
+        ),
         "delivery": md_table(
             ["Model entry", "Breakpoints", "Delivered share (95% CI)", "Largest cause of loss"],
             delivery,
@@ -422,6 +506,7 @@ TABLES = {
     "T1": (t1, "t1_datasets.tex"),
     "T2": (t2, "t2_ledger.tex"),
     "T6": (t6, "t6_prior_work.tex"),
+    "T7": (t7, "t7_followups.tex"),
 }
 SPLIT_TABLES = {
     "T3": (t3, "t3_sensitivity.tex"),
