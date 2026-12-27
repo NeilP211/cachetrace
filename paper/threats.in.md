@@ -2,7 +2,8 @@
 
 Notes for writing, not prose. Generated from `paper/threats.in.md` by `tools/make_threats.py`, which
 computes every number from the files under `results/`. Edit the template, not `threats.md`. V1 to V14
-are the threats listed in the study plan; V15 to V18 were found while running it.
+are the threats listed in the study plan; V15 to V18 were found while running it; V19 and V20 belong to
+the two follow-ups.
 
 - **V1. Proxy tokenizers.** The models behind D1 to D3 and D5 are tokenized with `qwen3`, not with their
   own tokenizers. Measured: over {census_cells} census cells, the reuse fraction with `o200k` differs from
@@ -46,16 +47,17 @@ are the threats listed in the study plan; V15 to V18 were found while running it
 - **V8. The engine check is small.** One 0.6B model, prompts cut at 12,000 tokens. {rs1_empty_cells} of
   {rs1_cells} cells contribute no call because every session drawn from them starts with a longer prompt. Token counts do not depend
   on model size; the timing statement holds for this model and machine only.
-- **V9. Timing noise.** Only the TTFT numbers of the quiet run are reported as measurements (1-minute load
-  at most {load_before:.2f} before and {load_after:.2f} after a timed run). Every other duration in the
-  repository is provisional.
+- **V9. Timing noise.** Only the TTFT numbers of the quiet run (1-minute load at most {load_before:.2f}
+  before and {load_after:.2f} after a timed run) and of its follow-up (V20) are reported as measurements.
+  Every other duration in the repository is provisional.
 - **V10. Analysis choices.** The plan was tagged before any main-split result. {deviations} deviations
   followed; `docs/deviations.md` gives the reason of each and the numbers before and after.
 - **V11. The clairvoyant policy is a heuristic.** It evicts the farthest next use among leaves and is not
   the optimum; tests bound it by an exhaustive search on tiny instances only.
 - **V12. One elision configuration.** The only public runs with both the full history and the exact inputs
   under elision are {H1a.trajectories} main-split trajectories of one model with one SWE-agent
-  configuration.
+  configuration. The H1 follow-up adds {H1.followup.lm_32b.trajectories} trajectories of the same
+  configuration, not a second one.
 - **V13. D2 dominates the exact-input data.** It holds {d2_share_exact:.1%} of the exact-input
   trajectories, and its final transcripts are derived from the last call, not published.
 - **V14. Size rules.** {d1_excluded} D1 task was dropped for all 12 models by the 16 MB file rule. The
@@ -67,12 +69,13 @@ are the threats listed in the study plan; V15 to V18 were found while running it
   error, and the append-only reconstruction gives that note a model call. Over paired calls the ratios are
   {kimi_paired_U:.4f} and {kimi_paired_cost:.4f} (sonnet control: {sonnet_paired_U:.4f} and
   {sonnet_paired_cost:.4f}). The verdict stays as registered: the reconstruction was not changed and the
-  main split was not rerun.
+  main split was not rerun. V19 is the follow-up on other files.
 - **V16. TTFT runs of the two engines are not comparable.** mlx-lm ran on battery, slipstream on AC, one
   after the other, and they define TTFT differently. The held-out fits rest on {heldout_mlx} calls of 3
   sessions, and the summed saving on {heldout_mlx} (mlx-lm) and {heldout_slip} (slipstream) of them.
   slipstream's repository moved to another commit between the timed runs and the token-count runs; its
-  engine source is identical in both (`docs/deviations.md`, 9).
+  engine source is identical in both (`docs/deviations.md`, 9). The follow-up put both engines on AC and
+  still compares each engine with itself only (V20).
 - **V17. Two slipstream controls are thin.** Reusing a whole prompt is caught on
   {H5.slipstream.control.min_prefill_0} calls and reuse across sessions on
   {H5.slipstream.control.scope_session}, out of {rs1_calls:,}. The two slipstream rules in the simulator
@@ -83,3 +86,31 @@ are the threats listed in the study plan; V15 to V18 were found while running it
   such fleet has {recorded_max_sessions} sessions and a D1 fleet {d1_max_sessions}, so at concurrency 256
   D1 never reaches a steady state. {synthetic_cells} of {fleet_cells} cells (D4) use synthetic timing and
   at most 1,000 sessions. No queueing or latency under load is modeled.
+
+## Follow-ups
+
+Both were designed after the registered results were known. Every number here that is not called
+registered is a follow-up number.
+
+- **V19. The H1 follow-up does not make H1 a claim.** Its paired sums leave out calls without a partner, so
+  its controls ({H1.followup.kimi.cost_ratio_r0.1:.4f} and {H1.followup.sonnet.cost_ratio_r0.1:.4f}) are close
+  to 1 by design: they test the pairing and the loader, not the size of an effect. A difference that sits
+  only in unpaired calls is invisible to them; paired calls hold at least {fu_coverage_min:.2%} of each
+  arm's prompt tokens. On the same files the registered sums over all calls miss the control again, on the
+  other entry: sonnet reads {H1.followup.sonnet.all_calls.cost_ratio_r0.1:.4f}, because the published
+  transcripts lack the response of {H1.followup.sonnet.unpaired_exact_calls} real calls
+  ({fu_sonnet_lost_prompt:,} prompt tokens). The sonnet control has
+  {H1.followup.sonnet.trajectories} trajectories. In the elision cell the interval of the cost ratio
+  ({H1.followup.lm_32b.cost_ratio_r0.1.lo:.4f} to {H1.followup.lm_32b.cost_ratio_r0.1.hi:.4f}) includes 1,
+  so no direction of the cost is shown. The downloaded files were not kept; the result file has a checksum
+  per entry.
+- **V20. The timing follow-up was not a steadier measurement.** Both engines ran on AC and no run had a sleep
+  or lid event, but the median spread of the repetitions with the cache on went from {mlx_spread_on:.4f} to
+  {H5.followup.mlx.spread_on:.4f} (mlx-lm) and from {slipstream_spread_on:.4f} to
+  {H5.followup.slipstream.spread_on:.4f} (slipstream), and with the cache on the median call took
+  {H5.followup.mlx.ttft_ratio_on:.2f} and {H5.followup.slipstream.ttft_ratio_on:.2f} times the registered
+  time. The cause was not found; slipstream was on AC both times, so power does not explain its slowdown.
+  There was input during {fu_runs_with_input} of {fu_runs} runs (load at most {fu_load_before:.2f} before
+  and {fu_load_after:.2f} after a run). So it shows that the low R^2 repeats, not that the conditions of
+  the registered run had no effect. The {fu_timed_calls} calls are the registered ones, so it says nothing
+  about other prompts.

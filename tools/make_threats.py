@@ -165,6 +165,26 @@ def _control(repo: Path) -> dict:
     return out
 
 
+def _followups(repo: Path) -> dict:
+    timing, h1 = _load(repo, "e7_followup_timing.json"), _load(repo, "followup_h1.json")
+    sonnet = next(c for c in h1["cells"] if "sonnet" in c["entry"])
+    out = {
+        "fu_runs": len(timing["runs"]),
+        "fu_runs_with_input": sum(
+            r["history"][-1]["machine"]["input_during_run"] for r in timing["runs"]
+        ),
+        "fu_timed_calls": timing["sets"]["timing"]["calls"],
+        "fu_load_before": timing["load"]["max_before_timed"],
+        "fu_load_after": timing["load"]["max_after_timed"],
+        "fu_coverage_min": min(v for c in h1["cells"] for v in c["coverage"].values()),
+        "fu_sonnet_lost_prompt": sonnet["unpaired"]["exact_prompt"],
+    }
+    for e, x in timing["engines"].items():
+        for c in ("on", "off"):
+            out[f"{e}_spread_{c}"] = x["registered"]["spread_median"][f"cache_{c}"]
+    return out
+
+
 def _ledger(repo: Path) -> dict:
     doc = json.loads((repo / "results" / "ledger.json").read_text())
     kept = {d: sum(e["kept"] for e in v["entries"].values()) for d, v in doc.items()}
@@ -185,7 +205,8 @@ def _ledger(repo: Path) -> dict:
 
 def numbers(repo: Path) -> dict:
     out = mc.values_of(mc.resolve_claims(repo, mc.load_claims(repo)["claims"])[1])
-    for part in (_census, _breaks, _provider, _fleet, _counterfactual, _engine, _control, _ledger):
+    study = (_census, _breaks, _provider, _fleet, _counterfactual, _engine, _control, _ledger)
+    for part in (*study, _followups):
         out.update(part(repo))
     return out
 
