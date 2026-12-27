@@ -78,8 +78,8 @@ number, and no verdict above changes. Neither one meets its criterion:
 <!-- generated: followups -->
 | Follow-up to | Question | Follow-up result | Outcome |
 |---|---|---|---|
-| H1 | Counting only calls that exist on both sides, on runs the study had not used: do the controls pass, and does elision meet both parts of the criterion? | Both controls pass. Elision, 104 new runs: 3.73 times the uncached tokens (95% CI 3.58 to 3.87, at least 2 needed) and 1.002 times the cost at r = 0.1 (0.948 to 1.065, an interval above 1 needed) | H1(a) not met as stated: U clause met, cost clause not met |
-| H5 | With both engines on AC, do computed tokens predict the time to first token? | Held-out R^2 0.796 on mlx-lm and 0.753 on slipstream for the same calls (0.95 needed). With the cache on, the median first token took 1.11 and 1.07 times as long as in the registered run | the fit does not meet the criterion in the follow-up, below the kill line again |
+| H1 | Counting only calls that exist on both sides, on runs the study had not used: do the controls pass, and does elision meet both parts of the criterion? | Both controls pass. Elision, 104 new runs: 3.73 times the uncached tokens (95% CI 3.58 to 3.87, at least 2 needed) and 1.002 times the cost with cached tokens at a tenth of the price (0.948 to 1.065, an interval above 1 needed) | H1(a) not met as stated: U clause met, cost clause not met |
+| H5 | With both engines on AC, do computed tokens predict the time to first token? | Held-out R^2 0.796 on mlx-lm and 0.753 on slipstream for the same calls (0.95 needed). With the cache on, first tokens took 1.11 and 1.07 times as long as in the registered run (median call) | the fit does not meet the criterion in the follow-up, below the kill line again |
 <!-- end -->
 
 - H1 is still not a claim. The follow-up sums only calls that exist on both sides, so its controls are close

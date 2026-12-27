@@ -97,6 +97,31 @@ def test_committed_page_and_hook_are_current_and_the_check_sees_a_changed_number
         (tmp_path / name).write_text(good)
 
 
+def test_follow_ups_have_their_own_section_below_the_verdicts():
+    page = (ROOT / "demo/index.html").read_text()
+    registered, follow = page.split("<h2>Two follow-ups</h2>")
+    verdicts = registered.split("<h2>What held up</h2>")[1]
+    assert verdicts.count("<li>") == 5 and "ollow-up" not in verdicts
+    follow = follow.split("</section>")[0]
+    assert follow.count("<li>") == 2
+    h1, timing = (
+        json.loads((ROOT / "results/main" / f"{n}.json").read_text())
+        for n in ("followup_h1", "e7_followup_timing")
+    )
+    assert f"<strong>{h1['outcome']}</strong>" in follow
+    elision = next(c["paired"] for c in h1["cells"] if c["role"] == "h1a")
+    fits = [e["timing"]["fits"]["cache_on"]["prefill"] for e in timing["engines"].values()]
+    for number in (
+        f"{elision['U_ratio']:.2f} times",
+        f"{elision['cost_ratio']['0.1']:.3f} times",
+        *(f"{f['r2_heldout']:.3f} on" for f in fits),
+    ):
+        assert number in follow
+    # The page says that neither follow-up met its criterion.
+    assert not (h1["h1a"]["U_clause"] and h1["h1a"]["cost_clause"])
+    assert timing["criterion_met"] is False
+
+
 def test_page_loads_nothing():
     page = (ROOT / "demo/index.html").read_text()
     urls = re.findall(r"(?:src|href)=[\"']?([^\"' >]+)", page) + re.findall(r"url\(([^)]+)", page)

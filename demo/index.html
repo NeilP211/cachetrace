@@ -92,6 +92,8 @@ h3 { font-size: 15.5px; font-weight: 600; margin: 18px 0 4px; }
 .entries em strong { color: var(--ink); font-size: 14.5px; margin-right: 6px; }
 .verdicts li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 300px; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .verdicts strong { font-weight: 600; }
+.verdicts small { display: block; margin-top: 2px; }
+.verdicts + p { margin-top: 12px; }
 .wide { overflow-x: auto; }
 table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
 th, td { text-align: right; padding: 2px 18px 2px 0; font-weight: 400; }
@@ -160,7 +162,7 @@ footer small { display: block; border-top: 1px solid var(--line); padding-top: 1
 <div><div class="name"><span>Rebuilt from the final transcript, append only</span><span>7.0 million of 256.1 million tokens computed</span></div><div class="bar"><i style="width:97.249%"></i><i style="width:2.751%"></i></div></div>
 <div><div class="name"><span>What was really sent</span><span>26.0 million of 72.8 million tokens computed</span></div><div class="bar"><i style="width:18.274%"></i><i style="width:10.162%"></i></div></div>
 </div>
-<p class="note">Measured, but <strong>not claimed: control failed</strong>. In two setups that drop nothing, the rebuilt transcript had to give the same cost within 1%. One gave a ratio of 0.9897, so by the plan this is not a finding.</p>
+<p class="note">Measured, but <strong>not claimed: control failed</strong>. In two setups that drop nothing, the rebuilt transcript had to give the same cost within 1%. One gave a ratio of 0.9897, so by the plan this is not a finding. A follow-up on other runs is at the end of the page.</p>
 <p><small>Totals over 175 runs of one configuration, with an unlimited cache.</small></p>
 </section>
 
@@ -199,6 +201,16 @@ footer small { display: block; border-top: 1px solid var(--line); padding-top: 1
 <li><span>H4</span><span>Is LRU at the working set W enough for a fleet?</span><strong>not met as stated: first clause fails</strong></li>
 <li><span>H5</span><span>Does the simulator match real engines?</span><strong>split: token counts agree, timing fails</strong></li>
 </ol>
+</section>
+
+<section>
+<h2>Two follow-ups</h2>
+<p class="soft">Run after the verdicts were known, each with its design committed before its first number. No verdict above changes, and neither follow-up met its criterion.</p>
+<ol class="verdicts">
+<li><span>H1</span><span>Counting only calls that exist on both sides, on runs the study had not used: do the controls pass, and does elision meet both parts of the criterion?<small>Both controls pass. Elision, 104 new runs: 3.73 times the uncached tokens (95% CI 3.58 to 3.87, at least 2 needed) and 1.002 times the cost with cached tokens at a tenth of the price (0.948 to 1.065, an interval above 1 needed)</small></span><strong>H1(a) not met as stated: U clause met, cost clause not met</strong></li>
+<li><span>H5</span><span>With both engines on AC, do computed tokens predict the time to first token?<small>Held-out R^2 0.796 on mlx-lm and 0.753 on slipstream for the same calls (0.95 needed). With the cache on, first tokens took 1.11 and 1.07 times as long as in the registered run (median call)</small></span><strong>the fit does not meet the criterion in the follow-up, below the kill line again</strong></li>
+</ol>
+<p><small>The controls of the first are close to exact by design. The second was on one power source but not steadier: repeated calls differed more than before, for a reason not found.</small></p>
 </section>
 </main>
 <footer><small>Every number here is read from the committed result files by a script, and a check fails if one differs. The runs are public agent trajectories. No text from them is on this page, only counts.</small></footer>

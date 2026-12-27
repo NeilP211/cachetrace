@@ -155,6 +155,12 @@ def facts(repo: Path = ROOT) -> dict[str, str]:
             f"<strong>{html.escape(v['status'])}</strong></li>"
             for v in doc["verdicts"]
         ),
+        "followup_rows": "\n".join(
+            f"<li><span>{f['hypothesis']}</span><span>{html.escape(f['question'])}"
+            f"<small>{html.escape(make_claims.fill(f['result'], claims))}</small></span>"
+            f"<strong>{html.escape(f['outcome'])}</strong></li>"
+            for f in doc["followups"]
+        ),
         "logo": logo,
         "icon": "data:image/svg+xml;base64," + base64.b64encode(mark.encode()).decode(),
         "data": json.dumps(page_data(repo), separators=(",", ":")),

@@ -205,7 +205,7 @@ followups:
   outcome: 'H1(a) not met as stated: U clause met, cost clause not met'
   question: 'Counting only calls that exist on both sides, on runs the study had not used: do the controls pass, and does elision meet both parts of the criterion?'
   result: >-
-    Both controls pass. Elision, {H1.followup.lm_32b.trajectories} new runs: {H1.followup.lm_32b.U_ratio:.2f} times the uncached tokens (95% CI {H1.followup.lm_32b.U_ratio.lo:.2f} to {H1.followup.lm_32b.U_ratio.hi:.2f}, at least 2 needed) and {H1.followup.lm_32b.cost_ratio_r0.1:.3f} times the cost at r = 0.1 ({H1.followup.lm_32b.cost_ratio_r0.1.lo:.3f} to {H1.followup.lm_32b.cost_ratio_r0.1.hi:.3f}, an interval above 1 needed)
+    Both controls pass. Elision, {H1.followup.lm_32b.trajectories} new runs: {H1.followup.lm_32b.U_ratio:.2f} times the uncached tokens (95% CI {H1.followup.lm_32b.U_ratio.lo:.2f} to {H1.followup.lm_32b.U_ratio.hi:.2f}, at least 2 needed) and {H1.followup.lm_32b.cost_ratio_r0.1:.3f} times the cost with cached tokens at a tenth of the price ({H1.followup.lm_32b.cost_ratio_r0.1.lo:.3f} to {H1.followup.lm_32b.cost_ratio_r0.1.hi:.3f}, an interval above 1 needed)
   reason: >-
     H1 is still not a claim. The paired controls read {H1.followup.kimi.cost_ratio_r0.1:.4f} and
     {H1.followup.sonnet.cost_ratio_r0.1:.4f}; that is close to 1 by design and shows that pairing
@@ -236,7 +236,7 @@ followups:
   outcome: 'the fit does not meet the criterion in the follow-up, below the kill line again'
   question: 'With both engines on AC, do computed tokens predict the time to first token?'
   result: >-
-    Held-out R^2 {H5.followup.mlx.r2_prefill:.3f} on mlx-lm and {H5.followup.slipstream.r2_prefill:.3f} on slipstream for the same calls (0.95 needed). With the cache on, the median first token took {H5.followup.mlx.ttft_ratio_on:.2f} and {H5.followup.slipstream.ttft_ratio_on:.2f} times as long as in the registered run
+    Held-out R^2 {H5.followup.mlx.r2_prefill:.3f} on mlx-lm and {H5.followup.slipstream.r2_prefill:.3f} on slipstream for the same calls (0.95 needed). With the cache on, first tokens took {H5.followup.mlx.ttft_ratio_on:.2f} and {H5.followup.slipstream.ttft_ratio_on:.2f} times as long as in the registered run (median call)
   reason: >-
     Held-out R^2 {H5.followup.mlx.r2_prefill:.4f} (mlx-lm) and
     {H5.followup.slipstream.r2_prefill:.4f} (slipstream), below 0.95 and 0.8 on both engines and

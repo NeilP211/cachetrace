@@ -92,6 +92,8 @@ h3 { font-size: 15.5px; font-weight: 600; margin: 18px 0 4px; }
 .entries em strong { color: var(--ink); font-size: 14.5px; margin-right: 6px; }
 .verdicts li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 300px; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .verdicts strong { font-weight: 600; }
+.verdicts small { display: block; margin-top: 2px; }
+.verdicts + p { margin-top: 12px; }
 .wide { overflow-x: auto; }
 table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
 th, td { text-align: right; padding: 2px 18px 2px 0; font-weight: 400; }
@@ -153,7 +155,7 @@ footer small { display: block; border-top: 1px solid var(--line); padding-top: 1
 <div><div class="name"><span>Rebuilt from the final transcript, append only</span><span>{{recon_new}} million of {{recon_sent}} million tokens computed</span></div>{{recon_bar}}</div>
 <div><div class="name"><span>What was really sent</span><span>{{exact_new}} million of {{exact_sent}} million tokens computed</span></div>{{exact_bar}}</div>
 </div>
-<p class="note">Measured, but <strong>{{gap_status}}</strong>. In two setups that drop nothing, the rebuilt transcript had to give the same cost within {{tolerance}}. One gave a ratio of {{control}}, so by the plan this is not a finding.</p>
+<p class="note">Measured, but <strong>{{gap_status}}</strong>. In two setups that drop nothing, the rebuilt transcript had to give the same cost within {{tolerance}}. One gave a ratio of {{control}}, so by the plan this is not a finding. A follow-up on other runs is at the end of the page.</p>
 <p><small>Totals over {{elision_runs}} runs of one configuration, with an unlimited cache.</small></p>
 </section>
 
@@ -178,6 +180,15 @@ footer small { display: block; border-top: 1px solid var(--line); padding-top: 1
 <ol class="verdicts">
 {{verdict_rows}}
 </ol>
+</section>
+
+<section>
+<h2>Two follow-ups</h2>
+<p class="soft">Run after the verdicts were known, each with its design committed before its first number. No verdict above changes, and neither follow-up met its criterion.</p>
+<ol class="verdicts">
+{{followup_rows}}
+</ol>
+<p><small>The controls of the first are close to exact by design. The second was on one power source but not steadier: repeated calls differed more than before, for a reason not found.</small></p>
 </section>
 </main>
 <footer><small>Every number here is read from the committed result files by a script, and a check fails if one differs. The runs are public agent trajectories. No text from them is on this page, only counts.</small></footer>
