@@ -197,6 +197,63 @@ headline:
     {H5.mlx.mismatches} in {H5.mlx.calls:,} (mlx-lm), {H5.slipstream.mismatches} in
     {H5.slipstream.calls:,} (slipstream)
   use: yes, as validation of the instrument, not as a finding
+# Follow-ups, designed and run after the registered results were known. Their numbers are the
+# claims with '.followup.' in the id; no verdict or headline slot above may use one.
+followups:
+- hypothesis: H1
+  design: docs/followup_h1.md
+  outcome: 'H1(a) not met as stated: U clause met, cost clause not met'
+  question: 'With sums over paired calls only, on runs the study had not used, do the controls pass, and does elision meet both parts of the criterion?'
+  result: >-
+    Both controls pass. Elision, {H1.followup.lm_32b.trajectories} new runs: {H1.followup.lm_32b.U_ratio:.2f} times the uncached tokens (95% CI {H1.followup.lm_32b.U_ratio.lo:.2f} to {H1.followup.lm_32b.U_ratio.hi:.2f}, at least 2 needed) and {H1.followup.lm_32b.cost_ratio_r0.1:.3f} times the cost at r = 0.1 ({H1.followup.lm_32b.cost_ratio_r0.1.lo:.3f} to {H1.followup.lm_32b.cost_ratio_r0.1.hi:.3f}, an interval above 1 needed)
+  reason: >-
+    H1 is still not a claim. The paired controls read {H1.followup.kimi.cost_ratio_r0.1:.4f} and
+    {H1.followup.sonnet.cost_ratio_r0.1:.4f}; that is close to 1 by design and shows that pairing
+    and loading are right on these files, nothing more. The U part of the elision cell repeats on
+    new tasks ({H1.followup.lm_32b.U_ratio:.4f}). The cost ratio is
+    {H1.followup.lm_32b.cost_ratio_r0.1:.4f} with an interval that includes 1, so neither a higher
+    nor a lower cost is shown. The registered sums over all calls miss a control on these files
+    too, this time the sonnet one ({H1.followup.sonnet.all_calls.cost_ratio_r0.1:.4f}). Same model
+    and configuration as the registered cell.
+  checks:
+  - H1.followup.kimi.U_ratio >= 0.99
+  - H1.followup.kimi.U_ratio <= 1.01
+  - H1.followup.kimi.cost_ratio_r0.1 >= 0.99
+  - H1.followup.kimi.cost_ratio_r0.1 <= 1.01
+  - H1.followup.sonnet.U_ratio >= 0.99
+  - H1.followup.sonnet.U_ratio <= 1.01
+  - H1.followup.sonnet.cost_ratio_r0.1 >= 0.99
+  - H1.followup.sonnet.cost_ratio_r0.1 <= 1.01
+  - H1.followup.kimi.coverage_recon >= 0.95
+  - H1.followup.sonnet.coverage_exact >= 0.95
+  - H1.followup.lm_32b.coverage_recon >= 0.95
+  - H1.followup.lm_32b.U_ratio >= 2
+  - H1.followup.lm_32b.cost_ratio_r0.1.lo <= 1
+  - H1.followup.lm_32b.cost_ratio_r0.1.hi >= 1
+  - H1.followup.sonnet.all_calls.cost_ratio_r0.1 > 1.01
+- hypothesis: H5
+  design: docs/followup_timing.md
+  outcome: 'the fit does not meet the criterion in the follow-up, below the kill line again'
+  question: 'With both engines on AC, do computed tokens predict the time to first token?'
+  result: >-
+    Held-out R^2 {H5.followup.mlx.r2_prefill:.3f} on mlx-lm and {H5.followup.slipstream.r2_prefill:.3f} on slipstream for the same calls (0.95 needed). The median call took {H5.followup.mlx.ttft_ratio_on:.2f} and {H5.followup.slipstream.ttft_ratio_on:.2f} times as long as in the registered run
+  reason: >-
+    Held-out R^2 {H5.followup.mlx.r2_prefill:.4f} (mlx-lm) and
+    {H5.followup.slipstream.r2_prefill:.4f} (slipstream), below 0.95 and 0.8 on both engines and
+    above the prompt-length baseline ({H5.followup.mlx.r2_prompt:.4f} and
+    {H5.followup.slipstream.r2_prompt:.4f}). Both engines ran on AC, but this was not a steadier
+    measurement: repetitions of a call differ more than in the registered run and the median call
+    was slower on both engines, for a reason not found, and there was input during some runs (`threats.md`, V20). It is the
+    same set of calls again, so it says nothing about other prompts.
+  checks:
+  - H5.followup.mlx.r2_prefill < 0.8
+  - H5.followup.slipstream.r2_prefill < 0.8
+  - H5.followup.mlx.r2_prompt < 0.1
+  - H5.followup.slipstream.r2_prompt < 0.1
+  - H5.followup.mlx.ttft_ratio_on > 1
+  - H5.followup.slipstream.ttft_ratio_on > 1
+  - H5.followup.mlx.ttft_ratio_off > 1
+  - H5.followup.slipstream.ttft_ratio_off > 1
 claims:
 - id: H1a.U_ratio
   hypothesis: H1
@@ -1600,3 +1657,95 @@ claims:
   text: 'slipstream RS2, cache limit 0.25W: share of calls inside the publish bracket {value:.4f}'
   evidence: results/main/e7_replay.json
   pointer: /rs2/[limit=0.25W]/share_inside
+# Follow-up after the registered study (docs/followup_timing.md): the 12 timed runs again, both
+# engines on AC. These entries are follow-up numbers and change no verdict above.
+- id: H5.followup.mlx.r2_prefill
+  hypothesis: H5
+  text: 'Follow-up, mlx: held-out R^2 of TTFT on prefill tokens {value:.4f} (cache-on runs, median of 3)'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/timing/fits/cache_on/prefill/r2_heldout
+  note: 'follow-up design (docs/followup_timing.md): criterion of H5 unchanged (at least 0.95), NOT met; below the kill line of 0.8 again; the registered verdict of H5 is unchanged'
+- id: H5.followup.mlx.mape_prefill
+  hypothesis: H5
+  text: 'Follow-up, mlx: held-out MAPE of that fit {value:.4f}'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/timing/fits/cache_on/prefill/mape_heldout
+- id: H5.followup.mlx.r2_prompt
+  hypothesis: H5
+  text: 'Follow-up, mlx: held-out R^2 of the prompt-length baseline {value:.4f}'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/timing/fits/cache_on/baseline_prompt/r2_heldout
+- id: H5.followup.mlx.saving_ratio
+  hypothesis: H5
+  text: 'Follow-up, mlx: predicted over measured TTFT saving on held-out calls {value:.4f}'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/timing/saving/ratio_predicted_to_measured
+- id: H5.followup.mlx.spread_off
+  hypothesis: H5
+  text: 'Follow-up, mlx: median spread of the 3 repetitions of a call {value:.4f}, cache off'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/timing/spread/cache_off/median
+  note: 'more than in the registered run; cause not found'
+- id: H5.followup.mlx.spread_on
+  hypothesis: H5
+  text: 'Follow-up, mlx: median spread of the 3 repetitions of a call {value:.4f}, cache on'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/timing/spread/cache_on/median
+  note: 'more than in the registered run; cause not found'
+- id: H5.followup.mlx.ttft_ratio_off
+  hypothesis: H5
+  text: 'Follow-up, mlx: median ratio of follow-up to registered TTFT {value:.4f}, cache off'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/ttft_over_registered/cache_off
+  note: 'descriptive: how much the machine differed, not a result about the engine'
+- id: H5.followup.mlx.ttft_ratio_on
+  hypothesis: H5
+  text: 'Follow-up, mlx: median ratio of follow-up to registered TTFT {value:.4f}, cache on'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/mlx/ttft_over_registered/cache_on
+  note: 'descriptive: how much the machine differed, not a result about the engine'
+- id: H5.followup.slipstream.r2_prefill
+  hypothesis: H5
+  text: 'Follow-up, slipstream: held-out R^2 of TTFT on prefill tokens {value:.4f} (cache-on runs, median of 3)'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/timing/fits/cache_on/prefill/r2_heldout
+  note: 'follow-up design (docs/followup_timing.md): criterion of H5 unchanged (at least 0.95), NOT met; below the kill line of 0.8 again; the registered verdict of H5 is unchanged'
+- id: H5.followup.slipstream.mape_prefill
+  hypothesis: H5
+  text: 'Follow-up, slipstream: held-out MAPE of that fit {value:.4f}'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/timing/fits/cache_on/prefill/mape_heldout
+- id: H5.followup.slipstream.r2_prompt
+  hypothesis: H5
+  text: 'Follow-up, slipstream: held-out R^2 of the prompt-length baseline {value:.4f}'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/timing/fits/cache_on/baseline_prompt/r2_heldout
+- id: H5.followup.slipstream.saving_ratio
+  hypothesis: H5
+  text: 'Follow-up, slipstream: predicted over measured TTFT saving on held-out calls {value:.4f}'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/timing/saving/ratio_predicted_to_measured
+- id: H5.followup.slipstream.spread_off
+  hypothesis: H5
+  text: 'Follow-up, slipstream: median spread of the 3 repetitions of a call {value:.4f}, cache off'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/timing/spread/cache_off/median
+  note: 'more than in the registered run; cause not found'
+- id: H5.followup.slipstream.spread_on
+  hypothesis: H5
+  text: 'Follow-up, slipstream: median spread of the 3 repetitions of a call {value:.4f}, cache on'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/timing/spread/cache_on/median
+  note: 'more than in the registered run; cause not found'
+- id: H5.followup.slipstream.ttft_ratio_off
+  hypothesis: H5
+  text: 'Follow-up, slipstream: median ratio of follow-up to registered TTFT {value:.4f}, cache off'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/ttft_over_registered/cache_off
+  note: 'descriptive: how much the machine differed, not a result about the engine'
+- id: H5.followup.slipstream.ttft_ratio_on
+  hypothesis: H5
+  text: 'Follow-up, slipstream: median ratio of follow-up to registered TTFT {value:.4f}, cache on'
+  evidence: results/main/e7_followup_timing.json
+  pointer: /engines/slipstream/ttft_over_registered/cache_on
+  note: 'descriptive: how much the machine differed, not a result about the engine'

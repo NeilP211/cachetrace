@@ -240,6 +240,61 @@ def test_fill_takes_names_with_dots_and_refuses_unknown_ones():
         mc.fill("{A.c}", VALUES)
 
 
+@pytest.mark.parametrize("flag", ["follow_up", "followup"])
+def test_follow_up_numbers_must_be_named_so_and_registered_ones_not(tmp_path, capsys, flag):
+    entries = [_claim(h, h, "/cells/0/summary/U_ratio") for h in ("H1", "H2", "H3", "H4", "H5")]
+    new = {"evidence": "results/main/f.json", "text": "Follow-up, v {value:.2f}"}
+    for extra, message in (
+        (_claim("H1.followup.a", "H1", "/v", **new), "claims check: ok (6 claims"),
+        (_claim("H1.a", "H1", "/v", **new), "claim H1.a: a follow-up number needs .followup."),
+        (_claim("H1.followup.a", "H1", "/v", **{**new, "text": "v {value}"}), "must start with"),
+        (_claim("H1.followup.a", "H1", "/cells/0/summary/U_ratio"), "is not a follow-up result"),
+    ):
+        _claims(tmp_path, [*entries, extra])
+        (tmp_path / "results/main/f.json").write_text(json.dumps({"v": 1.5, flag: True}))
+        assert mc.main(["--check", "--repo", str(tmp_path)]) == (0 if "ok" in message else 1)
+        assert message in capsys.readouterr().out
+
+
+def test_no_registered_verdict_or_headline_slot_rests_on_a_follow_up_number():
+    ok = {
+        "verdicts": [{"hypothesis": "H1", "result": "{A.b}", "reason": "", "checks": ["A.b > 2"]}],
+        "headline": [{"slot": "X", "number": "{A.b:.2f}", "use": "no"}],
+    }
+    assert mc.check_separation(ok) == []
+    text = json.dumps(ok)
+    for old, name in (('"{A.b}"', "verdict H1"), ('"A.b >', "verdict H1"), ("{A.b:", "slot X")):
+        assert old in text
+        bad = json.loads(text.replace(old, old.replace("A.b", "A.followup.b")))
+        assert mc.check_separation(bad) == [f"{name} uses the follow-up number A.followup.b"]
+
+
+def test_the_committed_follow_ups_state_the_outcome_of_their_result_files():
+    repo = Path(__file__).parents[1]
+    h1, h5 = mc.load_claims(repo)["followups"]
+    assert (h1["hypothesis"], h5["hypothesis"]) == ("H1", "H5")
+    for f in (h1, h5):
+        assert (repo / f["design"]).exists() and f["checks"]
+    main = repo / "results" / "main"
+    assert h1["outcome"] == json.loads((main / "followup_h1.json").read_text())["outcome"]
+    timing = json.loads((main / "e7_followup_timing.json").read_text())
+    assert timing["criterion_met"] is False and timing["criterion_met_by"] == []
+    assert h5["outcome"].startswith("the fit does not meet the criterion in the follow-up")
+    assert all(x["criterion"]["r2_below_0.8"] for x in timing["engines"].values())
+    assert h5["outcome"].endswith("below the kill line again")
+
+
+def test_follow_ups_stand_apart_in_the_committed_outline():
+    text = (Path(__file__).parents[1] / "paper" / "claims.md").read_text()
+    registered, *apart = text.split("\n## Follow-up")
+    assert "ollowup." not in registered
+    assert [a.split("\n")[0].split(":")[0] for a in apart] == ["s", " to H1", " to H5"]
+    for section, h in zip(apart[1:], ("H1", "H5"), strict=True):
+        bullets = [x for x in section.splitlines() if x.startswith("- **")]
+        assert bullets and all(x.startswith(f"- **{h}.followup.") for x in bullets)
+        assert all("** Follow-up, " in x for x in bullets)
+
+
 def test_committed_outline_is_current_and_covers_every_hypothesis():
     repo = Path(__file__).parents[1]
     text = (repo / "paper" / "claims.md").read_text()

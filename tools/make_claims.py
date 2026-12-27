@@ -6,9 +6,12 @@ pointer names a pair of numbers, and its text template formats with them (``{val
 ``{hi}``). Evidence flagged provisional, simulated or invalid is refused. Hypotheses H1 to H5 each
 need at least one claim. The optional ``verdicts`` list states the outcome of each hypothesis; its
 ``checks`` (``<claim id> <op> <number>``, with ``.lo`` or ``.hi`` for an interval end) must hold
-for the resolved numbers, so a verdict cannot drift from its evidence. Pointers are JSON pointers
-(RFC 6901) with one extension: a segment ``[key=value,...]`` selects the single list element whose
-fields have those values.
+for the resolved numbers, so a verdict cannot drift from its evidence. The optional ``followups``
+list states the outcome of each follow-up run after the registered results were known, with checks
+of its own. Follow-up numbers stay apart: evidence that marks itself as a follow-up needs
+``.followup.`` in the claim id and a text that starts with "Follow-up, ", and no verdict or headline
+slot may use such a number. Pointers are JSON pointers (RFC 6901) with one extension: a segment
+``[key=value,...]`` selects the single list element whose fields have those values.
 
 ``--check-freeze`` exits 0 only if
 - ``results/FREEZE`` names the commit of the tag ``prereg-freeze``,
@@ -41,6 +44,7 @@ EXEMPT = ("src/cachetrace/engines/", "src/cachetrace/experiments/e7_replay.py")
 FIELDS = ("files", "reason", "before", "after")
 CLAIM_FIELDS = ("id", "hypothesis", "text", "evidence", "pointer")
 REQUIRED_HYPOTHESES = ("H1", "H2", "H3", "H4", "H5")
+FOLLOWUP = ".followup."
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -172,6 +176,13 @@ def resolve_claims(repo: Path, claims: list[dict]) -> tuple[list[str], list[dict
         if flags:
             problems.append(f"claim {name}: {ev} is {', '.join(flags)}")
             continue
+        if docs[ev].get("follow_up") or docs[ev].get("followup"):
+            if FOLLOWUP not in name:
+                problems.append(f"claim {name}: a follow-up number needs {FOLLOWUP} in its id")
+            if not c["text"].startswith("Follow-up, "):
+                problems.append(f"claim {name}: its text must start with 'Follow-up, '")
+        elif FOLLOWUP in name:
+            problems.append(f"claim {name}: {ev} is not a follow-up result")
         try:
             value = resolve(docs[ev], c["pointer"])
             ci = resolve(docs[ev], c["ci"]) if c.get("ci") else None
@@ -223,18 +234,33 @@ def fill(text: str, values: dict) -> str:
 OPS = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge, "==": operator.eq}
 
 
-def check_verdicts(verdicts: list[dict], values: dict[str, float]) -> list[str]:
+def check_verdicts(
+    verdicts: list[dict], values: dict[str, float], what: str = "verdict"
+) -> list[str]:
     problems = []
     for v in verdicts:
         for check in v["checks"]:
             name, op, bound = check.rsplit(" ", 2)
             if name not in values:
-                problems.append(f"verdict {v['hypothesis']}: no claim {name}")
+                problems.append(f"{what} {v['hypothesis']}: no claim {name}")
             elif not OPS[op](values[name], float(bound)):
-                problems.append(
-                    f"verdict {v['hypothesis']}: {check} does not hold ({values[name]})"
-                )
+                problems.append(f"{what} {v['hypothesis']}: {check} does not hold ({values[name]})")
     return problems
+
+
+def check_separation(doc: dict) -> list[str]:
+    """Verdicts and headline slots of the registered study that use a follow-up number."""
+    parts = [
+        (f"verdict {v['hypothesis']}", " ".join([v["result"], v["reason"], *v["checks"]]))
+        for v in doc.get("verdicts") or []
+    ]
+    parts += [(f"slot {h['slot']}", h["number"]) for h in doc.get("headline") or []]
+    return [
+        f"{where} uses the follow-up number {name}"
+        for where, text in parts
+        for name in re.findall(r"[\w.-]+", text)
+        if FOLLOWUP in name
+    ]
 
 
 def check_claims(repo: Path) -> tuple[list[str], list[str]]:
@@ -244,11 +270,14 @@ def check_claims(repo: Path) -> tuple[list[str], list[str]]:
         return ["paper/claims.yaml does not exist"], []
     problems, rows = resolve_claims(repo, doc.get("claims") or [])
     problems += check_verdicts(doc.get("verdicts") or [], values_of(rows))
+    problems += check_verdicts(doc.get("followups") or [], values_of(rows), "follow-up to")
+    problems += check_separation(doc)
     return problems, [f"{r['id']} [{r['hypothesis']}] {r['text']} ({r['evidence']})" for r in rows]
 
 
 def render_claims(repo: Path) -> str:
-    """``paper/claims.md``: headline slots, verdicts, then one bullet per claim."""
+    """``paper/claims.md``: verdicts, headline slots and one bullet per claim of the registered
+    study, then the follow-ups the same way."""
     doc = load_claims(repo)
     _, rows = resolve_claims(repo, doc["claims"])
     values = values_of(rows)
@@ -261,7 +290,9 @@ def render_claims(repo: Path) -> str:
         "Notes for writing, not prose. Every number is from the main split. A bullet gives the "
         "claim id, the number, the evidence file with the JSON pointer inside it, the registered "
         "criterion it is scored against and what the main split says about it. Definitions are "
-        "in `docs/preregistration.md`.",
+        "in `docs/preregistration.md`. Follow-ups, run after the registered results were known, "
+        "are in the last sections. They change no verdict, and no verdict or headline slot uses "
+        "one of their numbers.",
         "",
         "## Verdicts",
         "",
@@ -275,10 +306,29 @@ def render_claims(repo: Path) -> str:
     for h in doc["headline"]:
         cells = (h["slot"], fill(h["number"], values), h["use"])
         out.append("| " + " | ".join(" ".join(c.split()) for c in cells) + " |")
-    for v in doc["verdicts"]:
-        out += ["", f"## {v['hypothesis']}: {v['status']}", ""]
+    sections = [(v["hypothesis"], v["hypothesis"], v["status"], False) for v in doc["verdicts"]]
+    sections += [
+        (f"Follow-up to {f['hypothesis']}", f["hypothesis"], f["outcome"], True)
+        for f in doc["followups"]
+    ]
+    for k, (title, hypothesis, status, apart) in enumerate(sections):
+        if k == len(doc["verdicts"]):
+            out += [
+                "",
+                "## Follow-ups",
+                "",
+                "Each design was committed before its first number. The registered verdicts above "
+                "stand.",
+                "",
+                "| Follow-up to | Design | Outcome | Why |",
+                "|---|---|---|---|",
+            ]
+            for f in doc["followups"]:
+                why = " ".join(fill(f["reason"], values).split())
+                out.append(f"| {f['hypothesis']} | `{f['design']}` | **{f['outcome']}** | {why} |")
+        out += ["", f"## {title}: {status}", ""]
         for r in rows:
-            if r["hypothesis"] != v["hypothesis"]:
+            if r["hypothesis"] != hypothesis or (FOLLOWUP in r["id"]) != apart:
                 continue
             line = f"- **{r['id']}** {r['text']}. Evidence: `{r['evidence']}#{r['pointer']}`."
             if r.get("preregistered"):
