@@ -3,7 +3,7 @@ settings, trace and engine, and a result that stands next to the registered one.
 
 import json
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -321,3 +321,66 @@ def test_the_design_must_be_committed_and_unchanged(tmp_path):
     doc.write_text("b\n")
     with pytest.raises(ValueError, match="uncommitted changes"):
         followup.design_commit(tmp_path, "d.md")
+
+
+# ---------------------------------------------------------------- the committed result
+
+
+def committed(name):
+    return json.loads((ROOT / "results/main" / name).read_text(encoding="utf-8"))
+
+
+def report_rows(doc):
+    """The table rows of docs/engines.md, from the result file."""
+    new = {e: followup._registered_numbers(x["timing"]) for e, x in doc["engines"].items()}
+    old = {e: x["registered"] for e, x in doc["engines"].items()}
+
+    def row(name, get, fmt=".4f"):
+        cells = [f"{get(x[e]):{fmt}}" for e in quiet.ENGINES for x in (old, new)]
+        return f"| {name} | " + " | ".join(cells) + " |"
+
+    rows = [
+        row("Held-out R^2, prefill tokens", lambda x: x["r2_heldout"]),
+        row("Held-out MAPE", lambda x: x["mape_heldout"]),
+        row("Baseline R^2, prompt tokens", lambda x: x["r2_baseline_prompt"]),
+        row("Slope, ms per token", lambda x: 1000 * x["b_s_per_token"]),
+        row("Predicted over measured saving", lambda x: x["saving_ratio_predicted_to_measured"]),
+        row("Median spread of 3 repetitions, cache off", lambda x: x["spread_median"]["cache_off"]),
+        row("Median spread of 3 repetitions, cache on", lambda x: x["spread_median"]["cache_on"]),
+    ]
+    for c in ("off", "on"):
+        ratios = [
+            f"1 | {x['ttft_over_registered'][f'cache_{c}']:.4f}" for x in doc["engines"].values()
+        ]
+        rows.append(f"| Median TTFT over registered, cache {c} | {' | '.join(ratios)} |")
+    for r in doc["runs"]:
+        m = r["history"][-1]["machine"]
+        sources = [m["before"]["source"], *(x["source"] for x in m["readings"])]
+        power = "AC" if {*sources, m["after"]["source"]} == {"ac"} else "NOT AC"
+        lid = "closed" if m["before"]["lid_closed"] or m["after"]["lid_closed"] else "open"
+        start = datetime.fromtimestamp(r["started"], timezone(timedelta(hours=-5)))
+        rows.append(
+            f"| {r['id'].replace('-timing-', ' ')} | {start:%H:%M} | {power} | {lid} | "
+            f"{len(m['events']) or 'none'} | {r['load_before'][0]:.2f}, {r['load_after'][0]:.2f} | "
+            f"{'yes' if m['input_during_run'] else 'no'} | {r['attempts']} |"
+        )
+    return rows
+
+
+def test_the_committed_follow_up_leaves_the_registered_numbers_and_verdict_alone():
+    doc, registered = committed("e7_followup_timing.json"), committed("e7_replay.json")
+    assert doc["follow_up"] and doc["valid"] and not doc["provisional"] and not doc["problems"]
+    assert "It stays failed" in doc["registered_verdict"]
+    assert doc["settings"] == registered["settings"]
+    assert doc["sets"]["timing"]["sha256"] == registered["sets"]["timing"]["sha256"]
+    for e, x in doc["engines"].items():
+        old, new = registered["engines"][e]["timing"], x["timing"]
+        assert x["registered"] == followup._registered_numbers(old)
+        for key in ("prompt", "prefill", "heldout", "warmup"):  # same calls, same held-out split
+            assert new["per_call"][key] == old["per_call"][key]
+
+
+def test_the_report_states_the_numbers_of_the_committed_follow_up():
+    doc = committed("e7_followup_timing.json")
+    report = (ROOT / "docs/engines.md").read_text(encoding="utf-8").splitlines()
+    assert [r for r in report_rows(doc) if r not in report] == []
